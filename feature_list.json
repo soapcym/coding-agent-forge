@@ -1,0 +1,60 @@
+{
+  "features": [
+    {
+      "id": "action-0",
+      "name": "Project Harness and TypeScript Setup",
+      "description": "Create the repository instructions, state, lifecycle, TypeScript project, and standard verification path",
+      "dependencies": [],
+      "status": "done",
+      "evidence": "Harness structural validation 100/100; ./init.sh is the standard verification path"
+    },
+    {
+      "id": "action-1",
+      "name": "Deterministic Minimal Agent Loop",
+      "description": "Implement ModelAdapter, FakeModel, ToolRegistry, AgentLoop, trajectory sinks, tests, and a no-network demo",
+      "dependencies": ["action-0"],
+      "status": "done",
+      "evidence": "2026-07-26: TypeScript check passed; Vitest 4/4 passed; demo completed in two steps and wrote trajectories/demo.jsonl"
+    },
+    {
+      "id": "action-2",
+      "name": "Filesystem and Search Tools",
+      "description": "Add bounded file listing, reading, and code search tools with structured errors and output limits",
+      "dependencies": ["action-1"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "action-3",
+      "name": "Shell Runtime and Safety Policy",
+      "description": "Add cancellable command execution, timeout, output truncation, workspace boundaries, and policy checks",
+      "dependencies": ["action-2"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "action-4",
+      "name": "Patch Editing",
+      "description": "Add a controlled patch-editing tool and tests for success, rejection, and recovery",
+      "dependencies": ["action-3"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "action-5",
+      "name": "Real Model Adapter",
+      "description": "Connect one user-selected provider through the existing ModelAdapter boundary with secret-safe integration tests",
+      "dependencies": ["action-1"],
+      "status": "done",
+      "evidence": "2026-07-26: MiniMax China probe authenticated and listed MiniMax-M2.5; real two-step echo tool loop completed; 10/10 offline tests pass; API key absent from trajectory"
+    },
+    {
+      "id": "action-6",
+      "name": "Evaluation Harness",
+      "description": "Add deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons",
+      "dependencies": ["action-3", "action-4", "action-5"],
+      "status": "not-started",
+      "evidence": ""
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+import { randomUUID } from "node:crypto";
+
+import type {
+  AgentResult,
+  Message,
+  ModelResponse,
+  ToolObservation,
+  TrajectoryStep,
+} from "../core/types.js";
+import type { ModelAdapter } from "../models/model.js";
+import { ToolRegistry } from "../tools/tool-registry.js";
+import type { TrajectorySink } from "../trajectory/trajectory.js";
+
+export interface AgentLoopOptions {
+  maxSteps?: number;
+  systemPrompt?: string;
+  cwd?: string;
+  runIdFactory?: () => string;
+}
+
+export class AgentLoop {
+  private readonly maxSteps: number;
+  private readonly systemPrompt: string;
+  private readonly cwd: string;
+  private readonly runIdFactory: () => string;
+
+  constructor(
+    private readonly model: ModelAdapter,
+    private readonly tools: ToolRegistry,
+    private readonly trajectory: TrajectorySink,
+    options: AgentLoopOptions = {},
+  ) {
+    this.maxSteps = options.maxSteps ?? 8;
+    this.systemPrompt =
+      options.systemPrompt ??
+      "You are a coding agent. Use available tools when needed, then return a concise final answer.";
+    this.cwd = options.cwd ?? process.cwd();
+    this.runIdFactory = options.runIdFactory ?? randomUUID;
+
+    if (!Number.isInteger(this.maxSteps) || this.maxSteps < 1) {
+      throw new Error("maxSteps must be a positive integer.");
+    }
+  }
+
+  async run(task: string): Promise<AgentResult> {
+    const runId = this.runIdFactory();
+    const messages: Message[] = [
+      { role: "system", content: this.systemPrompt },
+      { role: "user", content: task },
+    ];
+
+    for (let step = 1; step <= this.maxSteps; step += 1) {
+      const startedAt = new Date();
+      let response: ModelResponse | undefined;
+      let observations: ToolObservation[] = [];
+
+      try {
+        response = await this.model.complete({
+          messages: structuredClone(messages),
+          tools: this.tools.definitions(),
+        });
+
+        messages.push({
+          role: "assistant",
+          content: response.content,
+          toolCalls: structuredClone(response.toolCalls),
+          ...(response.providerState
+            ? { providerState: structuredClone(response.providerState) }
+            : {}),
+        });
+
+        if (response.toolCalls.length === 0) {
+          await this.recordStep({
+            runId,
+            step,
+            startedAt,
+            requestMessageCount: messages.length - 1,
+            response,
+            observations,
+            outcome: "completed",
+          });
+
+          return {
+            runId,
+            status: "completed",
+            finalAnswer: response.content,
+            messages,
+            steps: step,
+          };
+        }
+
+        observations = await Promise.all(
+          response.toolCalls.map((call) =>
+            this.tools.execute(call, { cwd: this.cwd }),
+          ),
+        );
+
+        for (const observation of observations) {
+          messages.push({
+            role: "tool",
+            toolCallId: observation.toolCallId,
+            ...(!observation.ok ? { isError: true } : {}),
+            content: observation.ok
+              ? observation.output
+              : `ERROR: ${observation.error}`,
+          });
+        }
+
+        const outcome = step === this.maxSteps ? "max_steps" : "continued";
+        await this.recordStep({
+          runId,
+          step,
+          startedAt,
+          requestMessageCount:
+            messages.length - 1 - observations.length,
+          response,
+          observations,
+          outcome,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await this.recordStep({
+          runId,
+          step,
+          startedAt,
+          requestMessageCount: messages.length,
+          response,
+          observations,
+          outcome: "failed",
+          error: message,
+        });
+
+        return {
+          runId,
+          status: "failed",
+          messages,
+          steps: step,
+          error: message,
+        };
+      }
+    }
+
+    return {
+      runId,
+      status: "max_steps",
+      messages,
+      steps: this.maxSteps,
+    };
+  }
+
+  private async recordStep(input: {
+    runId: string;
+    step: number;
+    startedAt: Date;
+    requestMessageCount: number;
+    response?: ModelResponse;
+    observations: ToolObservation[];
+    outcome: TrajectoryStep["outcome"];
+    error?: string;
+  }): Promise<void> {
+    const completedAt = new Date();
+    const trace: TrajectoryStep = {
+      runId: input.runId,
+      step: input.step,
+      startedAt: input.startedAt.toISOString(),
+      completedAt: completedAt.toISOString(),
+      durationMs: completedAt.getTime() - input.startedAt.getTime(),
+      requestMessageCount: input.requestMessageCount,
+      observations: structuredClone(input.observations),
+      outcome: input.outcome,
+    };
+
+    if (input.response) {
+      trace.modelResponse = structuredClone(input.response);
+    }
+    if (input.error) {
+      trace.error = input.error;
+    }
+
+    await this.trajectory.append(trace);
+  }
+}

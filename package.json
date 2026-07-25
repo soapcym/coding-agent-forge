@@ -1,0 +1,30 @@
+{
+  "name": "coding-agent-harness-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A small, testable Coding Agent Harness built from first principles.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "demo": "tsx src/demo.ts",
+    "probe:live": "node --env-file-if-exists=.env --import tsx src/live-probe.ts",
+    "demo:live": "node --env-file-if-exists=.env --import tsx src/live-demo.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.115.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "tsx": "4.23.1",
+    "typescript": "7.0.2",
+    "vitest": "4.1.10"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0"
+  }
+}
