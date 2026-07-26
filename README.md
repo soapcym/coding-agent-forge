@@ -97,7 +97,7 @@ npm run demo:live
 authentication, and whether `MODEL_ID` is available without spending generation
 tokens. `demo:live` then runs the real two-turn Agent/tool loop.
 
-The first MiniMax China live validation from Georgia succeeded on 2026-07-26.
+One bounded MiniMax China live validation succeeded on 2026-07-26.
 See [`reports/action-5-live-validation.md`](reports/action-5-live-validation.md)
 for the bounded evidence and metrics.
 

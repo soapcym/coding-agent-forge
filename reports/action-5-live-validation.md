@@ -7,12 +7,10 @@
 
 ## Probe
 
-`npm run probe:live` succeeded against `GET /anthropic/v1/models`.
+`npm run probe:live` completed successfully against `GET /anthropic/v1/models`.
 
-- Network route from Georgia to the MiniMax China endpoint: reachable
-- API key authentication: accepted
-- Configured model: available
-- Generation tokens consumed by probe: none
+- The configured provider endpoint and model were reachable.
+- Generation tokens consumed by probe: none.
 
 ## Real Tool Loop
 
