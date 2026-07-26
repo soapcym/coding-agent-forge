@@ -19,6 +19,17 @@ export {
 } from "./config/live-model-config.js";
 export type { LiveModelConfig } from "./config/live-model-config.js";
 export { echoTool } from "./tools/echo-tool.js";
+export {
+  FILE_TOOL_LIMITS,
+  listFilesTool,
+  readFileTool,
+  readOnlyFilesystemTools,
+  searchCodeTool,
+} from "./tools/filesystem-tools.js";
+export {
+  ToolExecutionError,
+} from "./tools/tool-error.js";
+export type { ToolErrorCode } from "./tools/tool-error.js";
 export { ToolRegistry } from "./tools/tool-registry.js";
 export type * from "./tools/tool.js";
 export {

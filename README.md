@@ -37,17 +37,50 @@ Or run the standard repository verification:
 ./init.sh
 ```
 
-The demo writes a JSONL trace to `trajectories/demo.jsonl`. Each step includes
-`requestMessages`, a readable snapshot of the system prompt, task, prior
-assistant tool calls, and tool results sent to the model. This request snapshot
-is provider-neutral and deliberately excludes provider continuation state,
-request headers, and API keys.
+The no-network demo uses `FakeModel` to call `search_code` against this README,
+then writes the two-step tool loop to `trajectories/demo.jsonl`. Each step
+includes `requestMessages`, a readable snapshot of the system prompt, task,
+prior assistant tool calls, and tool results sent to the model. This request
+snapshot is provider-neutral and deliberately excludes provider continuation
+state, request headers, and API keys.
 
 For local learning and replay, `modelResponse.providerState` retains the complete
 provider response blocks, including thinking, signatures, text, and tool calls.
 Trajectory files can therefore contain sensitive model reasoning and opaque
 continuation signatures. Keep them local: do not commit or share files under
 `trajectories/`. The directory's JSONL files are ignored by Git.
+
+## Read-only workspace tools
+
+Action 2 adds three public tools through the existing `Tool`, `ToolRegistry`,
+and `AgentLoop` boundaries:
+
+| Tool | Behavior | Default / hard limits |
+|---|---|---|
+| `list_files` | Lists a directory, optionally recursively; lists symlinks but never traverses them | 100 / 500 returned entries; 1,000 / 5,000 visited entries |
+| `read_file` | Reads valid UTF-8 text; rejects directories, NUL-containing files, invalid UTF-8, and oversized content | 64 KiB caller default and hard read/output limit |
+| `search_code` | Literal text search over one file or a directory tree; skips oversized, NUL-containing, and invalid UTF-8 files | 50 / 200 matches; 1,000 / 5,000 visited entries; 1,000 files; 256 KiB per searched file; 64 KiB output |
+
+Paths may be workspace-relative or absolute. The workspace is rooted at
+`ToolContext.cwd`; absolute paths are accepted only when their normalized and
+resolved targets remain inside that workspace. Lexical `..` escapes and
+outside-workspace absolute paths are rejected. All existing targets are
+resolved with `realpath`, checked against the workspace, and re-resolved
+immediately before every stat, file open/read, or directory open/traversal.
+Tool outputs normalize paths back to workspace-relative form. File reads also
+use `O_NOFOLLOW` for the final path component.
+These checks prevent normal traversal and static symlink escapes. They do not
+claim race-free containment against an attacker concurrently replacing parent
+directories between validation and an OS operation; stronger guarantees would
+require descriptor-relative traversal not exposed by this small Node.js
+implementation.
+
+Malformed inputs and filesystem failures become structured `ToolObservation`
+errors with an `errorCode`; they do not escape the tool boundary as uncaught
+exceptions. `AgentLoop` returns the error to the next model request as a
+`role: "tool"` message with `isError: true`.
+
+No write, delete, patch, shell, or network tool is registered by Action 2.
 
 ## MiniMax live API
 
@@ -92,12 +125,12 @@ src/
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
-├── tools/          # Tool interface, registry, and baseline EchoTool
+├── tools/          # Registry, EchoTool, and bounded read-only workspace tools
 └── trajectory/     # In-memory and JSONL trajectory sinks
 ```
 
 ## Scope
 
-Action 0 and Action 1 establish the project harness and testable agent loop.
-Filesystem tools, shell execution, patch editing, context management, and
-evaluation tasks are intentionally deferred to later actions.
+Actions 0 and 1 establish the project harness and testable agent loop. Action 2
+adds bounded read-only workspace inspection. Shell execution, patch editing,
+context management, and evaluation tasks remain deferred to later actions.

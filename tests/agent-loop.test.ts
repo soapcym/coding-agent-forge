@@ -80,6 +80,7 @@ describe("AgentLoop", () => {
     expect(trajectory.steps[0]?.observations[0]).toMatchObject({
       ok: false,
       toolName: "missing_tool",
+      errorCode: "UNKNOWN_TOOL",
     });
   });
 

@@ -4,6 +4,7 @@ import type {
   ToolObservation,
 } from "../core/types.js";
 import type { Tool, ToolContext } from "./tool.js";
+import { ToolExecutionError } from "./tool-error.js";
 
 export class ToolRegistry {
   private readonly tools = new Map<string, Tool>();
@@ -39,6 +40,7 @@ export class ToolRegistry {
         toolName: call.name,
         ok: false,
         output: "",
+        errorCode: "UNKNOWN_TOOL",
         error: `Unknown tool: ${call.name}`,
       };
     }
@@ -58,6 +60,10 @@ export class ToolRegistry {
         toolName: call.name,
         ok: false,
         output: "",
+        errorCode:
+          error instanceof ToolExecutionError
+            ? error.code
+            : "TOOL_EXECUTION_ERROR",
         error: message,
       };
     }

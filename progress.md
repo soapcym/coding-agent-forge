@@ -3,8 +3,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-26
-**Session ID:** Trajectory request observability
-**Active Feature:** None - observability change complete, paused for review
+**Session ID:** Action 2 read-only workspace tools
+**Active Feature:** None - Action 2 complete, paused for review
 
 ## Status
 
@@ -26,23 +26,31 @@
 - [x] Added provider-neutral `requestMessages` snapshots to every trajectory step
 - [x] Retained complete provider response state under local `modelResponse.providerState`
 - [x] Kept API keys and request headers outside trajectories
+- [x] Added public `list_files`, `read_file`, and `search_code` tools
+- [x] Accepted relative and absolute-inside-workspace paths while enforcing `ToolContext.cwd` containment
+- [x] Rejected lexical traversal and static symlink escapes with operation-time revalidation
+- [x] Added structured tool error codes and AgentLoop `role: "tool"` error feedback
+- [x] Added explicit read/output, result, file, and visited-entry budgets
+- [x] Added fatal UTF-8 validation for reads and bounded skip accounting for search
+- [x] Replaced the echo-only demo with an actual offline `search_code` + JSONL loop
 
 ### What's In Progress
 
-- [ ] User review of Actions 0, 1, 5, and the trajectory observability change
-  - Details: Review contracts, provider mapping, signed thinking continuity, readable request snapshots, tests, and live evidence
+- [ ] User review of Action 2
+  - Details: Review the three public tool contracts, containment model, explicit limits, tests, and JSONL demo
   - Blockers: None
 
 ### What's Next
 
-1. Review Action 5 implementation and live evidence with the user
-2. Answer code and protocol questions
-3. Start Action 2 only after review
+1. Review Action 2 implementation and evidence with the user
+2. Keep the existing Action 0/1/5 and trajectory observability work intact
+3. Do not start a later action until separately authorized
 
 ## Blockers / Risks
 
 - [ ] Default shell resolves Node 18 from DevEco Studio; use Node 20.19.5 via `.nvmrc`
 - [ ] One successful live run is not a reliability benchmark; repeated task-set evaluation is deferred to Action 6
+- [ ] Path checks revalidate immediately before operations and file opens use `O_NOFOLLOW`, but Node path APIs cannot provide fully race-free descriptor-relative traversal if an attacker concurrently replaces parent directories
 
 ## Decisions Made
 
@@ -58,6 +66,12 @@
 - **No automatic regional failover**: do not send a China-issued key to the international endpoint automatically
   - Context: endpoint choice is tied to the issuing platform, not merely the caller's location
   - Alternatives considered: retrying `.io` after `.com`; rejected until the user confirms key scope
+- **Keep Action 2 strictly read-only**: register only listing, reading, and literal code search
+  - Context: shell, write, delete, patch, network, and live-model behavior belong to other action boundaries
+  - Alternatives considered: wrapping `rg` or shell commands; rejected to keep permissions and limits explicit
+- **Bound and revalidate every filesystem path**: combine lexical containment, `realpath`, operation-time revalidation, non-following file opens, and traversal budgets
+  - Context: a returned-entry limit alone does not bound recursive discovery, and one initial path check does not cover later operations
+  - Alternatives considered: claiming race-free containment; rejected because this Node implementation is not descriptor-relative for directory traversal
 
 ## Files Modified This Session
 
@@ -69,6 +83,8 @@
 - `reports/action-5-live-validation.md`
 - `README.md`
 - `src/core/types.ts`, `src/agent/agent-loop.ts`, and focused trajectory test
+- `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, and `src/index.ts`
+- `src/demo.ts` and `tests/filesystem-tools.test.ts`
 
 ## Evidence of Completion
 
@@ -80,7 +96,10 @@
 - [x] Live probe: authenticated, `MiniMax-M2.5` available
 - [x] Live Tool Loop: `completed`, 2 model steps, `echo` observation succeeded
 - [x] Secret check: API key absent from `trajectories/live-minimax.jsonl`
+- [x] Action 2 focused tests: 2 files, 35 tests passed with verbose output, including inside/outside absolute-path coverage
+- [x] Standard verification: `./init.sh` — TypeScript check, 5 files / 41 tests, and offline demo passed
+- [x] JSONL Action 2 artifact: 2 steps (`continued`, `completed`), `search_code` found README, and the second request contains system/user/assistant/tool roles
 
 ## Notes for Next Session
 
-Actions 0, 1, and 5 are complete. Review before starting Action 2.
+Actions 0, 1, 2, and 5 are complete. Review Action 2 before starting later scope.

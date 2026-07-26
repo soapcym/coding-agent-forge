@@ -2,31 +2,35 @@ import { resolve } from "node:path";
 
 import { AgentLoop } from "./agent/agent-loop.js";
 import { FakeModel } from "./models/fake-model.js";
-import { echoTool } from "./tools/echo-tool.js";
+import { readOnlyFilesystemTools } from "./tools/filesystem-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { JsonlTrajectorySink } from "./trajectory/trajectory.js";
 
 const model = new FakeModel([
   {
-    content: "I will call the echo tool to verify the action loop.",
+    content: "I will search README.md through the read-only tool boundary.",
     toolCalls: [
       {
         id: "demo-call-1",
-        name: "echo",
-        input: { text: "Agent loop reached tool execution." },
+        name: "search_code",
+        input: {
+          path: "README.md",
+          query: "task -> model -> tool call",
+          maxResults: 3,
+        },
       },
     ],
     usage: { inputTokens: 20, outputTokens: 12 },
   },
   {
     content:
-      "Demo complete: model -> tool -> observation -> model -> final answer.",
+      "Demo complete: the bounded search tool found the agent-loop description.",
     toolCalls: [],
     usage: { inputTokens: 32, outputTokens: 14 },
   },
 ]);
 
-const registry = new ToolRegistry([echoTool]);
+const registry = new ToolRegistry(readOnlyFilesystemTools);
 const trajectoryPath = resolve("trajectories/demo.jsonl");
 const trajectory = new JsonlTrajectorySink(trajectoryPath);
 await trajectory.reset();
@@ -35,7 +39,9 @@ const agent = new AgentLoop(model, registry, trajectory, {
   runIdFactory: () => "demo-run",
 });
 
-const result = await agent.run("Verify the minimum agent loop.");
+const result = await agent.run(
+  "Use a read-only workspace tool to verify the documented agent loop.",
+);
 
 console.log(
   JSON.stringify(

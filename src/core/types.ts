@@ -75,6 +75,7 @@ export interface ToolObservation {
   toolName: string;
   ok: boolean;
   output: string;
+  errorCode?: string;
   error?: string;
 }
 

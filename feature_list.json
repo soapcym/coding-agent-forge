@@ -21,8 +21,8 @@
       "name": "Filesystem and Search Tools",
       "description": "Add bounded file listing, reading, and code search tools with structured errors and output limits",
       "dependencies": ["action-1"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-07-26: ./init.sh passed TypeScript check, 5 files / 41 offline tests, and a 2-step FakeModel search_code demo; focused Action 2 tests passed 2 files / 35 tests covering relative and absolute-inside-workspace paths, outside absolute and symlink escapes, normalized outputs, read/output and traversal limits, UTF-8 handling, structured errors, and role:tool feedback"
     },
     {
       "id": "action-3",

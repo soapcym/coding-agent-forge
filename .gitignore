@@ -7,4 +7,5 @@ coverage/
 !.env.example
 trajectories/*.jsonl
 reports/generated/
+local-notes/
 .DS_Store
