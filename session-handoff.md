@@ -4,7 +4,7 @@
 
 - Goal: Add bounded, read-only workspace listing, reading, and code search through the existing agent tool loop.
 - Current status: Action 2 complete and verified; paused for review.
-- Branch / commit: `main`, HEAD `1f06f7b` (`feat: add trajectory request observability`); Action 2 is uncommitted.
+- Branch / commit: `main`; Action 2 is committed and verified.
 
 ## Completed This Session
 
@@ -14,7 +14,7 @@
 - [x] MiniMax TypeScript SDK adapter implemented
 - [x] Provider thinking/tool state preserved across turns
 - [x] Secret-safe config, live probe, and live demo implemented
-- [x] Real key authenticated against the China endpoint from Georgia
+- [x] One bounded live-provider connectivity validation completed
 - [x] Real two-step Tool Call loop completed
 - [x] Secret absence verified in the live trajectory
 - [x] Logical `requestMessages` snapshot added to every trajectory step
@@ -41,9 +41,8 @@
 
 ## Files Changed
 
-- Pre-Action 2 trajectory work is already isolated in commit `1f06f7b`.
-- Action 2: `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, `src/index.ts`, `src/demo.ts`, `tests/filesystem-tools.test.ts`, plus the Action 2 error-code hunk in `src/core/types.ts` and assertion hunk in `tests/agent-loop.test.ts`.
-- Action 2 documentation/state: `README.md`, `feature_list.json`, `progress.md`, and this handoff.
+- Trajectory observability and Action 2 changes are committed on `main`.
+- Action 2 includes `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, `src/index.ts`, `src/demo.ts`, `tests/filesystem-tools.test.ts`, and their associated type, test, and documentation updates.
 
 ## Decisions Made
 

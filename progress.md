@@ -19,8 +19,8 @@
 - [x] Preserved complete Anthropic thinking/text/tool_use blocks across tool turns
 - [x] Added secret-safe `.env.example`, `/v1/models` probe, and live Agent demo
 - [x] Verified endpoint, headers, payload mapping, tool_result mapping, and provider-state continuation with HTTP mocks
-- [x] Authenticated against the MiniMax China endpoint from Georgia
-- [x] Confirmed `MiniMax-M2.5` is available to the configured key
+- [x] Completed one bounded live-provider connectivity validation
+- [x] Confirmed `MiniMax-M2.5` is available to the local configuration
 - [x] Completed a real two-step `echo` Tool Call loop
 - [x] Confirmed the live trajectory does not contain the API key
 - [x] Added provider-neutral `requestMessages` snapshots to every trajectory step
