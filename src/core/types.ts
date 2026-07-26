@@ -42,6 +42,34 @@ export interface ModelResponse {
   providerState?: unknown;
 }
 
+/**
+ * Provider-neutral message data that is safe to persist in a trajectory.
+ *
+ * Deliberately excludes providerState, which may contain opaque thinking
+ * blocks or signatures that are required for continuation but not for logs.
+ */
+export interface TrajectoryMessage {
+  role: MessageRole;
+  content: string;
+  toolCallId?: string;
+  toolCalls?: ToolCall[];
+  isError?: boolean;
+}
+
+/**
+ * Response data persisted in a local trajectory.
+ *
+ * Unlike requestMessages, this intentionally retains providerState so local
+ * traces can show and replay the exact provider response. It may therefore
+ * contain model reasoning blocks and signatures.
+ */
+export interface TrajectoryModelResponse {
+  content: string;
+  toolCalls: ToolCall[];
+  usage?: TokenUsage;
+  providerState?: unknown;
+}
+
 export interface ToolObservation {
   toolCallId: string;
   toolName: string;
@@ -68,7 +96,8 @@ export interface TrajectoryStep {
   completedAt: string;
   durationMs: number;
   requestMessageCount: number;
-  modelResponse?: ModelResponse;
+  requestMessages: TrajectoryMessage[];
+  modelResponse?: TrajectoryModelResponse;
   observations: ToolObservation[];
   outcome: "continued" | AgentStatus;
   error?: string;

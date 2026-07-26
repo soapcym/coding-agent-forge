@@ -83,6 +83,108 @@ describe("AgentLoop", () => {
     });
   });
 
+  it("sanitizes request snapshots while retaining response provider state", async () => {
+    const model = new FakeModel([
+      {
+        content: "Calling echo.",
+        toolCalls: [
+          {
+            id: "call-1",
+            name: "echo",
+            input: { text: "safe observation" },
+          },
+        ],
+        providerState: {
+          kind: "anthropic-content",
+          content: [
+            {
+              type: "thinking",
+              thinking: "provider-internal reasoning",
+              signature: "provider-signature",
+            },
+            { type: "text", text: "Calling echo." },
+            {
+              type: "tool_use",
+              id: "call-1",
+              name: "echo",
+              input: { text: "safe observation" },
+            },
+          ],
+        },
+      },
+      {
+        content: "Finished.",
+        toolCalls: [],
+      },
+    ]);
+    const trajectory = new InMemoryTrajectorySink();
+    const agent = new AgentLoop(
+      model,
+      new ToolRegistry([echoTool]),
+      trajectory,
+      {
+        systemPrompt: "Test system prompt.",
+        runIdFactory: () => "request-snapshot-run",
+      },
+    );
+
+    await agent.run("Test user task.");
+
+    expect(trajectory.steps[0]?.requestMessages).toEqual([
+      { role: "system", content: "Test system prompt." },
+      { role: "user", content: "Test user task." },
+    ]);
+    expect(trajectory.steps[1]?.requestMessages).toEqual([
+      { role: "system", content: "Test system prompt." },
+      { role: "user", content: "Test user task." },
+      {
+        role: "assistant",
+        content: "Calling echo.",
+        toolCalls: [
+          {
+            id: "call-1",
+            name: "echo",
+            input: { text: "safe observation" },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        toolCallId: "call-1",
+        content: "safe observation",
+      },
+    ]);
+    expect(trajectory.steps[1]?.requestMessageCount).toBe(4);
+
+    const serializedRequests = JSON.stringify(
+      trajectory.steps.map((step) => step.requestMessages),
+    );
+    expect(serializedRequests).not.toContain("providerState");
+    expect(serializedRequests).not.toContain("provider-signature");
+    expect(serializedRequests).not.toContain("provider-internal reasoning");
+
+    expect(trajectory.steps[0]?.modelResponse?.providerState).toEqual({
+      kind: "anthropic-content",
+      content: [
+        {
+          type: "thinking",
+          thinking: "provider-internal reasoning",
+          signature: "provider-signature",
+        },
+        { type: "text", text: "Calling echo." },
+        {
+          type: "tool_use",
+          id: "call-1",
+          name: "echo",
+          input: { text: "safe observation" },
+        },
+      ],
+    });
+
+    // The private continuation state still reaches the next model request.
+    expect(model.requests[1]?.messages[2]?.providerState).toBeDefined();
+  });
+
   it("stops after the configured maximum number of model steps", async () => {
     const model = new FakeModel([
       {

@@ -37,7 +37,17 @@ Or run the standard repository verification:
 ./init.sh
 ```
 
-The demo writes a JSONL trace to `trajectories/demo.jsonl`.
+The demo writes a JSONL trace to `trajectories/demo.jsonl`. Each step includes
+`requestMessages`, a readable snapshot of the system prompt, task, prior
+assistant tool calls, and tool results sent to the model. This request snapshot
+is provider-neutral and deliberately excludes provider continuation state,
+request headers, and API keys.
+
+For local learning and replay, `modelResponse.providerState` retains the complete
+provider response blocks, including thinking, signatures, text, and tool calls.
+Trajectory files can therefore contain sensitive model reasoning and opaque
+continuation signatures. Keep them local: do not commit or share files under
+`trajectories/`. The directory's JSONL files are ignored by Git.
 
 ## MiniMax live API
 

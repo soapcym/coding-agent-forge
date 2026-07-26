@@ -2,9 +2,9 @@
 
 ## Current Objective
 
-- Goal: Integrate and verify the user's MiniMax Anthropic-compatible API without exposing its key.
-- Current status: Action 5 complete; paused for review.
-- Branch / commit: `main`, no commits yet.
+- Goal: Keep MiniMax interactions inspectable through safe logical request snapshots.
+- Current status: Trajectory observability change complete; paused for review.
+- Branch / commit: `main`, base commit `1a0e490`; current observability change is uncommitted.
 
 ## Completed This Session
 
@@ -17,27 +17,32 @@
 - [x] Real key authenticated against the China endpoint from Georgia
 - [x] Real two-step Tool Call loop completed
 - [x] Secret absence verified in the live trajectory
+- [x] Logical `requestMessages` snapshot added to every trajectory step
+- [x] Provider thinking/signature state excluded from request snapshots but retained in local model responses
 
 ## Verification Evidence
 
 | Check | Command | Result | Notes |
 |---|---|---|---|
 | Type check | `npm run check` | Pass | TypeScript 7.0.2 |
-| Unit tests | `npm test` | Pass | 10/10 tests |
+| Unit tests | `npm test` | Pass | 11/11 tests |
 | Demo | `npm run demo` | Pass | Completed in 2 steps |
+| JSONL contract | focused offline test | Pass | Requests are sanitized; model responses retain provider state |
 | Harness structure | `validate-harness.mjs` | Pass | 100/100 |
 | Live probe | `npm run probe:live` | Pass | Model available |
 | Live Tool Loop | `npm run demo:live` | Pass | Echo call, 2 steps |
 
 ## Files Changed
 
-- Project Harness, npm/TypeScript configuration, `src/`, tests, and README.
+- `src/core/types.ts`, `src/agent/agent-loop.ts`, focused AgentLoop test, README, and harness state docs.
 
 ## Decisions Made
 
 - FakeModel remains a permanent deterministic test double.
 - A real provider will implement the same `ModelAdapter`.
 - MiniMax China endpoint is the configured default; no automatic international fallback.
+- Provider continuation state remains available in memory and is persisted under `modelResponse.providerState` for local learning/replay.
+- JSONL trajectories may contain model reasoning and signatures; keep them ignored, local, and unshared.
 
 ## Blockers / Risks
 
@@ -53,4 +58,4 @@
 
 ## Recommended Next Step
 
-- Review Action 5 and `reports/action-5-live-validation.md`.
+- Review the `requestMessages` trajectory shape, then continue with the planned Action 2 when approved.

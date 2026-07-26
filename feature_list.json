@@ -14,7 +14,7 @@
       "description": "Implement ModelAdapter, FakeModel, ToolRegistry, AgentLoop, trajectory sinks, tests, and a no-network demo",
       "dependencies": ["action-0"],
       "status": "done",
-      "evidence": "2026-07-26: TypeScript check passed; Vitest 4/4 passed; demo completed in two steps and wrote trajectories/demo.jsonl"
+      "evidence": "2026-07-26: TypeScript check passed; Vitest 4 files / 11 tests passed; trajectory requestMessages are provider-neutral while local modelResponse retains complete providerState"
     },
     {
       "id": "action-2",

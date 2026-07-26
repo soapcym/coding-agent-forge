@@ -4,6 +4,8 @@ import type {
   AgentResult,
   Message,
   ModelResponse,
+  TrajectoryMessage,
+  TrajectoryModelResponse,
   ToolObservation,
   TrajectoryStep,
 } from "../core/types.js";
@@ -51,6 +53,7 @@ export class AgentLoop {
 
     for (let step = 1; step <= this.maxSteps; step += 1) {
       const startedAt = new Date();
+      const requestMessages = snapshotMessages(messages);
       let response: ModelResponse | undefined;
       let observations: ToolObservation[] = [];
 
@@ -74,7 +77,7 @@ export class AgentLoop {
             runId,
             step,
             startedAt,
-            requestMessageCount: messages.length - 1,
+            requestMessages,
             response,
             observations,
             outcome: "completed",
@@ -111,8 +114,7 @@ export class AgentLoop {
           runId,
           step,
           startedAt,
-          requestMessageCount:
-            messages.length - 1 - observations.length,
+          requestMessages,
           response,
           observations,
           outcome,
@@ -123,7 +125,7 @@ export class AgentLoop {
           runId,
           step,
           startedAt,
-          requestMessageCount: messages.length,
+          requestMessages,
           response,
           observations,
           outcome: "failed",
@@ -152,7 +154,7 @@ export class AgentLoop {
     runId: string;
     step: number;
     startedAt: Date;
-    requestMessageCount: number;
+    requestMessages: TrajectoryMessage[];
     response?: ModelResponse;
     observations: ToolObservation[];
     outcome: TrajectoryStep["outcome"];
@@ -165,13 +167,14 @@ export class AgentLoop {
       startedAt: input.startedAt.toISOString(),
       completedAt: completedAt.toISOString(),
       durationMs: completedAt.getTime() - input.startedAt.getTime(),
-      requestMessageCount: input.requestMessageCount,
+      requestMessageCount: input.requestMessages.length,
+      requestMessages: structuredClone(input.requestMessages),
       observations: structuredClone(input.observations),
       outcome: input.outcome,
     };
 
     if (input.response) {
-      trace.modelResponse = structuredClone(input.response);
+      trace.modelResponse = snapshotResponse(input.response);
     }
     if (input.error) {
       trace.error = input.error;
@@ -179,4 +182,29 @@ export class AgentLoop {
 
     await this.trajectory.append(trace);
   }
+}
+
+function snapshotMessages(messages: Message[]): TrajectoryMessage[] {
+  return messages.map((message) => ({
+    role: message.role,
+    content: message.content,
+    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+    ...(message.toolCalls
+      ? { toolCalls: structuredClone(message.toolCalls) }
+      : {}),
+    ...(message.isError ? { isError: true } : {}),
+  }));
+}
+
+function snapshotResponse(
+  response: ModelResponse,
+): TrajectoryModelResponse {
+  return {
+    content: response.content,
+    toolCalls: structuredClone(response.toolCalls),
+    ...(response.usage ? { usage: structuredClone(response.usage) } : {}),
+    ...(response.providerState !== undefined
+      ? { providerState: structuredClone(response.providerState) }
+      : {}),
+  };
 }

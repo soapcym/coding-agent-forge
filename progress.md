@@ -3,8 +3,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-26
-**Session ID:** Action 0-1 implementation
-**Active Feature:** None - Action 5 complete, paused for review
+**Session ID:** Trajectory request observability
+**Active Feature:** None - observability change complete, paused for review
 
 ## Status
 
@@ -23,11 +23,14 @@
 - [x] Confirmed `MiniMax-M2.5` is available to the configured key
 - [x] Completed a real two-step `echo` Tool Call loop
 - [x] Confirmed the live trajectory does not contain the API key
+- [x] Added provider-neutral `requestMessages` snapshots to every trajectory step
+- [x] Retained complete provider response state under local `modelResponse.providerState`
+- [x] Kept API keys and request headers outside trajectories
 
 ### What's In Progress
 
-- [ ] User review of Actions 0, 1, and 5
-  - Details: Review contracts, provider mapping, signed thinking continuity, tests, and live evidence
+- [ ] User review of Actions 0, 1, 5, and the trajectory observability change
+  - Details: Review contracts, provider mapping, signed thinking continuity, readable request snapshots, tests, and live evidence
   - Blockers: None
 
 ### What's Next
@@ -65,12 +68,14 @@
 - MiniMax live config, SDK adapter, probe, live demo, and offline tests
 - `reports/action-5-live-validation.md`
 - `README.md`
+- `src/core/types.ts`, `src/agent/agent-loop.ts`, and focused trajectory test
 
 ## Evidence of Completion
 
-- [x] Tests pass: `npm test` — 4 files, 10 tests passed
+- [x] Tests pass: `npm test` — 4 files, 11 tests passed
 - [x] Type check clean: `npm run check`
 - [x] Manual verification: `npm run demo` — status `completed`, 2 model steps
+- [x] JSONL contract: `requestMessages` excludes provider state; `modelResponse.providerState` intentionally retains provider thinking/signatures; auth fields remain absent
 - [x] Structural validation: `validate-harness.mjs` — 100/100
 - [x] Live probe: authenticated, `MiniMax-M2.5` available
 - [x] Live Tool Loop: `completed`, 2 model steps, `echo` observation succeeded
