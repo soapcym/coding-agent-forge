@@ -38,17 +38,66 @@ Or run the standard repository verification:
 ```
 
 The no-network demo uses `FakeModel` to call `search_code` against this README,
-then writes the two-step tool loop to `trajectories/demo.jsonl`. Each step
-includes `requestMessages`, a readable snapshot of the system prompt, task,
-prior assistant tool calls, and tool results sent to the model. This request
-snapshot is provider-neutral and deliberately excludes provider continuation
-state, request headers, and API keys.
+then writes the two-step tool loop to `trajectories/demo.jsonl`. The JSONL is a
+versioned run lifecycle: `run_started`, one or more `step` records, then
+`run_finished`. Each step includes `requestMessages`, a readable snapshot of
+the system prompt, task, prior assistant tool calls, and tool results sent to
+the model. This request snapshot is provider-neutral and deliberately excludes
+provider continuation state, request headers, and API keys.
 
-For local learning and replay, `modelResponse.providerState` retains the complete
+For local learning and inspection, `modelResponse.providerState` retains the
 provider response blocks, including thinking, signatures, text, and tool calls.
-Trajectory files can therefore contain sensitive model reasoning and opaque
-continuation signatures. Keep them local: do not commit or share files under
-`trajectories/`. The directory's JSONL files are ignored by Git.
+Known secret-bearing field names are redacted by the JSONL serializer, but
+trajectory files can still contain sensitive task text, model reasoning, tool
+input/output, and opaque continuation signatures. Keep them local: do not
+commit or share files under `trajectories/`. The directory's JSONL files are
+ignored by Git.
+
+## Versioned trajectory and read-only replay
+
+Action 6 defines schema version `1` with three record types:
+
+| Record | Contents |
+|---|---|
+| `run_started` | run ID, model name, maximum steps, privacy contract, workspace diff mode, and serialization limits |
+| `step` | provider-neutral request messages, model response and tool calls, tool observations, duration, usage, error, outcome, and terminal `stopReason` when applicable |
+| `run_finished` | explicit `completed`, `max_steps`, `failed`, or `cancelled` stop reason; total duration and token usage; final answer/error; workspace diff summary |
+
+Every line has `schemaVersion`, `runId`, monotonic `sequence`, `timestamp`, and
+serialization metadata. JSONL records are capped at 256 KiB. Strings, arrays,
+object keys, nesting depth, and traversed nodes also have independent caps.
+Truncation and sensitive-field redaction are explicit under `serialization`;
+the writer never reads or serializes environment variables, request headers, or
+API keys as run metadata.
+
+The generic `AgentLoop` defaults to `workspaceDiff.status: "unavailable"` with
+source `unconfigured`; it cannot infer that an arbitrary injected registry is
+read-only. The offline demo explicitly injects
+`DeclaredReadOnlyWorkspaceDiffTracker`, so its run records an honest
+`unchanged` summary. Action 6 does not scan or persist workspace file content.
+A future write-capable host must inject `SnapshotWorkspaceDiffTracker`,
+supplying before/after relative paths, byte sizes, and digests. The tracker
+emits a bounded, content-free file summary (`added`, `modified`, `deleted`) and
+rejects absolute or escaping paths; digests must be lowercase SHA-256 hex. It
+does not implement an editing tool.
+
+Inspect one local run without calling a model or executing a tool:
+
+```bash
+npm run replay -- trajectories/demo.jsonl demo-run
+```
+
+`readSessionReplay` is a read-only parser. It selects by `runId`, validates the
+known schema and lifecycle, reorders otherwise valid out-of-order records, and
+returns a partial timeline plus recoverable issues for malformed JSON, unknown
+versions, oversized or sensitive records, duplicates, missing terminal
+records, and mixed run IDs. Replay never means executable resume.
+
+Action 7 may consume the timeline and terminal metrics for deterministic
+grading, but a trajectory alone is not proof that a task is correct. Action 8
+may use the same read-only timeline as evidence for context compaction and an
+explicitly authorized resume flow; the Action 6 reader itself remains
+side-effect free.
 
 ## Read-only workspace tools
 
@@ -241,7 +290,7 @@ src/
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
-└── trajectory/     # In-memory and JSONL trajectory sinks
+└── trajectory/     # Versioned sinks, bounded workspace summaries, read-only replay
 ```
 
 ## Scope
@@ -250,5 +299,6 @@ Actions 0 and 1 establish the project harness and testable agent loop. Action 2
 adds bounded read-only workspace inspection. Action 3 adds the minimal
 fail-closed command runtime above. Action 4A adds controlled unified-diff
 editing; Action 4B adds exact search/replace and explicit whole-file
-create/overwrite tools while preserving 4A for later ablation. Context
-management and evaluation tasks remain deferred to later actions.
+create/overwrite tools while preserving 4A for later ablation. Action 6 adds
+reviewable versioned trajectories, content-free workspace summaries, and
+read-only replay. Evaluation and executable resume remain deferred.

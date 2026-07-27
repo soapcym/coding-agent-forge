@@ -58,9 +58,25 @@
     },
     {
       "id": "action-6",
+      "name": "Trajectory and Session Replay",
+      "description": "Add a bounded versioned JSONL trajectory, explicit stop reasons, content-free workspace diff summaries, and read-only recoverable session replay",
+      "dependencies": ["action-1", "action-3"],
+      "status": "done",
+      "evidence": "2026-07-27: Node 20 focused Action 6 + AgentLoop suite passed 2 files / 18 tests; full offline suite passed 7 files / 82 tests; ./init.sh passed check, all tests, and FakeModel demo. Schema v1 records run_started/step/run_finished with bounded schema-preserving serialization, normalized secret-field redaction, explicit completed/max_steps/failed/cancelled, aggregate usage/duration, honest unconfigured/read-only/snapshot workspace diff modes, and read-only recoverable replay. Demo replay returned a complete 4-record timeline with no issues. Independent read-only review findings for truncation closure, lifecycle consistency, privacy suffixes, diff validation, and zero-step termination were addressed."
+    },
+    {
+      "id": "action-7",
       "name": "Evaluation Harness",
-      "description": "Add deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons",
-      "dependencies": ["action-3", "action-4a", "action-4b", "action-5"],
+      "description": "Consume Action 6 replay records for deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons without treating a trace as task correctness",
+      "dependencies": ["action-4a", "action-4b", "action-5", "action-6"],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "action-8",
+      "name": "Context Management and Resume",
+      "description": "Consume Action 6 timelines as read-only evidence for context compaction and explicitly authorized resume flows; replay itself never executes models or tools",
+      "dependencies": ["action-6"],
       "status": "not-started",
       "evidence": ""
     }

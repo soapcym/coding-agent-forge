@@ -6,6 +6,7 @@ import { AnthropicCompatibleModel } from "./models/anthropic-compatible-model.js
 import { echoTool } from "./tools/echo-tool.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { JsonlTrajectorySink } from "./trajectory/trajectory.js";
+import { DeclaredReadOnlyWorkspaceDiffTracker } from "./trajectory/workspace-diff.js";
 
 const config = loadLiveModelConfig();
 const model = new AnthropicCompatibleModel(config);
@@ -17,7 +18,10 @@ const agent = new AgentLoop(
   model,
   new ToolRegistry([echoTool]),
   trajectory,
-  { maxSteps: 4 },
+  {
+    maxSteps: 4,
+    workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
+  },
 );
 
 const task =

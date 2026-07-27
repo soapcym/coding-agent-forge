@@ -5,6 +5,7 @@ import { FakeModel } from "./models/fake-model.js";
 import { readOnlyFilesystemTools } from "./tools/filesystem-tools.js";
 import { ToolRegistry } from "./tools/tool-registry.js";
 import { JsonlTrajectorySink } from "./trajectory/trajectory.js";
+import { DeclaredReadOnlyWorkspaceDiffTracker } from "./trajectory/workspace-diff.js";
 
 const model = new FakeModel([
   {
@@ -37,6 +38,7 @@ await trajectory.reset();
 
 const agent = new AgentLoop(model, registry, trajectory, {
   runIdFactory: () => "demo-run",
+  workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
 });
 
 const result = await agent.run(

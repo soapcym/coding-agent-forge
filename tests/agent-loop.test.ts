@@ -216,8 +216,13 @@ describe("AgentLoop", () => {
     const result = await agent.run("Do not loop forever.");
 
     expect(result.status).toBe("max_steps");
+    expect(result.stopReason).toBe("max_steps");
     expect(result.steps).toBe(1);
     expect(trajectory.steps[0]?.outcome).toBe("max_steps");
+    expect(trajectory.records.at(-1)).toMatchObject({
+      recordType: "run_finished",
+      stopReason: "max_steps",
+    });
   });
 
   it("turns a model failure into a failed result and trace", async () => {
@@ -247,7 +252,38 @@ describe("AgentLoop", () => {
     const result = await agent.run("Exhaust the scripted model.");
 
     expect(result.status).toBe("failed");
+    expect(result.stopReason).toBe("failed");
     expect(result.error).toContain("FakeModel exhausted");
     expect(trajectory.steps.at(-1)?.outcome).toBe("failed");
+    expect(trajectory.records.at(-1)).toMatchObject({
+      recordType: "run_finished",
+      stopReason: "failed",
+    });
+  });
+
+  it("fails closed on invalid model token usage without persisting it", async () => {
+    const trajectory = new InMemoryTrajectorySink();
+    const agent = new AgentLoop(
+      new FakeModel([
+        {
+          content: "Invalid accounting.",
+          toolCalls: [],
+          usage: { inputTokens: -1 },
+        },
+      ]),
+      new ToolRegistry(),
+      trajectory,
+      { runIdFactory: () => "invalid-usage-run" },
+    );
+
+    const result = await agent.run("Reject malformed usage.");
+
+    expect(result).toMatchObject({
+      status: "failed",
+      stopReason: "failed",
+      error: "Model returned invalid token usage: inputTokens",
+      usage: {},
+    });
+    expect(trajectory.steps[0]?.modelResponse?.usage).toEqual({});
   });
 });

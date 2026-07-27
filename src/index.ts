@@ -63,5 +63,30 @@ export type * from "./tools/tool.js";
 export {
   InMemoryTrajectorySink,
   JsonlTrajectorySink,
+  TRAJECTORY_SERIALIZATION_LIMITS,
+  serializeTrajectoryRecord,
 } from "./trajectory/trajectory.js";
 export type { TrajectorySink } from "./trajectory/trajectory.js";
+export {
+  readSessionReplay,
+  SESSION_REPLAY_LIMITS,
+} from "./trajectory/replay.js";
+export type {
+  ReadSessionReplayOptions,
+  SessionReplay,
+  SessionReplayIssue,
+  SessionReplayIssueCode,
+} from "./trajectory/replay.js";
+export {
+  DeclaredReadOnlyWorkspaceDiffTracker,
+  SnapshotWorkspaceDiffTracker,
+  UnconfiguredWorkspaceDiffTracker,
+  WORKSPACE_DIFF_LIMITS,
+} from "./trajectory/workspace-diff.js";
+export type {
+  WorkspaceDiffContext,
+  WorkspaceDiffTracker,
+  WorkspaceSnapshot,
+  WorkspaceSnapshotCapture,
+  WorkspaceSnapshotEntry,
+} from "./trajectory/workspace-diff.js";

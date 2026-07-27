@@ -80,14 +80,23 @@ export interface ToolObservation {
   errorDetails?: Record<string, unknown>;
 }
 
-export type AgentStatus = "completed" | "max_steps" | "failed";
+export type AgentStopReason =
+  | "completed"
+  | "max_steps"
+  | "failed"
+  | "cancelled";
+
+export type AgentStatus = AgentStopReason;
 
 export interface AgentResult {
   runId: string;
   status: AgentStatus;
+  stopReason: AgentStopReason;
   finalAnswer?: string;
   messages: Message[];
   steps: number;
+  usage: TokenUsage;
+  workspaceDiff: WorkspaceDiffSummary;
   error?: string;
 }
 
@@ -101,6 +110,109 @@ export interface TrajectoryStep {
   requestMessages: TrajectoryMessage[];
   modelResponse?: TrajectoryModelResponse;
   observations: ToolObservation[];
-  outcome: "continued" | AgentStatus;
+  outcome: "continued" | AgentStopReason;
+  stopReason?: AgentStopReason;
   error?: string;
 }
+
+export const TRAJECTORY_SCHEMA_VERSION = 1 as const;
+
+export interface TrajectoryPrivacyBoundary {
+  requestProviderStatePersisted: false;
+  responseProviderStatePersisted: true;
+  environmentCaptured: false;
+  authorizationCaptured: false;
+}
+
+export interface TrajectorySerializationLimits {
+  maxRecordBytes: number;
+  maxStringBytes: number;
+  maxArrayItems: number;
+  maxObjectKeys: number;
+  maxDepth: number;
+  maxNodes: number;
+}
+
+export interface TrajectoryRunMetadata {
+  model: string;
+  maxSteps: number;
+  workspaceRoot: ".";
+  workspaceDiffMode:
+    | "unconfigured"
+    | "declared_read_only"
+    | "snapshot_hook";
+  privacy: TrajectoryPrivacyBoundary;
+  serializationLimits: TrajectorySerializationLimits;
+}
+
+export interface WorkspaceDiffFile {
+  path: string;
+  kind: "added" | "modified" | "deleted";
+  beforeDigest?: string;
+  afterDigest?: string;
+  beforeBytes?: number;
+  afterBytes?: number;
+}
+
+export interface WorkspaceDiffTruncation {
+  truncated: boolean;
+  omittedFiles: number;
+}
+
+export interface WorkspaceDiffSummary {
+  status: "unchanged" | "changed" | "unavailable";
+  source: "unconfigured" | "declared_read_only" | "snapshot_hook";
+  filesChanged: number;
+  files: WorkspaceDiffFile[];
+  truncation: WorkspaceDiffTruncation;
+  error?: string;
+}
+
+export interface TrajectorySerializationMetadata {
+  truncated: boolean;
+  redacted: boolean;
+  truncatedStrings: number;
+  omittedArrayItems: number;
+  omittedObjectKeys: number;
+  omittedNodes: number;
+  truncatedPaths: string[];
+  redactedPaths: string[];
+  originalBytes: number;
+  retainedBytes: number;
+}
+
+interface TrajectoryRecordBase {
+  schemaVersion: typeof TRAJECTORY_SCHEMA_VERSION;
+  runId: string;
+  sequence: number;
+  timestamp: string;
+  serialization?: TrajectorySerializationMetadata;
+}
+
+export interface TrajectoryRunStartedRecord extends TrajectoryRecordBase {
+  recordType: "run_started";
+  sequence: 0;
+  metadata: TrajectoryRunMetadata;
+}
+
+export interface TrajectoryStepRecord
+  extends TrajectoryRecordBase,
+    TrajectoryStep {
+  recordType: "step";
+}
+
+export interface TrajectoryRunFinishedRecord extends TrajectoryRecordBase {
+  recordType: "run_finished";
+  stopReason: AgentStopReason;
+  steps: number;
+  durationMs: number;
+  usage: TokenUsage;
+  finalAnswer?: string;
+  error?: string;
+  workspaceDiff: WorkspaceDiffSummary;
+}
+
+export type TrajectoryRecord =
+  | TrajectoryRunStartedRecord
+  | TrajectoryStepRecord
+  | TrajectoryRunFinishedRecord;
