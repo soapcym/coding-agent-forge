@@ -3,8 +3,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-27
-**Session ID:** Action 4A controlled apply_patch
-**Active Feature:** None - Action 4A complete, paused for review
+**Session ID:** Action 4B controlled direct editing
+**Active Feature:** None - Action 4B complete and paused for user review
 
 ## Status
 
@@ -47,18 +47,24 @@
 - [x] Added serial tool-call barriers and structured JSON errors visible to FakeModel
 - [x] Preserved final-newline state and ordinary POSIX `rwx` bits; rejected special-mode targets before writing
 - [x] Added deterministic conflict, rejection, bounds, multi-file rollback, rollback-failure, AgentLoop retry, and concurrency tests
+- [x] Preserved `apply_patch` as the explicit Action 4A baseline
+- [x] Added serial `search_replace` with exact literal, non-overlapping match-count semantics
+- [x] Added serial `write_file` with explicit `create` versus `overwrite` modes
+- [x] Reused workspace, protected-path, regular-file, no-symlink, UTF-8/NUL, special-mode, and byte-bound protections
+- [x] Added atomic single-file rename/no-clobber create commits and structured failure/recovery details
+- [x] Added deterministic Action 4B success, missing, ambiguity, count, boundary, encoding, atomic failure, AgentLoop, and write-serialization tests
 
 ### What's In Progress
 
-- [ ] User review of Action 4A
-  - Details: Review the unified-diff subset, protected-path policy, transaction/recovery contract, limits, and focused tests
+- [ ] User review of Action 4A versus Action 4B
+  - Details: Compare exact diff editing with exact search/replace and explicit whole-file create/overwrite
   - Blockers: None
 
 ### What's Next
 
-1. Review Action 4A implementation and evidence with the user
+1. Review Action 4A versus Action 4B contracts and evidence with the user
 2. Keep Actions 0/1/2/5 and public Git history intact
-3. Do not start search/replace, whole-file write, or Action 6 until separately authorized
+3. Do not start Action 6 until separately authorized
 
 ## Blockers / Risks
 
@@ -70,6 +76,9 @@
 - [ ] Multi-file patch commit is sequential per-file rename with rollback for caught errors; it is not process-crash-atomic
 - [ ] Patch path checks are revalidated and final opens do not follow symlinks, but Node pathname APIs cannot eliminate concurrent parent replacement
 - [ ] Ordinary POSIX `rwx` bits are preserved; special-mode targets are rejected, and inode-specific ACLs/extended attributes are not guaranteed across replacement
+- [ ] Action 4B commits are atomic for single-file visibility, but containing directories are not fsynced, so power-loss durability is not claimed
+- [ ] Action 4B revalidates and re-reads immediately before commit, but Node pathname APIs cannot eliminate a malicious final-check-to-operation race
+- [ ] Write serialization is scoped to one `ToolRegistry.executeCalls` / AgentLoop batch; separate AgentLoop instances can still race and rely on conflict/no-clobber detection
 
 ## Decisions Made
 
@@ -103,6 +112,12 @@
 - **Use fail-closed serial barriers for writes**: any model tool-call batch containing a serial tool executes fully in call order
   - Context: read/write overlap can invalidate preconditions even when two patch calls are mutually excluded
   - Alternatives considered: a patch-only mutex; rejected because reads could still cross the write boundary
+- **Split Action 4 into explicit 4A and 4B protocols**: keep unified diff as the baseline and add direct editing without broadening `apply_patch`
+  - Context: later ablation needs distinct contracts and evidence rather than one ambiguous completed Action
+  - Alternatives considered: folding every edit mode into `apply_patch`; rejected because it obscures preconditions and failure semantics
+- **Require explicit whole-file intent**: `write_file.mode` is always `create` or `overwrite`; create is no-clobber and overwrite never creates
+  - Context: implicit upsert semantics can destroy an unexpected existing file or silently create a typo path
+  - Alternatives considered: one implicit upsert operation; rejected as ambiguous
 
 ## Files Modified This Session
 
@@ -120,6 +135,8 @@
 - `tests/shell-runtime.test.ts` and Action 3 documentation/state artifacts
 - `src/tools/apply-patch-tool.ts`, serial ToolRegistry/AgentLoop plumbing, structured error details, public exports, and README contract
 - `tests/apply-patch-tool.test.ts` plus updated structured-error assertions in existing AgentLoop/filesystem/shell tests
+- `src/tools/controlled-edit-tools.ts`, Action 4B error codes, public exports, and README comparison contract
+- `tests/controlled-edit-tools.test.ts` and Action 4A/4B state split
 
 ## Evidence of Completion
 
@@ -141,7 +158,14 @@
 - [x] Action 4A full tests: 7 files / 107 deterministic offline tests passed
 - [x] Action 4A standard verification: `./init.sh` passed TypeScript check, all 107 tests, and FakeModel demo
 - [x] `git diff --check` passed after implementation and independent read-only review
+- [x] Action 4B focused tests: 1 file / 34 deterministic tests passed
+- [x] Action 4B TypeScript check: `npm run check` passed
+- [x] Action 4A + 4B + AgentLoop focused tests: 3 files / 77 deterministic tests passed
+- [x] Action 4B full tests: 8 files / 141 deterministic offline tests passed
+- [x] Action 4B standard verification: `./init.sh` passed check, all 141 tests, and FakeModel demo
+- [x] Action 4B independent read-only review: no P0/P1/P2 blockers after Unicode-path, nonblocking-open, output-ordering, conflict-snapshot, staging-order, and recovery-test fixes
+- [x] Final `git diff --check` passed
 
 ## Notes for Next Session
 
-Actions 0, 1, 2, 3, 4A, and 5 are complete. Review Action 4A before starting search/replace, whole-file write, or Action 6.
+Actions 0, 1, 2, 3, 4A, 4B, and 5 are complete. Action 4A and Action 4B are published as separate reviewable commits on `main`; do not start Action 6 without separate authorization.

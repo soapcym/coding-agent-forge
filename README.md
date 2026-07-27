@@ -151,6 +151,51 @@ so reads cannot overlap an `apply_patch` write. Error tool messages are
 structured JSON containing `errorCode`, `error`, and optional recovery details,
 allowing the model to re-read and retry an exact patch.
 
+## Controlled direct editing
+
+Action 4B keeps `apply_patch` as the Action 4A baseline and adds two narrower
+direct-edit protocols:
+
+| Tool | Target contract | Preconditions | Commit |
+|---|---|---|---|
+| `search_replace` | One existing regular UTF-8 file | Literal, non-overlapping matching; exactly one occurrence by default, or exactly `expectedOccurrences` when explicitly supplied | Same-directory temp file followed by one atomic rename |
+| `write_file` | One complete UTF-8 file | Explicit `mode`: `overwrite` requires an existing file; `create` requires a missing target below an existing directory | Overwrite uses atomic rename; create uses an atomic no-clobber hard link then removes the temp link |
+| `apply_patch` (4A baseline) | One or more existing regular UTF-8 files | Exact unified-diff offsets and context across every target | Per-file atomic renames with hard-link backups and caught-error rollback |
+
+Missing search text returns `SEARCH_NOT_FOUND`. Multiple matches are rejected as
+`SEARCH_AMBIGUOUS` unless the caller supplies an exact positive
+`expectedOccurrences`; any count mismatch is write-free and returns
+`SEARCH_MATCH_COUNT_MISMATCH`. Matching is literal, case-sensitive, and
+non-overlapping. Regex and fuzzy matching are not supported.
+
+Both Action 4B tools share the Action 4A workspace and protected-path policy:
+lexical and canonical paths must remain inside `ToolContext.cwd`; all existing
+components must be real paths, symlinks are rejected even when they point
+inside, and Git metadata, credentials, environment files, dependencies,
+generated outputs, trajectories, and ignored local notes are protected. Inputs,
+source/result files, and serialized summaries are byte-bounded. Existing files
+must be regular, NUL-free UTF-8 without special POSIX mode bits. Overwrites
+preserve ordinary `rwx` bits; creates use mode `0600`.
+
+Each Action 4B operation is single-file atomic at commit visibility. A rename or
+no-clobber link failure means this tool did not commit or clobber a target and
+returns `EDIT_WRITE_FAILED`; a concurrent actor can still change or create that
+path independently. A failed pre-commit temp cleanup returns
+`EDIT_RECOVERY_FAILED` with `committed: false` and the retained workspace-relative
+temp path. The create cleanup variant can report `committed: true` when the
+target was created atomically but its redundant temporary hard link remains.
+Files are re-read immediately before commit to reject stale overwrites, but Node
+pathname APIs still cannot eliminate malicious concurrent parent replacement
+between the final check and OS operation. The implementation also does not claim
+power-loss durability because it does not fsync the containing directory.
+
+`search_replace`, `write_file`, and `apply_patch` are serial tools. If any model
+tool-call batch contains one, the whole batch executes in model-call order so
+reads and other writes cannot overlap it. All failures use the same structured
+`ToolObservation` and AgentLoop `role: "tool"` JSON error path. This ordering is
+scoped to one `ToolRegistry.executeCalls` / AgentLoop batch; separate AgentLoop
+instances can still race and depend on the stale-target and no-clobber checks.
+
 ## MiniMax live API
 
 Copy the example environment file and set the key locally:
@@ -195,7 +240,7 @@ src/
 ├── config/         # Secret-safe live model configuration
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── runtime/        # Direct, cancellable, bounded process execution
-├── tools/          # Registry, workspace tools, patch editing, and command policy
+├── tools/          # Registry, workspace tools, controlled editing, and command policy
 └── trajectory/     # In-memory and JSONL trajectory sinks
 ```
 
@@ -204,5 +249,6 @@ src/
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
 adds bounded read-only workspace inspection. Action 3 adds the minimal
 fail-closed command runtime above. Action 4A adds controlled unified-diff
-editing. Search/replace, whole-file writes, context management, and evaluation
-tasks remain deferred to later actions.
+editing; Action 4B adds exact search/replace and explicit whole-file
+create/overwrite tools while preserving 4A for later ablation. Context
+management and evaluation tasks remain deferred to later actions.

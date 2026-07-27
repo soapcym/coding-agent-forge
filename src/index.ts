@@ -38,6 +38,14 @@ export {
   applyPatchTool,
   createApplyPatchTool,
 } from "./tools/apply-patch-tool.js";
+export {
+  CONTROLLED_EDIT_LIMITS,
+  controlledEditTools,
+  createSearchReplaceTool,
+  createWriteFileTool,
+  searchReplaceTool,
+  writeFileTool,
+} from "./tools/controlled-edit-tools.js";
 export { ShellRuntime, ShellRuntimeError } from "./runtime/shell-runtime.js";
 export type {
   ShellRunRequest,

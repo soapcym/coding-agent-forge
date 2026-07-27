@@ -41,6 +41,14 @@
       "evidence": "2026-07-27 Action 4A: ./init.sh passed Node 20 TypeScript check, 7 files / 107 deterministic offline tests, and FakeModel demo; focused apply_patch + AgentLoop suite passed 2 files / 43 tests. The tool supports exact bounded unified-diff edits to existing UTF-8 regular files only, with workspace and protected-path containment, all-file prevalidation, serial write barriers, structured model-visible errors, ordinary POSIX rwx preservation with special-mode rejection, recoverable multi-file rollback, and explicit PATCH_RECOVERY_FAILED details/retained backups. Search/replace and whole-file write remain excluded."
     },
     {
+      "id": "action-4b",
+      "name": "Controlled Direct Editing",
+      "description": "Add exact search/replace and explicit whole-file create/overwrite tools while preserving apply_patch as the Action 4A ablation baseline",
+      "dependencies": ["action-4a"],
+      "status": "done",
+      "evidence": "2026-07-27 Action 4B: independent read-only safety review found no P0/P1/P2 blockers after fixes; focused Action 4A + 4B + AgentLoop verification passed 3 files / 77 tests; ./init.sh passed Node 20 TypeScript check, 8 files / 141 deterministic offline tests, and FakeModel demo; git diff --check passed. search_replace defaults to exactly one literal non-overlapping match or requires an exact expectedOccurrences count. write_file requires explicit no-clobber create or existing-only overwrite. Both enforce strict Unicode paths, workspace/protected-path and symlink boundaries, regular NUL-free UTF-8 files, byte limits, pre-commit bounded output, dev/inode/mode/content revalidation, serial write barriers, atomic single-file rename/no-clobber link commits, and structured committed false/true cleanup semantics."
+    },
+    {
       "id": "action-5",
       "name": "Real Model Adapter",
       "description": "Connect one user-selected provider through the existing ModelAdapter boundary with secret-safe integration tests",
@@ -52,7 +60,7 @@
       "id": "action-6",
       "name": "Evaluation Harness",
       "description": "Add deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons",
-      "dependencies": ["action-3", "action-4a", "action-5"],
+      "dependencies": ["action-3", "action-4a", "action-4b", "action-5"],
       "status": "not-started",
       "evidence": ""
     }

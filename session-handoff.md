@@ -2,9 +2,9 @@
 
 ## Current Objective
 
-- Goal: Complete Action 4A with a controlled, bounded `apply_patch` tool.
-- Current status: Action 4A complete and verified; paused for review.
-- Branch / commit: `main`; Action 4A changes are local and uncommitted.
+- Goal: Complete Action 4B with controlled exact search/replace and explicit whole-file writes while preserving Action 4A for comparison.
+- Current status: Action 4B complete and verified; paused for user review.
+- Branch / commit: `main`; Action 4A and Action 4B are separated into consecutive reviewable commits.
 
 ## Completed This Session
 
@@ -34,7 +34,12 @@
 - [x] All-file prevalidation, bounded staging, hard-link backups, rollback, and structured recovery errors implemented
 - [x] Tool-call batches containing writes execute serially, including surrounding reads
 - [x] FakeModel conflict feedback, re-read, and exact retry covered deterministically
-- [x] Search/replace and whole-file write remain unimplemented
+- [x] Action 4A remains the unchanged unified-diff comparison baseline
+- [x] Exact literal `search_replace` implemented with default uniqueness and explicit exact multi-match counts
+- [x] Whole-file `write_file` implemented with mandatory no-clobber `create` or existing-only `overwrite`
+- [x] Shared workspace/protected path, no-symlink, regular UTF-8, size, output, and mode protections implemented
+- [x] Atomic single-file rename/hard-link commits and explicit pre/post-commit cleanup failure semantics implemented
+- [x] Structured FakeModel recovery and multiple-write serialization covered offline
 
 ## Verification Evidence
 
@@ -51,6 +56,12 @@
 | Action 4A focused | Vitest for apply_patch + AgentLoop | Pass | 2 files / 43 tests |
 | Action 4A full | `npm test` | Pass | 7 files / 107 deterministic offline tests |
 | Action 4A standard gate | `./init.sh` | Pass | Node 20.19.5, type check, 107 tests, FakeModel demo |
+| Action 4B focused | `npx vitest run tests/controlled-edit-tools.test.ts --reporter=verbose` | Pass | 1 file / 34 deterministic tests |
+| Action 4B type check | `npm run check` | Pass | TypeScript check clean |
+| Action 4A + 4B + AgentLoop focused | focused Vitest command | Pass | 3 files / 77 deterministic tests |
+| Action 4B full | `npm test` | Pass | 8 files / 141 deterministic offline tests |
+| Action 4B standard gate | `./init.sh` | Pass | Node 20.19.5, check, 141 tests, FakeModel demo |
+| Action 4B independent review | read-only reviewer | Pass | No P0/P1/P2 blockers after fixes |
 | Diff hygiene | `git diff --check` | Pass | No whitespace errors |
 | JSONL contract | focused offline test | Pass | Requests are sanitized; model responses retain provider state |
 | Harness structure | `validate-harness.mjs` | Pass | 100/100 |
@@ -62,7 +73,8 @@
 - Trajectory observability and Action 2 changes are committed on `main`.
 - Action 2 includes `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, `src/index.ts`, `src/demo.ts`, `tests/filesystem-tools.test.ts`, and their associated type, test, and documentation updates.
 - Action 3 is uncommitted and includes `src/runtime/shell-runtime.ts`, `src/tools/shell-tool.ts`, cancellation plumbing, public exports, deterministic tests, and state/documentation updates.
-- Action 4A is uncommitted and includes `src/tools/apply-patch-tool.ts`, serial ToolRegistry/AgentLoop plumbing, structured error details, deterministic tests, and documentation/state updates.
+- Action 4A commit includes `src/tools/apply-patch-tool.ts`, serial ToolRegistry/AgentLoop plumbing, structured error details, deterministic tests, and documentation/state updates.
+- Action 4B is a separate additive commit: `src/tools/controlled-edit-tools.ts`, `tests/controlled-edit-tools.test.ts`, new structured edit errors/exports, README comparison, and explicit 4A/4B feature-state entries.
 
 ## Decisions Made
 
@@ -78,6 +90,9 @@
 - Action 4A edits only existing regular UTF-8 files through exact unified diffs; it does not implement search/replace or whole-file writes.
 - Patch validation is all-file and write-free; commit uses sequential per-file rename with rollback for caught errors.
 - `PATCH_WRITE_FAILED` means rollback completed; `PATCH_RECOVERY_FAILED` reports unrecovered/recovered/unchanged paths and actual retained backups.
+- Action 4B matching is literal, case-sensitive, and non-overlapping; default requires one occurrence, while `expectedOccurrences` must equal the complete observed count.
+- `write_file` is never an upsert: create refuses existing targets and overwrite refuses missing targets.
+- Overwrite visibility is one atomic rename; create uses a no-clobber hard link. Pre-commit failure leaves the target unchanged, while cleanup ambiguity is exposed as `EDIT_RECOVERY_FAILED`.
 
 ## Blockers / Risks
 
@@ -88,6 +103,9 @@
 - A descendant that deliberately creates a new session can escape a POSIX process group.
 - Multi-file patch application is not process-crash-atomic and retains the pathname TOCTOU limit documented for Node filesystem APIs.
 - Ordinary POSIX `rwx` bits are preserved; special-mode targets are rejected, and inode-specific ACLs/extended attributes are not guaranteed across replacement.
+- Action 4B single-file commits are visibility-atomic but do not claim directory-fsync power-loss durability.
+- Final path revalidation cannot eliminate malicious concurrent parent replacement with Node pathname APIs.
+- Serial execution is per ToolRegistry/AgentLoop batch; separate concurrent AgentLoop instances can still race and must rely on conflict/no-clobber behavior.
 
 ## Next Session Startup
 
@@ -98,4 +116,4 @@
 
 ## Recommended Next Step
 
-- Review Action 4A parser, containment, protected paths, bounds, rollback/recovery evidence, and actual diff before authorizing later edit protocols or Action 6.
+- Review Action 4A versus Action 4B behavior and evidence before separately authorizing Action 6.
