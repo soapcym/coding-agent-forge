@@ -29,8 +29,8 @@
       "name": "Shell Runtime and Safety Policy",
       "description": "Add cancellable command execution, timeout, output truncation, workspace boundaries, and policy checks",
       "dependencies": ["action-2"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-07-26: Node 20 TypeScript check passed; focused Action 3 suite passed 28 tests; full suite passed 6 files / 69 deterministic tests; ./init.sh passed check, all offline tests, and FakeModel demo. Policy is fail-closed exact pwd/ls tuples from fixed system paths with shell:false, workspace-contained cwd, AbortSignal/timeout process-group termination, hard serialized output bounds, and structured ToolRegistry/AgentLoop errors."
     },
     {
       "id": "action-4",

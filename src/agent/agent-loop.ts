@@ -20,6 +20,10 @@ export interface AgentLoopOptions {
   runIdFactory?: () => string;
 }
 
+export interface AgentRunOptions {
+  signal?: AbortSignal;
+}
+
 export class AgentLoop {
   private readonly maxSteps: number;
   private readonly systemPrompt: string;
@@ -44,7 +48,10 @@ export class AgentLoop {
     }
   }
 
-  async run(task: string): Promise<AgentResult> {
+  async run(
+    task: string,
+    options: AgentRunOptions = {},
+  ): Promise<AgentResult> {
     const runId = this.runIdFactory();
     const messages: Message[] = [
       { role: "system", content: this.systemPrompt },
@@ -94,7 +101,10 @@ export class AgentLoop {
 
         observations = await Promise.all(
           response.toolCalls.map((call) =>
-            this.tools.execute(call, { cwd: this.cwd }),
+            this.tools.execute(call, {
+              cwd: this.cwd,
+              signal: options.signal,
+            }),
           ),
         );
 

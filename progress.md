@@ -3,8 +3,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-26
-**Session ID:** Action 2 read-only workspace tools
-**Active Feature:** None - Action 2 complete, paused for review
+**Session ID:** Action 3 controlled Shell Runtime
+**Active Feature:** None - Action 3 complete, paused for review
 
 ## Status
 
@@ -33,24 +33,34 @@
 - [x] Added explicit read/output, result, file, and visited-entry budgets
 - [x] Added fatal UTF-8 validation for reads and bounded skip accounting for search
 - [x] Replaced the echo-only demo with an actual offline `search_code` + JSONL loop
+- [x] Added direct process execution with `shell: false`
+- [x] Added a fail-closed exact read-only policy for fixed-system `pwd` and `ls` variants
+- [x] Enforced workspace-contained cwd for relative, absolute, and symlink inputs
+- [x] Added timeout and AbortSignal cancellation with POSIX process-group termination
+- [x] Forwarded `AgentLoop.run(..., { signal })` through `ToolContext`
+- [x] Hard-bounded captured and serialized stdout/stderr, including invalid UTF-8 handling
+- [x] Added structured command policy, timeout, cancellation, and startup errors
+- [x] Added deterministic negative-policy, process-tree, output, cwd, ToolRegistry, and AgentLoop tests
 
 ### What's In Progress
 
-- [ ] User review of Action 2
-  - Details: Review the three public tool contracts, containment model, explicit limits, tests, and JSONL demo
+- [ ] User review of Action 3
+  - Details: Review the exact command tuples, runtime lifecycle, containment model, limits, and focused tests
   - Blockers: None
 
 ### What's Next
 
-1. Review Action 2 implementation and evidence with the user
-2. Keep the existing Action 0/1/5 and trajectory observability work intact
-3. Do not start a later action until separately authorized
+1. Review Action 3 implementation and evidence with the user
+2. Keep Actions 0/1/2/5 and public Git history intact
+3. Do not start Action 4 until separately authorized
 
 ## Blockers / Risks
 
 - [ ] Default shell resolves Node 18 from DevEco Studio; use Node 20.19.5 via `.nvmrc`
 - [ ] One successful live run is not a reliability benchmark; repeated task-set evaluation is deferred to Action 6
 - [ ] Path checks revalidate immediately before operations and file opens use `O_NOFOLLOW`, but Node path APIs cannot provide fully race-free descriptor-relative traversal if an attacker concurrently replaces parent directories
+- [ ] Command cwd uses `realpath → stat → spawn`; Node cannot provide descriptor-relative cwd to eliminate a concurrent parent-replacement race
+- [ ] POSIX process groups cover ordinary descendants, but a child that deliberately creates a new session can escape the group
 
 ## Decisions Made
 
@@ -72,6 +82,12 @@
 - **Bound and revalidate every filesystem path**: combine lexical containment, `realpath`, operation-time revalidation, non-following file opens, and traversal budgets
   - Context: a returned-entry limit alone does not bound recursive discovery, and one initial path check does not cover later operations
   - Alternatives considered: claiming race-free containment; rejected because this Node implementation is not descriptor-relative for directory traversal
+- **Keep the command policy exact and intentionally small**: permit only fixed-system `pwd` and no-path `ls` tuples
+  - Context: program-name allowlists for git, npm, rg, and path-taking tools allow writes, indirect execution, or workspace escapes through arguments and configuration
+  - Alternatives considered: broad per-program allowlists; rejected because they are not demonstrably read-only
+- **Use process groups for cancellation**: direct spawn remains shell-free, while timeout/cancel sends SIGTERM then bounded SIGKILL escalation to the POSIX group
+  - Context: killing only the direct child can leave ordinary descendants running
+  - Alternatives considered: direct PID-only termination; rejected after deterministic descendant coverage
 
 ## Files Modified This Session
 
@@ -85,6 +101,8 @@
 - `src/core/types.ts`, `src/agent/agent-loop.ts`, and focused trajectory test
 - `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, and `src/index.ts`
 - `src/demo.ts` and `tests/filesystem-tools.test.ts`
+- `src/runtime/shell-runtime.ts`, `src/tools/shell-tool.ts`, `src/tools/tool.ts`, and `src/agent/agent-loop.ts`
+- `tests/shell-runtime.test.ts` and Action 3 documentation/state artifacts
 
 ## Evidence of Completion
 
@@ -99,7 +117,10 @@
 - [x] Action 2 focused tests: 2 files, 35 tests passed with verbose output, including inside/outside absolute-path coverage
 - [x] Standard verification: `./init.sh` — TypeScript check, 5 files / 41 tests, and offline demo passed
 - [x] JSONL Action 2 artifact: 2 steps (`continued`, `completed`), `search_code` found README, and the second request contains system/user/assistant/tool roles
+- [x] Action 3 focused tests: 1 file / 28 tests passed with exact allow/deny tuples, no-shell behavior, cwd boundaries, timeout/cancellation, descendant signaling, UTF-8/output bounds, and structured errors
+- [x] Action 3 full tests: 6 files / 69 deterministic tests passed
+- [x] Action 3 standard verification: `./init.sh` passed TypeScript check, 69 offline tests, and FakeModel demo
 
 ## Notes for Next Session
 
-Actions 0, 1, 2, and 5 are complete. Review Action 2 before starting later scope.
+Actions 0, 1, 2, 3, and 5 are complete. Review Action 3 before starting later scope.

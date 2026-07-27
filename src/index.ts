@@ -1,5 +1,8 @@
 export { AgentLoop } from "./agent/agent-loop.js";
-export type { AgentLoopOptions } from "./agent/agent-loop.js";
+export type {
+  AgentLoopOptions,
+  AgentRunOptions,
+} from "./agent/agent-loop.js";
 export type * from "./core/types.js";
 export { FakeModel } from "./models/fake-model.js";
 export {
@@ -30,6 +33,18 @@ export {
   ToolExecutionError,
 } from "./tools/tool-error.js";
 export type { ToolErrorCode } from "./tools/tool-error.js";
+export { ShellRuntime, ShellRuntimeError } from "./runtime/shell-runtime.js";
+export type {
+  ShellRunRequest,
+  ShellRunResult,
+  ShellRunStatus,
+} from "./runtime/shell-runtime.js";
+export {
+  createRunCommandTool,
+  READ_ONLY_COMMAND_POLICY,
+  runCommandTool,
+  SHELL_TOOL_LIMITS,
+} from "./tools/shell-tool.js";
 export { ToolRegistry } from "./tools/tool-registry.js";
 export type * from "./tools/tool.js";
 export {

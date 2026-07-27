@@ -82,6 +82,36 @@ exceptions. `AgentLoop` returns the error to the next model request as a
 
 No write, delete, patch, shell, or network tool is registered by Action 2.
 
+## Controlled command runtime
+
+Action 3 adds a fail-closed `run_command` tool on top of a directly spawned
+process runtime:
+
+- `shell: false` is mandatory; shell expressions are passed as literal
+  arguments and never evaluated.
+- Executables are resolved only from fixed system paths. The complete public
+  read-only policy is `pwd` with no arguments, plus `ls` with no arguments or
+  exactly one of `-a`, `-l`, and `-la`.
+- Path operands, arbitrary flags, `git`, `npm`, `rg`, writes, network commands,
+  and executable paths are denied. This intentionally small policy can be
+  expanded only by adding a reviewed exact command/argument tuple and tests.
+- The requested command cwd is resolved with `realpath` and must remain inside
+  `ToolContext.cwd`; lexical, absolute, and static symlink escapes are rejected.
+- Timeout and `AbortSignal` cancellation terminate the command process group on
+  POSIX, covering ordinary descendants. `AgentLoop.run` forwards its optional
+  signal through `ToolContext`.
+- Captured stdout/stderr share a byte budget, and the final serialized tool
+  result has the same hard UTF-8 byte limit. Invalid/incomplete UTF-8 loss is
+  marked as truncation.
+- Policy, path, timeout, cancellation, startup, and validation failures become
+  structured tool errors.
+
+As with the Action 2 filesystem tools, cwd validation uses
+`realpath → stat → spawn`. It rejects normal and static escapes but does not
+claim race-free containment if an attacker concurrently replaces a checked
+parent directory. Node's `spawn` API does not accept a directory descriptor for
+descriptor-relative cwd traversal.
+
 ## MiniMax live API
 
 Copy the example environment file and set the key locally:
@@ -125,12 +155,14 @@ src/
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
-├── tools/          # Registry, EchoTool, and bounded read-only workspace tools
+├── runtime/        # Direct, cancellable, bounded process execution
+├── tools/          # Registry, workspace tools, and exact read-only command policy
 └── trajectory/     # In-memory and JSONL trajectory sinks
 ```
 
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
-adds bounded read-only workspace inspection. Shell execution, patch editing,
-context management, and evaluation tasks remain deferred to later actions.
+adds bounded read-only workspace inspection. Action 3 adds the minimal
+fail-closed command runtime above. Patch editing, context management, and
+evaluation tasks remain deferred to later actions.

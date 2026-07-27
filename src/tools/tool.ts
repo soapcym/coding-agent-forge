@@ -2,6 +2,7 @@ import type { ToolDefinition } from "../core/types.js";
 
 export interface ToolContext {
   cwd: string;
+  signal?: AbortSignal;
 }
 
 export interface ToolExecutionResult {
