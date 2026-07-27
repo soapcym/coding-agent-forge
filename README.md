@@ -287,11 +287,31 @@ src/
 ├── agent/          # Agent control loop
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
+├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
 └── trajectory/     # Versioned sinks, bounded workspace summaries, read-only replay
 ```
+
+## Offline Evaluation Harness
+
+Action 7 adds six small offline tasks under `evaluation/fixtures`. Every run
+copies its base fixture into a fresh temporary workspace, invokes only an
+`EvaluationAgent` adapter, captures budgets and a sorted hashed diff, and applies
+hidden deterministic file/JSON/diff checks. Passing workspaces are deleted;
+failed or budget-exhausted workspaces are retained with their path and evidence.
+
+The Agent Harness owns the model/tool loop and permissions. The Evaluation
+Harness owns tasks, isolation, budgets, grading, retention, and report output.
+It accepts only an optional trajectory reference or minimal summary, keeping
+grading independent from Action 6's replay implementation and preventing a
+trace from being treated as correctness proof. See
+[`evaluation/README.md`](evaluation/README.md) and
+[`evaluation/report.schema.json`](evaluation/report.schema.json).
+
+All Action 7 tests use deterministic fake agents and local fixtures. No MiniMax
+evaluation or other live API call runs by default.
 
 ## Scope
 
@@ -301,4 +321,6 @@ fail-closed command runtime above. Action 4A adds controlled unified-diff
 editing; Action 4B adds exact search/replace and explicit whole-file
 create/overwrite tools while preserving 4A for later ablation. Action 6 adds
 reviewable versioned trajectories, content-free workspace summaries, and
-read-only replay. Evaluation and executable resume remain deferred.
+read-only replay. Action 7 adds isolated offline tasks, deterministic graders,
+budgets, stable reports, and an adapter boundary for AgentLoop execution.
+Executable resume remains deferred to Action 8.

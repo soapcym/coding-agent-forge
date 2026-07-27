@@ -1,10 +1,29 @@
 # Session Handoff
 
+## Action 7 Worktree Boundary — 2026-07-27
+
+- Objective: integrate the offline Evaluation Harness after Actions 4A/4B and 6.
+- Scope: new `src/evaluation`, `evaluation`, and focused test files, plus minimal
+  shared README/state updates.
+- Integration boundary: the Evaluation Harness owns isolation, budgets, grading,
+  retention, and reports. It consumes only an optional trajectory
+  reference/summary and does not treat Action 6 traces as correctness proof.
+- Retention: pass deletes the temporary workspace; failure and budget exhaustion
+  preserve it and report the path. The caller owns later cleanup.
+- Live models: not run; MiniMax evaluation requires separate explicit
+  authorization.
+- Verification at handoff: Node 20 typecheck, 14 focused tests, full 83-test
+  suite, FakeModel demo, and standard `./init.sh` all pass.
+- Independent review: no blocking finding remains. The review-driven health
+  false-positive and unexpected-JSON-key gaps were fixed before the final gate.
+- Manual merge points were `README.md`, `feature_list.json`, and `src/index.ts`;
+  Action 4A/4B and Action 6 exports/state were preserved.
+
 ## Current Objective
 
-- Integrate Action 6 and then Action 7 onto the already published Action 4A/4B `main`.
+- Actions 6 and 7 are integrated and verified on the already published Action 4A/4B `main`.
 - Action 4A/4B remote state: published through `f94fd2c`.
-- Current integration rule: Action 6 before Action 7; do not push the integration commits yet.
+- Integration order was Action 6 before Action 7; do not push these integration commits yet.
 
 ## Integrated Contracts
 
@@ -43,7 +62,7 @@
 - `progress.md`
 - `session-handoff.md`
 
-Action 6 code changes in the first four files auto-merged with Action 4A/4B. The four documentation/state files required manual synthesis so neither stage was discarded.
+Action 6 code changes in the first four files auto-merged with Action 4A/4B. Its four documentation/state files required manual synthesis. Action 7 then added evaluation exports while retaining all tool and replay exports.
 
 ## Verification Evidence Before Main Integration
 
@@ -53,14 +72,15 @@ Action 6 code changes in the first four files auto-merged with Action 4A/4B. The
 | Action 4B | 34 focused; 77 combined; 141 full; standard gate passed |
 | Action 6 isolated | 18 focused; 82 full; standard gate and replay passed |
 
-## Remaining Integration Work
+## Integrated Verification
 
-1. Complete Action 6 conflict resolution and run the combined gate.
-2. Cherry-pick Action 7 commit after Action 6 succeeds.
-3. Resolve Action 7 state/docs/exports conflicts without overwriting Actions 4A/4B/6.
-4. Run `npm run check`, `npm test`, `./init.sh`, and `git diff --check`.
-5. Keep local-notes and generated trajectory JSONL ignored.
-6. Leave Action 6/7 integration commits local until the user separately authorizes push.
+- Action 7 focused: 1 file / 15 tests passed.
+- `npm run check` passed.
+- Full suite: 10 files / 169 tests passed.
+- `./init.sh` passed typecheck, all 169 tests, and the FakeModel demo.
+- Feature state contains completed 4A, 4B, 6, and 7 plus pending Action 8.
+- local-notes and generated trajectory JSONL remain ignored.
+- Action 6/7 integration commits remain local until the user separately authorizes push.
 
 ## Known Boundaries
 

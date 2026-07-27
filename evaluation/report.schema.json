@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/study-ai/evaluation-report.schema.json",
+  "title": "Coding Agent Evaluation Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "evaluationId",
+    "taskId",
+    "agent",
+    "budget",
+    "trajectory",
+    "workspace",
+    "grader",
+    "stopReason",
+    "passed",
+    "startedAt",
+    "completedAt"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "evaluationId": { "type": "string", "minLength": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status"],
+      "properties": {
+        "name": { "type": "string" },
+        "status": { "enum": ["completed", "failed", "max_steps"] },
+        "finalAnswer": { "type": "string" },
+        "error": { "type": "string" }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limits", "observed"],
+      "properties": {
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxSteps", "maxDurationMs", "maxTokens"],
+          "properties": {
+            "maxSteps": { "type": "integer", "minimum": 1 },
+            "maxDurationMs": { "type": "integer", "minimum": 1 },
+            "maxTokens": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1 },
+                { "type": "null" }
+              ]
+            }
+          }
+        },
+        "observed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["steps", "durationMs", "tokens"],
+          "properties": {
+            "steps": { "type": "integer", "minimum": 0 },
+            "durationMs": { "type": "integer", "minimum": 0 },
+            "tokens": {
+              "type": "object",
+              "required": ["available"],
+              "properties": {
+                "available": { "type": "boolean" },
+                "inputTokens": { "type": "integer", "minimum": 0 },
+                "outputTokens": { "type": "integer", "minimum": 0 },
+                "totalTokens": { "type": "integer", "minimum": 0 },
+                "reason": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "trajectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary"],
+      "properties": {
+        "reference": { "type": "string" },
+        "summary": { "type": "string" }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fixtureId",
+        "retentionPolicy",
+        "retained",
+        "evidenceState",
+        "diff"
+      ],
+      "properties": {
+        "fixtureId": { "type": "string" },
+        "retentionPolicy": {
+          "const": "cleanup_on_pass_keep_on_failure"
+        },
+        "retained": { "type": "boolean" },
+        "retainedPath": { "type": "string" },
+        "evidenceState": {
+          "enum": ["complete", "incomplete_agent_active"]
+        },
+        "agentMayStillBeRunning": { "type": "boolean" },
+        "diff": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "status"],
+            "properties": {
+              "path": { "type": "string" },
+              "status": { "enum": ["added", "modified", "deleted"] },
+              "beforeSha256": { "type": "string" },
+              "afterSha256": { "type": "string" },
+              "beforeBytes": { "type": "integer", "minimum": 0 },
+              "afterBytes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "grader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "checks"],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "kind", "passed", "reason", "evidence"],
+            "properties": {
+              "id": { "type": "string" },
+              "kind": {
+                "enum": [
+                  "file_content",
+                  "json_value",
+                  "json_keys",
+                  "file_absent",
+                  "workspace_change",
+                  "allowed_changes"
+                ]
+              },
+              "passed": { "type": "boolean" },
+              "reason": { "type": "string" },
+              "evidence": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "stopReason": {
+      "enum": [
+        "agent_completed",
+        "agent_failed",
+        "step_budget_exhausted",
+        "time_budget_exhausted",
+        "token_budget_exhausted",
+        "token_budget_unavailable",
+        "harness_failed"
+      ]
+    },
+    "passed": { "type": "boolean" },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "completedAt": { "type": "string", "format": "date-time" }
+  }
+}

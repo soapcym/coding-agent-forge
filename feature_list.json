@@ -67,10 +67,10 @@
     {
       "id": "action-7",
       "name": "Evaluation Harness",
-      "description": "Consume Action 6 replay records for deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons without treating a trace as task correctness",
+      "description": "Add isolated fixture tasks, deterministic graders, explicit budgets, stable reports, and an adapter boundary that can reference Action 6 evidence without treating a trace as task correctness",
       "dependencies": ["action-4a", "action-4b", "action-5", "action-6"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-07-27: isolated worktree typecheck, 14 focused tests, 83 full tests, ./init.sh, and independent review passed. After Action 6 integration, the adapter explicitly maps cancelled AgentLoop runs into failed evaluation outcomes while retaining the cancelled stop reason; integrated focused tests passed 15/15 and ./init.sh passed typecheck, 10 files / 169 offline tests, and the FakeModel demo. Six fixtures, hidden deterministic file/JSON/key/diff checks, step/time/token fail-closed reporting, stable reports, cleanup-on-pass/retain-on-failure, symlink evidence failure, and bounded timeout-abort evidence are verified."
     },
     {
       "id": "action-8",

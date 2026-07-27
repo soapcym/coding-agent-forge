@@ -1,0 +1,4 @@
+{
+  "queue": "default",
+  "retries": 5
+}

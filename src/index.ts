@@ -90,3 +90,23 @@ export type {
   WorkspaceSnapshotCapture,
   WorkspaceSnapshotEntry,
 } from "./trajectory/workspace-diff.js";
+export { gradeWorkspace } from "./evaluation/grader.js";
+export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
+export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
+export {
+  serializeEvaluationReport,
+  writeEvaluationReport,
+} from "./evaluation/report.js";
+export { EvaluationRunner } from "./evaluation/runner.js";
+export {
+  EVALUATION_TASKS,
+  PUBLIC_EVALUATION_TASKS,
+} from "./evaluation/tasks.js";
+export {
+  cleanupWorkspace,
+  createIsolatedWorkspace,
+  diffWorkspace,
+  resolveWorkspacePath,
+  snapshotWorkspace,
+} from "./evaluation/workspace.js";
+export type * from "./evaluation/types.js";
