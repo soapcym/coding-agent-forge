@@ -2,9 +2,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-07-26
-**Session ID:** Action 3 controlled Shell Runtime
-**Active Feature:** None - Action 3 complete, paused for review
+**Last Updated:** 2026-07-27
+**Session ID:** Action 4A controlled apply_patch
+**Active Feature:** None - Action 4A complete, paused for review
 
 ## Status
 
@@ -41,18 +41,24 @@
 - [x] Hard-bounded captured and serialized stdout/stderr, including invalid UTF-8 handling
 - [x] Added structured command policy, timeout, cancellation, and startup errors
 - [x] Added deterministic negative-policy, process-tree, output, cwd, ToolRegistry, and AgentLoop tests
+- [x] Added a strict `apply_patch` tool for existing UTF-8 regular files
+- [x] Added workspace containment, all-component symlink rejection, protected paths, and explicit patch/file/hunk/write limits
+- [x] Added all-file in-memory validation before staging, same-directory temporary files, hard-link backups, rollback, and structured recovery details
+- [x] Added serial tool-call barriers and structured JSON errors visible to FakeModel
+- [x] Preserved final-newline state and ordinary POSIX `rwx` bits; rejected special-mode targets before writing
+- [x] Added deterministic conflict, rejection, bounds, multi-file rollback, rollback-failure, AgentLoop retry, and concurrency tests
 
 ### What's In Progress
 
-- [ ] User review of Action 3
-  - Details: Review the exact command tuples, runtime lifecycle, containment model, limits, and focused tests
+- [ ] User review of Action 4A
+  - Details: Review the unified-diff subset, protected-path policy, transaction/recovery contract, limits, and focused tests
   - Blockers: None
 
 ### What's Next
 
-1. Review Action 3 implementation and evidence with the user
+1. Review Action 4A implementation and evidence with the user
 2. Keep Actions 0/1/2/5 and public Git history intact
-3. Do not start Action 4 until separately authorized
+3. Do not start search/replace, whole-file write, or Action 6 until separately authorized
 
 ## Blockers / Risks
 
@@ -61,6 +67,9 @@
 - [ ] Path checks revalidate immediately before operations and file opens use `O_NOFOLLOW`, but Node path APIs cannot provide fully race-free descriptor-relative traversal if an attacker concurrently replaces parent directories
 - [ ] Command cwd uses `realpath → stat → spawn`; Node cannot provide descriptor-relative cwd to eliminate a concurrent parent-replacement race
 - [ ] POSIX process groups cover ordinary descendants, but a child that deliberately creates a new session can escape the group
+- [ ] Multi-file patch commit is sequential per-file rename with rollback for caught errors; it is not process-crash-atomic
+- [ ] Patch path checks are revalidated and final opens do not follow symlinks, but Node pathname APIs cannot eliminate concurrent parent replacement
+- [ ] Ordinary POSIX `rwx` bits are preserved; special-mode targets are rejected, and inode-specific ACLs/extended attributes are not guaranteed across replacement
 
 ## Decisions Made
 
@@ -88,6 +97,12 @@
 - **Use process groups for cancellation**: direct spawn remains shell-free, while timeout/cancel sends SIGTERM then bounded SIGKILL escalation to the POSIX group
   - Context: killing only the direct child can leave ordinary descendants running
   - Alternatives considered: direct PID-only termination; rejected after deterministic descendant coverage
+- **Keep Action 4A patch-only and exact**: accept existing-file unified diffs with exact offsets/context and reject creation, deletion, rename, mode syntax, fuzz, search/replace, and whole-file writes
+  - Context: the first write-capable tool needs a narrow, testable contract and explicit recovery behavior
+  - Alternatives considered: broader Git patch parsing or multiple edit protocols; deferred for separate comparison work
+- **Use fail-closed serial barriers for writes**: any model tool-call batch containing a serial tool executes fully in call order
+  - Context: read/write overlap can invalidate preconditions even when two patch calls are mutually excluded
+  - Alternatives considered: a patch-only mutex; rejected because reads could still cross the write boundary
 
 ## Files Modified This Session
 
@@ -103,6 +118,8 @@
 - `src/demo.ts` and `tests/filesystem-tools.test.ts`
 - `src/runtime/shell-runtime.ts`, `src/tools/shell-tool.ts`, `src/tools/tool.ts`, and `src/agent/agent-loop.ts`
 - `tests/shell-runtime.test.ts` and Action 3 documentation/state artifacts
+- `src/tools/apply-patch-tool.ts`, serial ToolRegistry/AgentLoop plumbing, structured error details, public exports, and README contract
+- `tests/apply-patch-tool.test.ts` plus updated structured-error assertions in existing AgentLoop/filesystem/shell tests
 
 ## Evidence of Completion
 
@@ -120,7 +137,11 @@
 - [x] Action 3 focused tests: 1 file / 28 tests passed with exact allow/deny tuples, no-shell behavior, cwd boundaries, timeout/cancellation, descendant signaling, UTF-8/output bounds, and structured errors
 - [x] Action 3 full tests: 6 files / 69 deterministic tests passed
 - [x] Action 3 standard verification: `./init.sh` passed TypeScript check, 69 offline tests, and FakeModel demo
+- [x] Action 4A focused tests: 2 files / 43 tests passed
+- [x] Action 4A full tests: 7 files / 107 deterministic offline tests passed
+- [x] Action 4A standard verification: `./init.sh` passed TypeScript check, all 107 tests, and FakeModel demo
+- [x] `git diff --check` passed after implementation and independent read-only review
 
 ## Notes for Next Session
 
-Actions 0, 1, 2, 3, and 5 are complete. Review Action 3 before starting later scope.
+Actions 0, 1, 2, 3, 4A, and 5 are complete. Review Action 4A before starting search/replace, whole-file write, or Action 6.

@@ -77,6 +77,7 @@ export interface ToolObservation {
   output: string;
   errorCode?: string;
   error?: string;
+  errorDetails?: Record<string, unknown>;
 }
 
 export type AgentStatus = "completed" | "max_steps" | "failed";

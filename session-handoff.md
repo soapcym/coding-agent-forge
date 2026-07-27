@@ -2,9 +2,9 @@
 
 ## Current Objective
 
-- Goal: Add a minimal controlled Shell Runtime with an exact read-only command policy.
-- Current status: Action 3 complete and verified; paused for review.
-- Branch / commit: `main`; Action 3 changes are local and uncommitted.
+- Goal: Complete Action 4A with a controlled, bounded `apply_patch` tool.
+- Current status: Action 4A complete and verified; paused for review.
+- Branch / commit: `main`; Action 4A changes are local and uncommitted.
 
 ## Completed This Session
 
@@ -29,6 +29,12 @@
 - [x] AgentLoop forwards cancellation to the tool boundary
 - [x] Captured and serialized output are hard-bounded with invalid UTF-8 loss marked
 - [x] Command failures map to structured ToolRegistry and AgentLoop observations
+- [x] Strict existing-file unified-diff `apply_patch` tool implemented
+- [x] Workspace/protected-path containment and all-component symlink rejection implemented
+- [x] All-file prevalidation, bounded staging, hard-link backups, rollback, and structured recovery errors implemented
+- [x] Tool-call batches containing writes execute serially, including surrounding reads
+- [x] FakeModel conflict feedback, re-read, and exact retry covered deterministically
+- [x] Search/replace and whole-file write remain unimplemented
 
 ## Verification Evidence
 
@@ -42,6 +48,10 @@
 | Action 3 focused | verbose Vitest for `shell-runtime.test.ts` | Pass | 28 deterministic tests |
 | Action 3 full | `npm test` | Pass | 6 files / 69 tests |
 | Action 3 standard gate | `./init.sh` | Pass | Type check, 69 offline tests, FakeModel demo |
+| Action 4A focused | Vitest for apply_patch + AgentLoop | Pass | 2 files / 43 tests |
+| Action 4A full | `npm test` | Pass | 7 files / 107 deterministic offline tests |
+| Action 4A standard gate | `./init.sh` | Pass | Node 20.19.5, type check, 107 tests, FakeModel demo |
+| Diff hygiene | `git diff --check` | Pass | No whitespace errors |
 | JSONL contract | focused offline test | Pass | Requests are sanitized; model responses retain provider state |
 | Harness structure | `validate-harness.mjs` | Pass | 100/100 |
 | Live probe | `npm run probe:live` | Pass | Model available |
@@ -52,6 +62,7 @@
 - Trajectory observability and Action 2 changes are committed on `main`.
 - Action 2 includes `src/tools/filesystem-tools.ts`, `src/tools/tool-error.ts`, `src/tools/tool-registry.ts`, `src/index.ts`, `src/demo.ts`, `tests/filesystem-tools.test.ts`, and their associated type, test, and documentation updates.
 - Action 3 is uncommitted and includes `src/runtime/shell-runtime.ts`, `src/tools/shell-tool.ts`, cancellation plumbing, public exports, deterministic tests, and state/documentation updates.
+- Action 4A is uncommitted and includes `src/tools/apply-patch-tool.ts`, serial ToolRegistry/AgentLoop plumbing, structured error details, deterministic tests, and documentation/state updates.
 
 ## Decisions Made
 
@@ -64,6 +75,9 @@
 - Filesystem tools use lexical checks, `realpath`, operation-time revalidation, `O_NOFOLLOW` file opens, and independent traversal budgets.
 - Command policy is fail-closed: only exact no-path `pwd`/`ls` tuples from fixed system paths are accepted.
 - Command execution never invokes a shell; POSIX timeout/cancel targets the process group.
+- Action 4A edits only existing regular UTF-8 files through exact unified diffs; it does not implement search/replace or whole-file writes.
+- Patch validation is all-file and write-free; commit uses sequential per-file rename with rollback for caught errors.
+- `PATCH_WRITE_FAILED` means rollback completed; `PATCH_RECOVERY_FAILED` reports unrecovered/recovered/unchanged paths and actual retained backups.
 
 ## Blockers / Risks
 
@@ -72,6 +86,8 @@
 - Directory traversal is protected against normal and static symlink escapes, but is not claimed race-free against concurrent parent-directory replacement because Node's directory APIs are not descriptor-relative here.
 - Command cwd containment has the same `realpath → stat → operation` parent-replacement TOCTOU limitation.
 - A descendant that deliberately creates a new session can escape a POSIX process group.
+- Multi-file patch application is not process-crash-atomic and retains the pathname TOCTOU limit documented for Node filesystem APIs.
+- Ordinary POSIX `rwx` bits are preserved; special-mode targets are rejected, and inode-specific ACLs/extended attributes are not guaranteed across replacement.
 
 ## Next Session Startup
 
@@ -82,4 +98,4 @@
 
 ## Recommended Next Step
 
-- Review Action 3 policy tuples, lifecycle, containment, bounds, and focused tests before authorizing Action 4.
+- Review Action 4A parser, containment, protected paths, bounds, rollback/recovery evidence, and actual diff before authorizing later edit protocols or Action 6.

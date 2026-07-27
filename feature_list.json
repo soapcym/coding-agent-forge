@@ -33,12 +33,12 @@
       "evidence": "2026-07-26: Node 20 TypeScript check passed; focused Action 3 suite passed 28 tests; full suite passed 6 files / 69 deterministic tests; ./init.sh passed check, all offline tests, and FakeModel demo. Policy is fail-closed exact pwd/ls tuples from fixed system paths with shell:false, workspace-contained cwd, AbortSignal/timeout process-group termination, hard serialized output bounds, and structured ToolRegistry/AgentLoop errors."
     },
     {
-      "id": "action-4",
-      "name": "Patch Editing",
+      "id": "action-4a",
+      "name": "Patch Editing Baseline",
       "description": "Add a controlled patch-editing tool and tests for success, rejection, and recovery",
       "dependencies": ["action-3"],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-07-27 Action 4A: ./init.sh passed Node 20 TypeScript check, 7 files / 107 deterministic offline tests, and FakeModel demo; focused apply_patch + AgentLoop suite passed 2 files / 43 tests. The tool supports exact bounded unified-diff edits to existing UTF-8 regular files only, with workspace and protected-path containment, all-file prevalidation, serial write barriers, structured model-visible errors, ordinary POSIX rwx preservation with special-mode rejection, recoverable multi-file rollback, and explicit PATCH_RECOVERY_FAILED details/retained backups. Search/replace and whole-file write remain excluded."
     },
     {
       "id": "action-5",
@@ -52,7 +52,7 @@
       "id": "action-6",
       "name": "Evaluation Harness",
       "description": "Add deterministic tasks, graders, budgets, result metrics, and before/after harness comparisons",
-      "dependencies": ["action-3", "action-4", "action-5"],
+      "dependencies": ["action-3", "action-4a", "action-5"],
       "status": "not-started",
       "evidence": ""
     }

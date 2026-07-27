@@ -99,14 +99,10 @@ export class AgentLoop {
           };
         }
 
-        observations = await Promise.all(
-          response.toolCalls.map((call) =>
-            this.tools.execute(call, {
-              cwd: this.cwd,
-              signal: options.signal,
-            }),
-          ),
-        );
+        observations = await this.tools.executeCalls(response.toolCalls, {
+          cwd: this.cwd,
+          signal: options.signal,
+        });
 
         for (const observation of observations) {
           messages.push({
@@ -115,7 +111,13 @@ export class AgentLoop {
             ...(!observation.ok ? { isError: true } : {}),
             content: observation.ok
               ? observation.output
-              : `ERROR: ${observation.error}`,
+              : JSON.stringify({
+                  errorCode: observation.errorCode,
+                  error: observation.error,
+                  ...(observation.errorDetails
+                    ? { details: observation.errorDetails }
+                    : {}),
+                }),
           });
         }
 

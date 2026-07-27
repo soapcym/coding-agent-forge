@@ -430,7 +430,8 @@ describe("read-only filesystem tools", () => {
       role: "tool",
       toolCallId: "escaped-read",
       isError: true,
-      content: "ERROR: Path escapes workspace: ../outside.txt",
+      content:
+        '{"errorCode":"PATH_OUTSIDE_WORKSPACE","error":"Path escapes workspace: ../outside.txt"}',
     });
     expect(trajectory.steps[0]?.observations[0]).toMatchObject({
       ok: false,

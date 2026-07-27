@@ -79,6 +79,7 @@ interface SearchMatch {
 }
 
 export const listFilesTool: Tool = {
+  executionMode: "parallel",
   definition: {
     name: "list_files",
     description:
@@ -192,6 +193,7 @@ export const listFilesTool: Tool = {
 };
 
 export const readFileTool: Tool = {
+  executionMode: "parallel",
   definition: {
     name: "read_file",
     description:
@@ -269,6 +271,7 @@ export const readFileTool: Tool = {
 };
 
 export const searchCodeTool: Tool = {
+  executionMode: "parallel",
   definition: {
     name: "search_code",
     description:

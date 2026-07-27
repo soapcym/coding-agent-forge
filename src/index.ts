@@ -33,6 +33,11 @@ export {
   ToolExecutionError,
 } from "./tools/tool-error.js";
 export type { ToolErrorCode } from "./tools/tool-error.js";
+export {
+  APPLY_PATCH_LIMITS,
+  applyPatchTool,
+  createApplyPatchTool,
+} from "./tools/apply-patch-tool.js";
 export { ShellRuntime, ShellRuntimeError } from "./runtime/shell-runtime.js";
 export type {
   ShellRunRequest,

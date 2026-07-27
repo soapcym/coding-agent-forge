@@ -65,7 +65,28 @@ export class ToolRegistry {
             ? error.code
             : "TOOL_EXECUTION_ERROR",
         error: message,
+        ...(error instanceof ToolExecutionError && error.details
+          ? { errorDetails: structuredClone(error.details) }
+          : {}),
       };
     }
+  }
+
+  async executeCalls(
+    calls: ToolCall[],
+    context: ToolContext,
+  ): Promise<ToolObservation[]> {
+    const requiresSerialExecution = calls.some(
+      (call) => this.tools.get(call.name)?.executionMode !== "parallel",
+    );
+    if (!requiresSerialExecution) {
+      return Promise.all(calls.map((call) => this.execute(call, context)));
+    }
+
+    const observations: ToolObservation[] = [];
+    for (const call of calls) {
+      observations.push(await this.execute(call, context));
+    }
+    return observations;
   }
 }

@@ -411,7 +411,8 @@ describe("run_command exact read-only policy", () => {
       role: "tool",
       toolCallId: "command-1",
       isError: true,
-      content: "ERROR: Command was cancelled: pwd",
+      content:
+        '{"errorCode":"COMMAND_CANCELLED","error":"Command was cancelled: pwd"}',
     });
     expect(trajectory.steps[0]?.observations[0]).toMatchObject({
       ok: false,

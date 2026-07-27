@@ -7,6 +7,14 @@ export type ToolErrorCode =
   | "FILE_TOO_LARGE"
   | "BINARY_FILE"
   | "INVALID_TEXT_ENCODING"
+  | "INVALID_PATCH"
+  | "PATCH_CONFLICT"
+  | "PATCH_LIMIT_EXCEEDED"
+  | "PROTECTED_PATH"
+  | "SYMLINK_NOT_ALLOWED"
+  | "UNSUPPORTED_FILE_MODE"
+  | "PATCH_WRITE_FAILED"
+  | "PATCH_RECOVERY_FAILED"
   | "COMMAND_DENIED"
   | "COMMAND_TIMEOUT"
   | "COMMAND_CANCELLED"
@@ -20,6 +28,7 @@ export class ToolExecutionError extends Error {
     readonly code: ToolErrorCode,
     message: string,
     options?: ErrorOptions,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message, options);
     this.name = "ToolExecutionError";

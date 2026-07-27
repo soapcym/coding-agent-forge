@@ -11,5 +11,6 @@ export interface ToolExecutionResult {
 
 export interface Tool {
   readonly definition: ToolDefinition;
+  readonly executionMode?: "parallel" | "serial";
   execute(input: unknown, context: ToolContext): Promise<ToolExecutionResult>;
 }

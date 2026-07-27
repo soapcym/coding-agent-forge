@@ -74,9 +74,12 @@ describe("AgentLoop", () => {
     const result = await agent.run("Exercise error feedback.");
 
     expect(result.status).toBe("completed");
-    expect(model.requests[1]?.messages.at(-1)?.content).toBe(
-      "ERROR: Unknown tool: missing_tool",
-    );
+    expect(
+      JSON.parse(model.requests[1]?.messages.at(-1)?.content ?? ""),
+    ).toEqual({
+      errorCode: "UNKNOWN_TOOL",
+      error: "Unknown tool: missing_tool",
+    });
     expect(trajectory.steps[0]?.observations[0]).toMatchObject({
       ok: false,
       toolName: "missing_tool",

@@ -112,6 +112,45 @@ claim race-free containment if an attacker concurrently replaces a checked
 parent directory. Node's `spawn` API does not accept a directory descriptor for
 descriptor-relative cwd traversal.
 
+## Controlled patch editing
+
+Action 4A adds one write-capable tool: `apply_patch`. It accepts only a bounded
+unified diff for existing regular UTF-8 files:
+
+- Each file change has paired `---` / `+++` headers for the same target and one
+  or more exact `@@` hunks. Context and removal lines must match byte-for-byte;
+  there is no offset search or fuzz.
+- File creation, deletion, rename, permission changes, binary patches, Git
+  metadata, no-newline markers, search/replace, whole-file writes, commands,
+  and symlinks are rejected.
+- Relative paths and canonical absolute paths must remain inside
+  `ToolContext.cwd`. Every path component is checked for symlinks. Protected
+  targets include Git metadata, environment and credential files, dependencies,
+  build/test outputs, trajectories, generated reports, and ignored local notes.
+- Patch bytes, files, hunks, source/result file bytes, and aggregate result bytes
+  have exported hard limits.
+
+The tool parses every file, validates paths/types/encoding/bounds, and applies
+all hunks in memory before staging any write. It then creates same-directory
+temporary files and hard-link backups. A recoverable commit failure restores
+all already-replaced files and returns `PATCH_WRITE_FAILED`; an incomplete
+rollback returns `PATCH_RECOVERY_FAILED` with affected paths and preserves
+the backup files that still exist for manual recovery. Validation is all-file
+and write-free; commit is a sequence of atomic per-file renames with best-effort
+rollback for caught errors. A `PATCH_WRITE_FAILED` result means rollback was
+verified, while `PATCH_RECOVERY_FAILED` does not claim that no files changed.
+The implementation does not claim crash-atomic multi-file visibility and—like
+the read-only tools—cannot eliminate a malicious concurrent parent-directory
+replacement race with Node path APIs. Ordinary POSIX `rwx` permission bits are
+preserved; targets carrying special mode bits are rejected before writing.
+Inode-specific ACLs and extended attributes are not guaranteed across
+replacement.
+
+Tool batches containing a serial/write-capable tool execute in model-call order,
+so reads cannot overlap an `apply_patch` write. Error tool messages are
+structured JSON containing `errorCode`, `error`, and optional recovery details,
+allowing the model to re-read and retry an exact patch.
+
 ## MiniMax live API
 
 Copy the example environment file and set the key locally:
@@ -156,7 +195,7 @@ src/
 ├── config/         # Secret-safe live model configuration
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── runtime/        # Direct, cancellable, bounded process execution
-├── tools/          # Registry, workspace tools, and exact read-only command policy
+├── tools/          # Registry, workspace tools, patch editing, and command policy
 └── trajectory/     # In-memory and JSONL trajectory sinks
 ```
 
@@ -164,5 +203,6 @@ src/
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
 adds bounded read-only workspace inspection. Action 3 adds the minimal
-fail-closed command runtime above. Patch editing, context management, and
-evaluation tasks remain deferred to later actions.
+fail-closed command runtime above. Action 4A adds controlled unified-diff
+editing. Search/replace, whole-file writes, context management, and evaluation
+tasks remain deferred to later actions.
