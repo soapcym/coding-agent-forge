@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/study-ai/edit-protocol-aggregate.schema.json",
+  "title": "Action 8 Edit Protocol Aggregate Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "experimentId",
+    "mode",
+    "seed",
+    "repetitions",
+    "primaryComparison",
+    "applicability",
+    "interpretation",
+    "liveModel"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "experimentId": { "type": "string", "minLength": 1 },
+    "mode": { "const": "offline_fake_model" },
+    "seed": { "type": "string", "minLength": 1 },
+    "repetitions": { "type": "integer", "minimum": 1 },
+    "primaryComparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "taskIds", "profiles"],
+      "properties": {
+        "scope": { "const": "common_tasks_only" },
+        "taskIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "profiles": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "profile",
+              "comparisonScope",
+              "applicableRuns",
+              "successes",
+              "taskSuccessRate",
+              "editAttempts",
+              "editFailures",
+              "editFailureRate",
+              "recoveryOpportunityRuns",
+              "recoveredRuns",
+              "recoveryRate",
+              "averageAgentSteps",
+              "averageModelCalls",
+              "averageDurationMs",
+              "averageEdits",
+              "unexpectedDiffRuns",
+              "unexpectedDiffRate",
+              "tokens",
+              "stopReasons"
+            ],
+            "properties": {
+              "profile": {
+                "enum": [
+                  "patch-only",
+                  "search-replace-only",
+                  "write-file-only"
+                ]
+              },
+              "comparisonScope": { "const": "common_tasks" },
+              "applicableRuns": { "type": "integer", "minimum": 0 },
+              "successes": { "type": "integer", "minimum": 0 },
+              "taskSuccessRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "editAttempts": { "type": "integer", "minimum": 0 },
+              "editFailures": { "type": "integer", "minimum": 0 },
+              "editFailureRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "recoveryOpportunityRuns": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recoveredRuns": { "type": "integer", "minimum": 0 },
+              "recoveryRate": {
+                "oneOf": [
+                  { "type": "number", "minimum": 0, "maximum": 1 },
+                  { "type": "null" }
+                ]
+              },
+              "averageAgentSteps": { "type": "number", "minimum": 0 },
+              "averageModelCalls": { "type": "number", "minimum": 0 },
+              "averageDurationMs": { "type": "number", "minimum": 0 },
+              "averageEdits": { "type": "number", "minimum": 0 },
+              "unexpectedDiffRuns": { "type": "integer", "minimum": 0 },
+              "unexpectedDiffRate": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "tokens": {
+                "type": "object",
+                "required": ["availability"],
+                "properties": {
+                  "availability": {
+                    "enum": ["available", "unavailable"]
+                  },
+                  "inputTokens": { "type": "integer", "minimum": 0 },
+                  "outputTokens": { "type": "integer", "minimum": 0 },
+                  "totalTokens": { "type": "integer", "minimum": 0 },
+                  "reason": { "type": "string" }
+                }
+              },
+              "stopReasons": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "agent_completed": { "type": "integer", "minimum": 0 },
+                  "agent_failed": { "type": "integer", "minimum": 0 },
+                  "step_budget_exhausted": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "time_budget_exhausted": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "token_budget_exhausted": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "token_budget_unavailable": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "harness_failed": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applicableRuns",
+        "notApplicableRuns",
+        "notApplicableByProfile"
+      ],
+      "properties": {
+        "applicableRuns": { "type": "integer", "minimum": 0 },
+        "notApplicableRuns": { "type": "integer", "minimum": 0 },
+        "notApplicableByProfile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "patch-only",
+            "search-replace-only",
+            "write-file-only"
+          ],
+          "properties": {
+            "patch-only": { "type": "integer", "minimum": 0 },
+            "search-replace-only": { "type": "integer", "minimum": 0 },
+            "write-file-only": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "interpretation": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "liveModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executed", "authorizationRequired"],
+      "properties": {
+        "executed": { "const": false },
+        "authorizationRequired": { "const": true }
+      }
+    }
+  }
+}

@@ -188,6 +188,13 @@ export const EVALUATION_TASKS: readonly EvaluationTask[] = [
   ]),
   withHiddenChecks("document-command", "document-command", [
     {
+      id: "document-exact-result",
+      kind: "file_content",
+      path: "README.md",
+      equals:
+        "# Example Service\n\nThis fixture intentionally omits its offline verification command.\n\nRun `npm test` for offline verification.\n",
+    },
+    {
       id: "command-documented",
       kind: "file_content",
       path: "README.md",
@@ -204,6 +211,13 @@ export const EVALUATION_TASKS: readonly EvaluationTask[] = [
       kind: "file_content",
       path: "README.md",
       contains: "# Example Service",
+    },
+    {
+      id: "original-description-preserved",
+      kind: "file_content",
+      path: "README.md",
+      contains:
+        "This fixture intentionally omits its offline verification command.",
     },
     {
       id: "only-readme-changed",

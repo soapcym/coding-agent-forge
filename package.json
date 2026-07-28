@@ -13,6 +13,8 @@
     "test:watch": "vitest",
     "demo": "tsx src/demo.ts",
     "replay": "tsx src/replay-cli.ts",
+    "experiment:offline": "tsx src/evaluation/edit-protocol-cli.ts",
+    "experiment:live:plan": "tsx src/evaluation/live-edit-protocol-plan.ts",
     "probe:live": "node --env-file-if-exists=.env --import tsx src/live-probe.ts",
     "demo:live": "node --env-file-if-exists=.env --import tsx src/live-demo.ts"
   },

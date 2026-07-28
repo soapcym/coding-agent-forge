@@ -94,6 +94,23 @@ export interface EvaluationAgentOutcome {
     summary?: string;
   };
   stopReason?: string;
+  executionMetrics?: EvaluationExecutionMetrics;
+}
+
+export interface EvaluationToolMetric {
+  name: string;
+  attempts: number;
+  failures: number;
+  errorCodes: string[];
+}
+
+export interface EvaluationExecutionMetrics {
+  modelCalls: number;
+  toolCalls: {
+    total: number;
+    failures: number;
+    byTool: EvaluationToolMetric[];
+  };
 }
 
 export interface EvaluationAgent {
@@ -132,6 +149,7 @@ export interface EvaluationReport {
     status: EvaluationAgentStatus;
     finalAnswer?: string;
     error?: string;
+    executionMetrics?: EvaluationExecutionMetrics;
   };
   budget: {
     limits: EvaluationBudget;

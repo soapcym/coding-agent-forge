@@ -313,6 +313,34 @@ trace from being treated as correctness proof. See
 All Action 7 tests use deterministic fake agents and local fixtures. No MiniMax
 evaluation or other live API call runs by default.
 
+## Offline edit-protocol ablation
+
+Action 8 adds a schema-versioned experiment matrix on top of the Action 7
+Evaluation Harness. It compares `patch-only`, `search-replace-only`, and
+`write-file-only` while holding the adapter, system prompt, read-only tools,
+task instruction, isolated fixture, maximum steps, time/token budgets, usage
+script, and repetition schedule constant.
+
+The primary comparison includes only five existing-file tasks supported by all
+profiles. The file-creation task is explicitly `not_applicable` for patch and
+search/replace, remains `profile_only` for whole-file writing, and is excluded
+from cross-profile denominators. The offline FakeModel baseline records task
+success, edit failures and recovery, steps, model calls, token availability,
+duration, edit attempts, unexpected diffs, and stop reasons. It validates the
+experiment machinery; it does not claim that one protocol performs better with
+a real model.
+
+```bash
+npm run experiment:offline -- \
+  --experiment-id action-8-offline-baseline \
+  --repetitions 2
+```
+
+Raw reports and learner-facing JSON/Markdown aggregates are saved under the
+ignored `reports/generated/action-8/` boundary with exclusive writes and size
+caps. See [`evaluation/README.md`](evaluation/README.md) for metric definitions,
+schemas, privacy limits, and the fail-closed live-plan boundary.
+
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
@@ -323,4 +351,6 @@ create/overwrite tools while preserving 4A for later ablation. Action 6 adds
 reviewable versioned trajectories, content-free workspace summaries, and
 read-only replay. Action 7 adds isolated offline tasks, deterministic graders,
 budgets, stable reports, and an adapter boundary for AgentLoop execution.
-Executable resume remains deferred to Action 8.
+Action 8 adds the first offline edit-protocol ablation framework. Real MiniMax
+ablation remains deferred until explicit user authorization; executable resume
+is not part of this Action 8 scope.

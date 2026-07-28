@@ -1,5 +1,36 @@
 # Session Progress Log
 
+## Action 8 Offline Edit-Protocol Ablation — 2026-07-27
+
+- Status: offline framework done; real MiniMax ablation not authorized or run.
+- Added a fixed Action 7 matrix for `patch-only`, `search-replace-only`, and
+  `write-file-only`, with a common-task primary comparison and explicit N/A
+  cells for unsupported file creation.
+- Added seeded deterministic AgentLoop/FakeModel end-to-end runs, raw
+  schema-versioned reports, provenance and fixture/tool/task/response
+  fingerprints, aggregate JSON/Markdown, atomic no-overwrite publication, and
+  a fail-closed live-plan validator with no live adapter.
+- Metrics cover task success, edit attempts/failures, recovery, Agent steps,
+  model-call attempts, input/output/total token availability, wall-clock
+  duration, same-file and extra-path collateral changes, and stop reasons.
+- Canonical ignored artifact:
+  `reports/generated/action-8/action-8-offline-baseline-v1/` — 39 files,
+  36 raw cells, 32 applicable, 4 N/A, about 268 KiB.
+- Common-task FakeModel result per profile: 10/10 success; 5/15 edit failures;
+  5/5 recovered; average 2.5 steps/model calls and 1.5 edits; 0/10 unexpected
+  changes; 2,500 input + 1,000 output = 3,500 total scripted tokens.
+- Independent read-only review found four P1 gaps. All were addressed: live
+  config allowlisting/no secret echo, experiment-ID containment, provenance
+  and seeded reproducibility evidence, and same-file collateral-change grading.
+  P2 model-call accounting, report atomicity, Markdown completeness, and schema
+  constraints were also improved.
+- Final verification: Node 20.19.5 typecheck passed; focused Action 7+8 passed
+  2 files / 23 tests; full suite passed 11 files / 177 tests; `./init.sh`
+  passed check, all 177 tests, and the FakeModel demo; default live plan
+  rejected before reading its config.
+- One sandbox-only `tsx` CLI IPC attempt returned `EPERM`; the same Node 20 run
+  succeeded with `node --import tsx`, which does not create that IPC socket.
+
 ## Action 7 Worktree Update — 2026-07-27
 
 - Status: Action 7 Evaluation Harness complete and integrated after Action 6.
@@ -30,8 +61,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-27
-**Session ID:** Action 6 and Action 7 integration after Action 4A/4B
-**Active Feature:** None — Actions 4A, 4B, 6, and 7 are integrated and verified
+**Session ID:** Action 8 offline edit-protocol ablation after Action 7
+**Active Feature:** None — Action 8 offline framework is implemented and verified
 
 ## Completed Actions
 
@@ -44,6 +75,7 @@
 - [x] Action 5: MiniMax adapter with secret-safe offline coverage
 - [x] Action 6: versioned trajectory lifecycle, workspace diff summaries, and read-only replay
 - [x] Action 7: isolated offline evaluation fixtures, deterministic graders, budgets, and reports
+- [x] Action 8: offline edit-protocol matrix, runs, raw/aggregate reports, and live authorization gate
 
 ## Action 4 Evidence
 
@@ -109,6 +141,7 @@
 
 ## Next Step
 
-1. Review the local Action 6 and Action 7 integration commits and conflict decisions.
-2. Do not push Action 6/7 integration commits without separate user confirmation.
-3. Keep Action 8 unstarted until separately authorized.
+1. Review the uncommitted Action 8 diff and canonical ignored baseline report.
+2. Do not commit or push without separate user confirmation.
+3. Do not implement or run a real MiniMax ablation until the user explicitly
+   authorizes the model, run count, token caps, and spend cap.

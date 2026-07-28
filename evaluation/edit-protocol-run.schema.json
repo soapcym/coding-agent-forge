@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/study-ai/edit-protocol-run.schema.json",
+  "title": "Action 8 Edit Protocol Run Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "experimentId",
+    "runId",
+    "mode",
+    "seed",
+    "taskId",
+    "profile",
+    "editTool",
+    "repetition",
+    "applicability"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "experimentId": { "type": "string", "minLength": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "mode": { "const": "offline_fake_model" },
+    "seed": { "type": "string", "minLength": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "profile": {
+      "enum": ["patch-only", "search-replace-only", "write-file-only"]
+    },
+    "editTool": {
+      "enum": ["apply_patch", "search_replace", "write_file"]
+    },
+    "repetition": { "type": "integer", "minimum": 1 },
+    "applicability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["applicable", "reason", "comparisonScope"],
+      "properties": {
+        "applicable": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "comparisonScope": {
+          "enum": ["common", "profile_only", "not_applicable"]
+        }
+      }
+    },
+    "evaluation": {
+      "$ref": "https://example.invalid/study-ai/evaluation-report.schema.json"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskSuccess",
+        "agentSteps",
+        "modelCalls",
+        "editAttempts",
+        "editFailures",
+        "recoveredAfterEditFailure",
+        "durationMs",
+        "tokens",
+        "unexpectedDiff",
+        "stopReason"
+      ],
+      "properties": {
+        "taskSuccess": { "type": "boolean" },
+        "agentSteps": { "type": "integer", "minimum": 0 },
+        "modelCalls": { "type": "integer", "minimum": 0 },
+        "editAttempts": { "type": "integer", "minimum": 0 },
+        "editFailures": { "type": "integer", "minimum": 0 },
+        "recoveredAfterEditFailure": { "type": "boolean" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "tokens": {
+          "type": "object",
+          "required": ["available"],
+          "properties": {
+            "available": { "type": "boolean" },
+            "inputTokens": { "type": "integer", "minimum": 0 },
+            "outputTokens": { "type": "integer", "minimum": 0 },
+            "totalTokens": { "type": "integer", "minimum": 0 },
+            "reason": { "type": "string" }
+          }
+        },
+        "unexpectedDiff": { "type": "boolean" },
+        "stopReason": {
+          "enum": [
+            "agent_completed",
+            "agent_failed",
+            "step_budget_exhausted",
+            "time_budget_exhausted",
+            "token_budget_exhausted",
+            "token_budget_unavailable",
+            "harness_failed"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "applicability": {
+            "properties": { "applicable": { "const": true } },
+            "required": ["applicable"]
+          }
+        }
+      },
+      "then": { "required": ["evaluation", "metrics"] },
+      "else": {
+        "not": {
+          "anyOf": [
+            { "required": ["evaluation"] },
+            { "required": ["metrics"] }
+          ]
+        }
+      }
+    }
+  ]
+}

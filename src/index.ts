@@ -110,3 +110,30 @@ export {
   snapshotWorkspace,
 } from "./evaluation/workspace.js";
 export type * from "./evaluation/types.js";
+export {
+  aggregateEditProtocolRuns,
+  renderEditProtocolAggregateMarkdown,
+} from "./evaluation/edit-protocol-aggregate.js";
+export {
+  deriveEditProtocolRunMetrics,
+  runEditProtocolExperiment,
+  writeEditProtocolExperiment,
+} from "./evaluation/edit-protocol-experiment.js";
+export {
+  applicabilityFor,
+  createEditProtocolManifest,
+  EDIT_PROTOCOL_PROFILES,
+  EDIT_PROTOCOL_READ_ONLY_TOOLS,
+  EDIT_PROTOCOL_SYSTEM_PROMPT,
+} from "./evaluation/edit-protocol-matrix.js";
+export type * from "./evaluation/edit-protocol-types.js";
+export {
+  validateLivePlan,
+} from "./evaluation/live-edit-protocol-config.js";
+export type {
+  LiveExperimentPlan,
+} from "./evaluation/live-edit-protocol-config.js";
+export {
+  buildDeterministicResponses,
+  createOfflineEditProtocolAgent,
+} from "./evaluation/offline-edit-protocol-agent.js";

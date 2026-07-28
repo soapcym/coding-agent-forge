@@ -60,3 +60,80 @@ npm test
 
 Real MiniMax evaluation is out of scope and requires separate explicit
 authorization.
+
+## Action 8 offline edit-protocol ablation
+
+Action 8 reuses the Action 7 runner and changes exactly one matrix variable:
+the registered editing tool. The profiles are:
+
+- `patch-only` → `apply_patch`
+- `search-replace-only` → `search_replace`
+- `write-file-only` → `write_file`
+
+Every profile receives the same `AgentLoopEvaluationAdapter`, `FakeModel`
+class, system prompt, three read-only tools, task instruction, isolated fixture,
+step/time/token budget, fixed usage script, and repetition schedule. The
+deterministic responses necessarily encode profile-specific edit arguments;
+therefore this offline baseline verifies selection, execution, failure
+recovery, reporting, and aggregation—not real-model protocol preference.
+
+The primary comparison contains the five tasks that modify one existing file.
+`add-health-document` requires file creation, so it is `profile_only` for
+`write-file-only` and `not_applicable` for the other profiles. These cells are
+saved but excluded from every cross-profile denominator.
+
+```bash
+npm run experiment:offline -- \
+  --experiment-id action-8-offline-baseline \
+  --repetitions 2
+```
+
+By default artifacts are written below
+`reports/generated/action-8/<experiment-id>/`:
+
+- `manifest.json` records the held constants, matrix, budgets, seed, and
+  applicability decision.
+- `raw/*.json` contains one schema-versioned record for every applicable or
+  not-applicable cell. Applicable records embed the Action 7 report plus
+  content-free execution counters.
+- `aggregate.json` and `aggregate.md` contain the common-task comparison.
+
+`editFailureRate = failed edit observations / edit attempts`.
+`recoveryRate = successful runs after an edit failure / runs with an edit
+failure`. Unexpected-diff/mis-edit rate counts either paths outside the task
+allowlist or failed preservation checks for unrelated content inside the
+allowed file; failure to achieve only the target value remains ordinary task
+failure. Wall-clock duration is measured per run. Token totals become
+`unavailable` if any included adapter response omits input or output usage.
+
+The seed participates in the alternating direct/recovery response schedule and
+tool-call IDs. The manifest records source state, task instructions, system
+prompt, task/tool/response-script fingerprints, and per-fixture hashes.
+Deterministic outcomes, diffs, grader evidence, usage, and counts are
+reproducible for the same manifest. Real timestamps and wall-clock duration are
+intentionally measured fields and are not byte-stable; tests inject a fixed
+clock when byte-for-byte comparison is required.
+
+Raw reports are capped at 2 MiB each and aggregate artifacts at 4 MiB. Writers
+stage the complete directory and atomically publish it without overwriting an
+existing experiment. Reports do not store environment
+variables, model/tool arguments, tool output, or provider state. They can still
+contain task text, grader fixture evidence, errors, and retained local workspace
+paths, so generated reports remain ignored and local by default.
+
+Schemas:
+
+- `evaluation/edit-protocol-run.schema.json`
+- `evaluation/edit-protocol-aggregate.schema.json`
+
+### Live-model fail-closed boundary
+
+`evaluation/live-edit-protocol.config.example.json` is deliberately
+unauthorized. Copy it to the exact filename
+`live-edit-protocol.config.json`; `npm run experiment:live:plan` requires both
+an explicitly authorized config and `--authorize-live`, plus positive run,
+token, and USD caps. Unknown fields, arbitrary filenames, oversized files, and
+`.env` inputs are rejected. The command prints only an allowlisted summary: no
+live adapter, `.env` loader, network call, or model execution is wired to it.
+Implementing and running a real MiniMax ablation requires a later reviewed
+change and fresh explicit user authorization.

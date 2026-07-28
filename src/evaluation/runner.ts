@@ -176,6 +176,11 @@ export class EvaluationRunner {
           ? {}
           : { finalAnswer: outcome.finalAnswer }),
         ...(outcome.error === undefined ? {} : { error: outcome.error }),
+        ...(outcome.executionMetrics === undefined
+          ? {}
+          : {
+              executionMetrics: structuredClone(outcome.executionMetrics),
+            }),
       },
       budget: {
         limits: { ...task.budget },

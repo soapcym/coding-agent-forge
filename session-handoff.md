@@ -1,5 +1,32 @@
 # Session Handoff
 
+## Action 8 Offline Framework Boundary — 2026-07-27
+
+- Objective completed: fixed-harness offline comparison of `apply_patch`,
+  `search_replace`, and `write_file` profiles.
+- Primary fairness boundary: five existing-file tasks supported by all profiles.
+  The create-file task is profile-only for write-file and explicit N/A for the
+  other two; N/A cells never enter comparison denominators.
+- Held constant: AgentLoop evaluation adapter, FakeModel class, system prompt,
+  read-only tools, task instruction, isolated fixture, steps/time/token budget,
+  seeded response schedule, and scripted usage. Only the edit tool changes.
+- Canonical local report:
+  `reports/generated/action-8/action-8-offline-baseline-v1/`.
+  Generated reports remain ignored because failures may retain workspace paths
+  and grader evidence; this baseline contains 39 files / about 268 KiB.
+- Provenance: the manifest records local HEAD `4a78c7e`, dirty source state,
+  task instructions, fixture hashes, and task/tool/response/protocol
+  fingerprints. Outcomes are deterministic; timestamps and wall-clock duration
+  are explicitly measured and not byte-stable.
+- Live boundary: `experiment:live:plan` validates only an exact, allowlisted,
+  explicitly authorized JSON config and positive run/token/USD caps. It has no
+  live adapter, `.env` loader, network call, or model execution.
+- Independent review P1 findings were fixed; no reviewer blocker remains.
+- Verification: focused 2 files / 23 tests, typecheck, full 11 files / 177
+  tests, live default-deny check, report generation, and `./init.sh` (check,
+  177 tests, FakeModel demo) passed under Node 20.19.5.
+- No commit, push, main-checkout mutation, `.env` read, or live API call occurred.
+
 ## Action 7 Worktree Boundary — 2026-07-27
 
 - Objective: integrate the offline Evaluation Harness after Actions 4A/4B and 6.
@@ -21,9 +48,12 @@
 
 ## Current Objective
 
-- Actions 6 and 7 are integrated and verified on the already published Action 4A/4B `main`.
-- Action 4A/4B remote state: published through `f94fd2c`.
-- Integration order was Action 6 before Action 7; do not push these integration commits yet.
+- Action 8 offline framework is complete on the detached worktree based at the
+  local Action 7 commit `4a78c7e`; the main checkout was not modified.
+- Real MiniMax ablation is pending explicit user authorization and a reviewed
+  budget. Do not infer authorization from the offline framework.
+- Keep all current changes uncommitted and unpushed until the user separately
+  approves publication.
 
 ## Integrated Contracts
 

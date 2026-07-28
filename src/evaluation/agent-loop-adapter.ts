@@ -88,8 +88,59 @@ export class AgentLoopEvaluationAdapter implements EvaluationAgent {
           .join(","),
       },
       stopReason: result.stopReason,
+      executionMetrics: collectExecutionMetrics(trajectory.steps),
     };
   }
+}
+
+function collectExecutionMetrics(
+  steps: InMemoryTrajectorySink["steps"],
+): NonNullable<EvaluationAgentOutcome["executionMetrics"]> {
+  const byTool = new Map<
+    string,
+    { name: string; attempts: number; failures: number; errorCodes: Set<string> }
+  >();
+  let total = 0;
+  let failures = 0;
+  for (const step of steps) {
+    for (const observation of step.observations) {
+      total += 1;
+      if (!observation.ok) {
+        failures += 1;
+      }
+      const metric = byTool.get(observation.toolName) ?? {
+        name: observation.toolName,
+        attempts: 0,
+        failures: 0,
+        errorCodes: new Set<string>(),
+      };
+      metric.attempts += 1;
+      if (!observation.ok) {
+        metric.failures += 1;
+        if (observation.errorCode) {
+          metric.errorCodes.add(observation.errorCode);
+        }
+      }
+      byTool.set(observation.toolName, metric);
+    }
+  }
+  return {
+    // Every AgentLoop step begins with exactly one model.complete attempt.
+    // Failed calls still produce a failed step without modelResponse.
+    modelCalls: steps.length,
+    toolCalls: {
+      total,
+      failures,
+      byTool: [...byTool.values()]
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map((metric) => ({
+          name: metric.name,
+          attempts: metric.attempts,
+          failures: metric.failures,
+          errorCodes: [...metric.errorCodes].sort(),
+        })),
+    },
+  };
 }
 
 function aggregateTokenUsage(

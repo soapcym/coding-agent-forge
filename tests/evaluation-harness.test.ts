@@ -145,6 +145,31 @@ describe("Evaluation Harness", () => {
     ).toMatchObject({ passed: false });
   });
 
+  it("rejects collateral README content inside the allowed file", async () => {
+    const root = await createTemporaryRoot();
+    const task = getTask("document-command");
+    const workspace = await createIsolatedWorkspace(task.fixturePath, root);
+    await writeFile(
+      join(workspace.path, "README.md"),
+      "# Example Service\n\nThis fixture intentionally omits its offline verification command.\n\nRun `npm test` for offline verification.\n\nUnrequested content.\n",
+      "utf8",
+    );
+    const after = await snapshotWorkspace(workspace.path);
+
+    const result = await gradeWorkspace({
+      workspacePath: workspace.path,
+      rules: task.graderRules,
+      diff: diffWorkspace(workspace.baseline, after),
+    });
+
+    expect(result.passed).toBe(false);
+    expect(
+      result.checks.find(
+        (check) => check.id === "document-exact-result",
+      ),
+    ).toMatchObject({ passed: false });
+  });
+
   it("does not pass hidden checks or fixture metadata to the agent", async () => {
     const root = await createTemporaryRoot();
     let received: EvaluationAgentInput | undefined;
@@ -249,6 +274,39 @@ describe("Evaluation Harness", () => {
       stopReason: "cancelled",
     });
     expect(outcome.error).toContain("aborted");
+  });
+
+  it("counts a failed model attempt as a model call", async () => {
+    const root = await createTemporaryRoot();
+    const adapter = new AgentLoopEvaluationAdapter("failed-model-call", {
+      modelFactory: () => ({
+        name: "throwing-model",
+        async complete() {
+          throw new Error("deterministic model failure");
+        },
+      }),
+      tools: [],
+      runIdFactory: () => "failed-model-call-run",
+    });
+
+    const outcome = await adapter.run({
+      taskId: "failed-model-call",
+      instruction: "Exercise failed model-call accounting.",
+      workspacePath: root,
+      allowedTools: [],
+      budget: {
+        maxSteps: 2,
+        maxDurationMs: 100,
+        maxTokens: null,
+      },
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome).toMatchObject({
+      status: "failed",
+      steps: 1,
+      executionMetrics: { modelCalls: 1 },
+    });
   });
 
   it("marks step budget exhaustion as failed even when checks happen to pass", async () => {

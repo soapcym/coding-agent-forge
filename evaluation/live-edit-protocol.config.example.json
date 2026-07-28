@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0",
+  "mode": "live",
+  "provider": "REPLACE_AFTER_AUTHORIZATION",
+  "model": "REPLACE_AFTER_AUTHORIZATION",
+  "repetitions": 1,
+  "authorization": {
+    "confirmed": false,
+    "approvedBy": "",
+    "approvedAt": ""
+  },
+  "budget": {
+    "maxRuns": 15,
+    "maxInputTokens": 150000,
+    "maxOutputTokens": 30000,
+    "maxEstimatedUsd": 10
+  }
+}

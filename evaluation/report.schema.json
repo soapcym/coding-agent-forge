@@ -30,7 +30,46 @@
         "name": { "type": "string" },
         "status": { "enum": ["completed", "failed", "max_steps"] },
         "finalAnswer": { "type": "string" },
-        "error": { "type": "string" }
+        "error": { "type": "string" },
+        "executionMetrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["modelCalls", "toolCalls"],
+          "properties": {
+            "modelCalls": { "type": "integer", "minimum": 0 },
+            "toolCalls": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["total", "failures", "byTool"],
+              "properties": {
+                "total": { "type": "integer", "minimum": 0 },
+                "failures": { "type": "integer", "minimum": 0 },
+                "byTool": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "attempts",
+                      "failures",
+                      "errorCodes"
+                    ],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "attempts": { "type": "integer", "minimum": 0 },
+                      "failures": { "type": "integer", "minimum": 0 },
+                      "errorCodes": {
+                        "type": "array",
+                        "items": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "budget": {

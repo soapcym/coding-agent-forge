@@ -74,11 +74,11 @@
     },
     {
       "id": "action-8",
-      "name": "Context Management and Resume",
-      "description": "Consume Action 6 timelines as read-only evidence for context compaction and explicitly authorized resume flows; replay itself never executes models or tools",
-      "dependencies": ["action-6"],
-      "status": "not-started",
-      "evidence": ""
+      "name": "Offline Edit-Protocol Ablation Framework",
+      "description": "Compare patch-only, search-replace-only, and write-file-only profiles under the fixed Action 7 Evaluation Harness with deterministic offline runs, fair applicability, versioned raw reports, and aggregate metrics",
+      "dependencies": ["action-4a", "action-4b", "action-7"],
+      "status": "done",
+      "evidence": "2026-07-27 Action 8 offline framework: 2 focused files / 23 tests passed after independent read-only review fixes; full suite passed 11 files / 177 deterministic tests. The canonical FakeModel baseline saved 36 raw cell reports (32 applicable, 4 explicit N/A), versioned manifest/fingerprints, and JSON/Markdown aggregates. Five common tasks compare all profiles with fixed adapter, prompt, read-only tools, fixture, budgets, seeded response schedule, and usage. Path traversal, live-config secret echo, same-file collateral edits, failed model-call accounting, and partial report publication were addressed. No .env, network, MiniMax, commit, or push was used; real model ablation still requires fresh explicit user authorization and budget."
     }
   ]
 }
