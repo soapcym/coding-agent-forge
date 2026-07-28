@@ -11,6 +11,7 @@ export interface CliRunOptions {
 export interface CliAgentRunner {
   run(task: string, options: CliRunOptions): Promise<AgentResult>;
   reset?(): void | Promise<void>;
+  newSession?(): void | Promise<void>;
 }
 
 export type CliReadResult =

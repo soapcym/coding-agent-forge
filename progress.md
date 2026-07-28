@@ -1,5 +1,37 @@
 # Session Progress Log
 
+## Action 10 Shared AgentSession and AgentEvent Core — 2026-07-28
+
+- Status: done; independent read-only review found no remaining P0/P1/P2
+  blocker after review-driven fixes.
+- Added a process-local `AgentSession` that owns session ID, multi-turn messages,
+  private provider continuation state, `idle`/`running` state, reset/new, one
+  active run, deterministic whole-turn context eviction, and boundary records.
+- Added provider-neutral `AgentEvent` lifecycle projection. It excludes task and
+  request messages, provider state, headers, tool inputs/outputs, and raw
+  errors; bounded assistant text receives conservative credential redaction.
+- Extended the existing AgentLoop compatibly with optional prior context,
+  caller-selected run ID, a non-throwing observer, and model-level AbortSignal
+  propagation. Existing `run(task)` and Action 6 trajectory behavior remain.
+- CLI default remains offline repeating FakeModel and now uses Session for
+  consecutive tasks. `reset` clears context under the same ID; `new` allocates
+  another process-local ID.
+- Cancellation is cooperative. Model/tool adapters receive the same signal and
+  cancelled runs do not commit partial history. In-process work that ignores
+  AbortSignal cannot be killed and keeps the Session running until it settles.
+- Baseline `./init.sh`: pass under Node 20.19.5, 12 files / 185 tests.
+- Final focused gate: 5 files / 72 tests pass.
+- Final TypeScript check: pass.
+- Final full suite: 13 files / 203 deterministic tests pass.
+- Final `./init.sh`: pass, including check, 203 tests, and offline FakeModel demo.
+- `git diff --check`: pass.
+- Review-driven fixes covered provider-controlled tool event metadata, stable
+  error-code allowlisting, legacy stopOnAbort=false cancellation feedback,
+  honest unsupported CLI new-session handling, opaque BigInt/circular provider
+  state budgeting, byte/combined/tool-turn boundaries, concurrent state
+  exclusion, and idle-before-terminal-event ordering.
+- No `.env`, network, MiniMax, commit, or push was used.
+
 ## Action 8 + Action 9 Local Main Integration — 2026-07-28
 
 - Action 8 was committed in its detached worktree and cherry-picked first,
@@ -75,7 +107,7 @@
 
 **Last Updated:** 2026-07-28
 **Session ID:** Action 8 and Action 9 local main integration
-**Active Feature:** None — Actions 8 and 9 are implemented locally; push is not authorized
+**Active Feature:** None — Action 10 is complete locally; commit/push not authorized
 
 ## Completed Actions
 
@@ -90,6 +122,7 @@
 - [x] Action 7: isolated offline evaluation fixtures, deterministic graders, budgets, and reports
 - [x] Action 8: offline edit-protocol matrix, runs, raw/aggregate reports, and live authorization gate
 - [x] Action 9: interactive process-local CLI with FakeModel default and cancellable runner boundary
+- [x] Action 10: shared multi-turn AgentSession, safe AgentEvent stream, context boundary, and cancellation protocol
 
 ## Action 4 Evidence
 
@@ -156,7 +189,7 @@
 
 ## Next Step
 
-1. Review the local Action 8/9 integration commits and the tracked TUI/GUI roadmaps.
-2. Do not push the local main commits without separate user confirmation.
-3. Do not implement or run a real MiniMax ablation until the user explicitly
-   authorizes the model, run count, token caps, and spend cap.
+1. Review the uncommitted Action 10 boundary.
+2. Do not implement Action 11 streaming UI, Action 12 approval, Action 13
+   tool-policy expansion, persistent resume, or real MiniMax calls in this Action.
+3. Do not commit or push without separate user confirmation.

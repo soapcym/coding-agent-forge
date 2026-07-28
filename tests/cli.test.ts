@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { PassThrough } from "node:stream";
 
 import { AgentLoop } from "../src/agent/agent-loop.js";
-import { createAgentLoopRunner } from "../src/cli/agent-runner.js";
+import {
+  createAgentLoopRunner,
+  createAgentSessionRunner,
+} from "../src/cli/agent-runner.js";
 import { ReadlineTerminal } from "../src/cli/readline-terminal.js";
 import { runInteractiveCli, writeAgentResult } from "../src/cli/repl.js";
 import type {
@@ -12,6 +15,7 @@ import type {
 } from "../src/cli/types.js";
 import type { AgentResult } from "../src/core/types.js";
 import { FakeModel } from "../src/models/fake-model.js";
+import { AgentSession } from "../src/session/agent-session.js";
 import { ToolRegistry } from "../src/tools/tool-registry.js";
 import { InMemoryTrajectorySink } from "../src/trajectory/trajectory.js";
 
@@ -107,6 +111,7 @@ describe("interactive CLI", () => {
       { type: "line", value: "help" },
       { type: "line", value: "clear" },
       { type: "line", value: "reset" },
+      { type: "line", value: "new" },
       { type: "line", value: "/help extra" },
       { type: "line", value: "exit now" },
       { type: "line", value: "/missing" },
@@ -115,12 +120,14 @@ describe("interactive CLI", () => {
     const runner: CliAgentRunner = {
       run: vi.fn(),
       reset: vi.fn(),
+      newSession: vi.fn(),
     };
 
     await runInteractiveCli({ runner, terminal, showBanner: false });
 
     expect(runner.run).not.toHaveBeenCalled();
     expect(runner.reset).toHaveBeenCalledOnce();
+    expect(runner.newSession).toHaveBeenCalledOnce();
     expect(terminal.clearCount).toBe(1);
     expect(terminal.writes.join("\n")).toContain("Commands:");
     expect(terminal.writes).toContain(
@@ -134,6 +141,81 @@ describe("interactive CLI", () => {
     );
     expect(terminal.writes.at(-1)).toBe("Goodbye.");
     expect(terminal.closeCount).toBe(1);
+  });
+
+  it("does not claim a new session when a compatible runner lacks that capability", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "new" },
+      { type: "line", value: "exit" },
+    ]);
+    const runner: CliAgentRunner = {
+      run: vi.fn(),
+      reset: vi.fn(),
+    };
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    expect(runner.reset).not.toHaveBeenCalled();
+    expect(terminal.writes).toContain(
+      "Runner does not support new sessions.",
+    );
+    expect(terminal.writes).not.toContain(
+      "Started a new process-local AgentSession.",
+    );
+  });
+
+  it("uses a Session runner for consecutive tasks and clears context on reset/new", async () => {
+    let sessionIndex = 0;
+    const model = new FakeModel(
+      [{ content: "offline answer", toolCalls: [] }],
+      { repeatLastResponse: true },
+    );
+    const session = new AgentSession(
+      new AgentLoop(
+        model,
+        new ToolRegistry(),
+        new InMemoryTrajectorySink(),
+      ),
+      {
+        sessionIdFactory: () => `cli-session-${++sessionIndex}`,
+      },
+    );
+    const originalId = session.id;
+    const terminal = new FakeTerminal([
+      { type: "line", value: "first" },
+      { type: "line", value: "second" },
+      { type: "line", value: "reset" },
+      { type: "line", value: "after reset" },
+      { type: "line", value: "new" },
+      { type: "line", value: "after new" },
+      { type: "line", value: "exit" },
+    ]);
+
+    await runInteractiveCli({
+      runner: createAgentSessionRunner(session),
+      terminal,
+      showBanner: false,
+    });
+
+    expect(model.requests[1]?.messages.map((message) => message.content)).toEqual([
+      expect.any(String),
+      "first",
+      "offline answer",
+      "second",
+    ]);
+    expect(model.requests[2]?.messages.map((message) => message.content)).toEqual([
+      expect.any(String),
+      "after reset",
+    ]);
+    expect(model.requests[3]?.messages.map((message) => message.content)).toEqual([
+      expect.any(String),
+      "after new",
+    ]);
+    expect(session.id).not.toBe(originalId);
+    expect(terminal.writes).toContain("Current AgentSession context reset.");
+    expect(terminal.writes).toContain(
+      "Started a new process-local AgentSession.",
+    );
   });
 
   it("sends ordinary text through an AgentLoop runner backed by FakeModel", async () => {

@@ -40,11 +40,55 @@ export interface AgentLoopOptions {
 
 export interface AgentRunOptions {
   signal?: AbortSignal;
+  runId?: string;
+  /**
+   * Prior conversation messages, excluding the loop-owned system prompt and
+   * the new task. This is a core execution input, not UI state.
+   */
+  contextMessages?: Message[];
+  observer?: AgentLoopObserver;
   /**
    * Existing tools receive cancellation as an observable tool error. Set this
    * when the host wants AbortSignal to terminate the whole run instead.
    */
   stopOnAbort?: boolean;
+}
+
+export type AgentLoopObservation =
+  | {
+      type: "model_requested";
+      step: number;
+      messageCount: number;
+      toolCount: number;
+    }
+  | {
+      type: "model_responded";
+      step: number;
+      toolCallCount: number;
+      usage: TokenUsage;
+    }
+  | {
+      type: "assistant_text";
+      step: number;
+      text: string;
+    }
+  | {
+      type: "tool_requested";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+    }
+  | {
+      type: "tool_result";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+      ok: boolean;
+      errorCode?: string;
+    };
+
+export interface AgentLoopObserver {
+  observe(observation: AgentLoopObservation): void;
 }
 
 export class AgentLoop {
@@ -81,10 +125,11 @@ export class AgentLoop {
     task: string,
     options: AgentRunOptions = {},
   ): Promise<AgentResult> {
-    const runId = this.runIdFactory();
+    const runId = options.runId ?? this.runIdFactory();
     const runStartedAt = this.nowFactory();
     const messages: Message[] = [
       { role: "system", content: this.systemPrompt },
+      ...structuredClone(options.contextMessages ?? []),
       { role: "user", content: task },
     ];
     const usage: TokenUsage = {};
@@ -185,11 +230,46 @@ export class AgentLoop {
       let observations: ToolObservation[] = [];
 
       try {
-        response = await this.model.complete({
-          messages: structuredClone(messages),
-          tools: this.tools.definitions(),
+        observe(options.observer, {
+          type: "model_requested",
+          step,
+          messageCount: messages.length,
+          toolCount: this.tools.definitions().length,
         });
+        response = await this.model.complete(
+          {
+            messages: structuredClone(messages),
+            tools: this.tools.definitions(),
+          },
+          {
+            signal: options.stopOnAbort ? options.signal : undefined,
+          },
+        );
         addUsage(usage, response.usage);
+        observe(options.observer, {
+          type: "model_responded",
+          step,
+          toolCallCount: response.toolCalls.length,
+          usage: sanitizeUsage(response.usage ?? {}),
+        });
+        if (options.stopOnAbort && options.signal?.aborted) {
+          await this.recordStep({
+            runId,
+            step,
+            startedAt,
+            requestMessages,
+            response,
+            observations,
+            outcome: "cancelled",
+            stopReason: "cancelled",
+            error: abortReason(options.signal),
+          });
+          return finish({
+            stopReason: "cancelled",
+            steps: step,
+            error: abortReason(options.signal),
+          });
+        }
 
         messages.push({
           role: "assistant",
@@ -199,6 +279,23 @@ export class AgentLoop {
             ? { providerState: structuredClone(response.providerState) }
             : {}),
         });
+        if (response.content.length > 0) {
+          observe(options.observer, {
+            type: "assistant_text",
+            step,
+            text: response.content,
+          });
+        }
+        for (const [index, call] of response.toolCalls.entries()) {
+          observe(options.observer, {
+            type: "tool_requested",
+            step,
+            toolCallId: eventToolCallId(step, index),
+            toolName: this.tools.has(call.name)
+              ? call.name
+              : "unknown_tool",
+          });
+        }
 
         if (response.toolCalls.length === 0) {
           await this.recordStep({
@@ -223,6 +320,20 @@ export class AgentLoop {
           cwd: this.cwd,
           signal: options.signal,
         });
+        for (const [index, observation] of observations.entries()) {
+          observe(options.observer, {
+            type: "tool_result",
+            step,
+            toolCallId: eventToolCallId(step, index),
+            toolName: this.tools.has(observation.toolName)
+              ? observation.toolName
+              : "unknown_tool",
+            ok: observation.ok,
+            ...(observation.errorCode
+              ? { errorCode: observation.errorCode }
+              : {}),
+          });
+        }
 
         for (const observation of observations) {
           messages.push({
@@ -271,6 +382,7 @@ export class AgentLoop {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        const cancelled = options.stopOnAbort && options.signal?.aborted;
         await this.recordStep({
           runId,
           step,
@@ -278,15 +390,15 @@ export class AgentLoop {
           requestMessages,
           response,
           observations,
-          outcome: "failed",
-          stopReason: "failed",
+          outcome: cancelled ? "cancelled" : "failed",
+          stopReason: cancelled ? "cancelled" : "failed",
           error: message,
         });
 
         return finish({
-          stopReason: "failed",
+          stopReason: cancelled ? "cancelled" : "failed",
           steps: step,
-          error: message,
+          error: cancelled ? abortReason(options.signal) : message,
         });
       }
     }
@@ -361,6 +473,24 @@ export class AgentLoop {
       return unavailableWorkspaceDiff(this.workspaceDiffTracker.mode, error);
     }
   }
+}
+
+function observe(
+  observer: AgentLoopObserver | undefined,
+  observation: AgentLoopObservation,
+): void {
+  if (!observer) {
+    return;
+  }
+  try {
+    observer.observe(structuredClone(observation));
+  } catch {
+    // Observability consumers must not change AgentLoop execution semantics.
+  }
+}
+
+function eventToolCallId(step: number, index: number): string {
+  return `tool-${step}-${index + 1}`;
 }
 
 function snapshotMessages(messages: Message[]): TrajectoryMessage[] {

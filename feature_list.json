@@ -87,6 +87,14 @@
       "dependencies": ["action-1", "action-6"],
       "status": "done",
       "evidence": "2026-07-28 Action 9: focused CLI suite passed 1 file / 8 tests; isolated full suite passed 11 files / 177 tests. Native readline and an injectable CliTerminal/CliAgentRunner boundary cover help, clear, process-local reset, EOF, idle and active Ctrl+C, second-interrupt forced CLI exit, FakeModel AgentLoop execution, and non-echoing failure output. The standalone entrypoint never reads .env or constructs a live provider; a runner that ignores cancellation may remain alive after the CLI exits and requires a future stronger process/provider boundary."
+    },
+    {
+      "id": "action-10",
+      "name": "Shared AgentSession and AgentEvent Core",
+      "description": "Add provider-neutral process-local multi-turn session state, safe events, deterministic context boundaries, cooperative cancellation, and CLI reset/new integration without streaming UI, approval, or tool-policy expansion",
+      "dependencies": ["action-6", "action-9"],
+      "status": "done",
+      "evidence": "2026-07-28 Action 10: independent read-only review found no remaining P0/P1/P2 blocker after fixes. Node 20.19.5 focused Session/CLI/AgentLoop/replay/shell-cancellation suite passed 5 files / 72 tests; TypeScript passed; full suite and final ./init.sh passed 13 files / 203 deterministic tests plus the offline FakeModel demo; git diff --check passed. AgentSession carries multi-turn messages and opaque providerState, enforces one running task, reset/new, structured-clone byte and whole-turn message boundaries, and transactional failed/cancelled history. AgentEvent uses safe run-local tool IDs, registered/unknown tool names, allowlisted error codes, bounded credential-redacted assistant text, and metadata-only model/tool lifecycle. AbortSignal reaches stop-on-abort models/tools without regressing legacy observable tool cancellation; non-cooperative in-process work remains honestly running until settlement. CLI stays offline FakeModel-only. No .env, network, MiniMax, commit, or push was used."
     }
   ]
 }

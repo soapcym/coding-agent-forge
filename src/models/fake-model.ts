@@ -1,5 +1,9 @@
 import type { ModelRequest, ModelResponse } from "../core/types.js";
-import type { ModelAdapter } from "./model.js";
+import type { ModelAdapter, ModelCallOptions } from "./model.js";
+
+export interface FakeModelOptions {
+  repeatLastResponse?: boolean;
+}
 
 /**
  * A deterministic test double for the model boundary.
@@ -13,16 +17,27 @@ export class FakeModel implements ModelAdapter {
 
   private cursor = 0;
 
-  constructor(private readonly scriptedResponses: ModelResponse[]) {
+  constructor(
+    private readonly scriptedResponses: ModelResponse[],
+    private readonly options: FakeModelOptions = {},
+  ) {
     if (scriptedResponses.length === 0) {
       throw new Error("FakeModel requires at least one scripted response.");
     }
   }
 
-  async complete(request: ModelRequest): Promise<ModelResponse> {
+  async complete(
+    request: ModelRequest,
+    options: ModelCallOptions = {},
+  ): Promise<ModelResponse> {
+    options.signal?.throwIfAborted();
     this.requests.push(structuredClone(request));
 
-    const response = this.scriptedResponses[this.cursor];
+    const response =
+      this.scriptedResponses[this.cursor] ??
+      (this.options.repeatLastResponse
+        ? this.scriptedResponses.at(-1)
+        : undefined);
     if (!response) {
       throw new Error(
         `FakeModel exhausted after ${this.scriptedResponses.length} scripted responses.`,
@@ -30,6 +45,7 @@ export class FakeModel implements ModelAdapter {
     }
 
     this.cursor += 1;
+    options.signal?.throwIfAborted();
     return structuredClone(response);
   }
 }

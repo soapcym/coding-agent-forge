@@ -1,8 +1,29 @@
 export { AgentLoop } from "./agent/agent-loop.js";
 export type {
+  AgentLoopObservation,
+  AgentLoopObserver,
   AgentLoopOptions,
   AgentRunOptions,
 } from "./agent/agent-loop.js";
+export {
+  AgentSession,
+  ContextBudgetExceededError,
+} from "./session/agent-session.js";
+export type {
+  AgentSessionOptions,
+  AgentSessionSnapshot,
+  AgentSessionStatus,
+  ContextBoundaryRecord,
+} from "./session/agent-session.js";
+export {
+  sanitizeAgentEventText,
+} from "./session/events.js";
+export type {
+  AgentEvent,
+  AgentEventListener,
+  AgentEventPayload,
+  SanitizedEventText,
+} from "./session/events.js";
 export type * from "./core/types.js";
 export { FakeModel } from "./models/fake-model.js";
 export {
@@ -11,7 +32,10 @@ export {
 } from "./models/anthropic-compatible-model.js";
 export { probeMiniMax } from "./models/minimax-probe.js";
 export type { MiniMaxProbeResult } from "./models/minimax-probe.js";
-export type { ModelAdapter } from "./models/model.js";
+export type {
+  ModelAdapter,
+  ModelCallOptions,
+} from "./models/model.js";
 export {
   DEFAULT_MAX_TOKENS,
   DEFAULT_MODEL_ID,

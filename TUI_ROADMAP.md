@@ -2,7 +2,7 @@
 
 ## 当前基线与使用方式
 
-当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）和交互式离线 CLI 基线（Action 9）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8；该编号现已用于编辑协议消融，因此后文统一称其为“未来 Context/Resume Core”，待后续重新编号。
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）以及进程内共享 AgentSession/AgentEvent Core（Action 10）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
 
 本文只描述 Action 9–16 的计划，不表示这些未来能力已经实现。实施时仍应遵循：
 
@@ -16,7 +16,7 @@
 
 ## Action 9：交互式 CLI 基础
 
-**状态：** 已完成基础版；后续 Session/Event、审批和流式体验由 Action 10 以后扩展
+**状态：** 已完成基础版；Session/Event 已由 Action 10 扩展，审批和流式体验仍由后续 Action 承接
 
 **一句目标：** 建立一个可测试的交互式命令行入口，让用户能够连续提交任务、查看结果并安全退出，同时保持现有 AgentLoop 显式可见。
 
@@ -75,59 +75,58 @@
 
 ## Action 10：Session 与 Context
 
-**状态：** 计划中
+**状态：** 已完成共享进程内 Core；持久化/恢复移至未来 Context/Resume Core
 
-**一句目标：** 在 CLI 之上建立有界、可持久化、可审查的 session/context 生命周期，使同一会话能连续工作且不会把 replay 误当成执行授权。
+**一句目标：** 在 CLI 之下建立 CLI/TUI/未来 GUI 共用的多轮 AgentSession、provider-neutral AgentEvent、有界上下文和协作式取消协议。
 
 ### 前置依赖
 
-- Action 9 的交互循环和 run id。
-- Action 6 的只读 trajectory/replay。
-- 未来 Context/Resume Core 的离线上下文压缩、恢复计划与授权边界。
+- Action 9 的交互循环和 runner 边界。
+- Action 1/5 的 AgentLoop、ModelAdapter 和 provider continuation state。
+- Action 3/6 的 AbortSignal、明确 stop reason 和 trajectory/replay。
 
 ### 范围内实现清单
 
-- 定义版本化 session schema：session id、创建/更新时间、运行引用、上下文摘要、状态和显式恢复元数据。
-- 区分当前对话消息、压缩摘要、工作区证据引用和 provider continuation state。
-- 为每类上下文设置条数、字节数或 token 预算，并记录截断/压缩原因。
-- 实现新建、列出、查看、关闭和显式加载 session 的命令。
-- 加载前校验 schema、工作区身份、生命周期完整性和版本兼容性。
-- 恢复只生成候选上下文；用户确认后才可继续调用模型或工具。
-- session 文件使用安全创建/覆盖策略，写失败不破坏上一份有效状态。
-- 工作区发生相关写入后，显式使依赖文件内容的缓存或摘要失效。
+- AgentSession 维护 session id、messages、provider state、idle/running 状态、单 run 排他以及明确 reset/new。
+- 连续 run 把历史消息以兼容参数交给 AgentLoop；现有 `run(task)` 调用不变。
+- 上下文采用条数和 structured-clone 编码字节硬预算，按完整最旧用户轮次确定性淘汰并记录原因/数量。
+- 定义 run/model/assistant/tool/terminal AgentEvent；UI 事件与 trajectory 分离。
+- 事件不包含 task/request messages、provider state、headers、工具输入输出或 raw error；工具事件使用 run-local ordinal。
+- 同一 AbortSignal 传至 stop-on-abort 模型和工具；取消 run 不提交不完整历史。
+- Action 9 CLI 默认仍为离线 FakeModel，连续任务复用 Session，reset 保留 ID，new 更换 ID。
 
 ### 明确非目标与安全边界
 
 - replay 仍然只读，不因 Action 10 自动获得执行能力。
-- 不自动恢复未完成写操作，不自动重放 tool call。
-- 不把完整环境变量、请求头、密钥或未审查的工作区文件内容持久化。
-- 不承诺任意旧 schema 永久兼容；不兼容时应拒绝并给出迁移提示。
-- 不跨工作区静默复用 session，也不依据目录名称猜测同一工作区。
+- 不实现持久化 session、跨进程加载、压缩摘要或工作区恢复。
+- 不自动恢复/重放工具调用或旧写操作。
+- 不实现 Action 11 流式 renderer、Action 12 审批或 Action 13 工具策略。
+- 进程内不协作的模型/工具无法被 AbortSignal 硬杀；Session 会诚实保持 running 直到其结束。
 
 ### 验收标准
 
-- [ ] session schema 有版本、上限、状态转换和兼容性检查。
-- [ ] 新建、追加、关闭、读取和显式恢复候选均有确定性测试。
-- [ ] 损坏、过大、未知版本或工作区不匹配的 session fail closed。
-- [ ] 压缩后仍保留目标、关键决策、未解决风险和证据引用。
-- [ ] 未确认恢复不会调用模型或工具。
-- [ ] session 写入失败后，上一份有效状态仍可读取。
+- [x] 两轮任务携带前文及 provider continuation state。
+- [x] reset/new、单 run 排他和 idle/running 有明确协议。
+- [x] max messages/max bytes 按完整轮次淘汰并记录；新任务单独超限时执行前失败。
+- [x] AgentEvent 顺序、脱敏和工具 metadata 安全边界有确定性测试。
+- [x] 模型/工具取消以及不协作 runner 边界有测试。
+- [x] 原 AgentLoop、trajectory/replay 和 CLI 离线默认无回归。
 
 ### 建议测试类型
 
-- schema 编解码与状态机单元测试。
-- 损坏/截断/未知版本 property-based 或表驱动测试。
-- 临时目录下的原子持久化和故障注入测试。
-- Action 6 replay 到恢复候选的只读集成测试。
-- context budget、压缩和缓存失效测试。
+- Session 状态机、多轮、reset/new 和并发排他测试。
+- event 顺序、provider/headers/tool metadata 泄漏和文本字节上限测试。
+- max message/max bytes、完整轮次及 oversized task 测试。
+- cooperative/non-cooperative 模型与工具取消测试。
+- Action 6 trajectory request snapshot/replay 回归及 CLI 组件测试。
 
 ### 与现有 Action 的衔接
 
-- **4A/4B：** 编辑成功后使相关 context/cache 失效；不自动重放历史写调用。
-- **5：** providerState 与 provider-neutral session context 分层保存，密钥永不持久化。
-- **6：** trajectory 是只读证据来源，session 只保存引用或有界摘要。
-- **7：** session 正确恢复需由离线任务验证，不能仅凭轨迹判定。
-- **8：** Action 8 是编辑协议消融而非恢复实现；本卡等待未来 Context/Resume Core 的压缩/恢复契约。
+- **4A/4B：** 沿用既有工具执行与串行安全语义，不新增写能力或重放。
+- **5：** providerState 只在内存消息/本地 trajectory response 层保留，不进入 AgentEvent。
+- **6：** 每个 Session run 仍产生独立 trajectory；replay 只读。
+- **7：** Session 可作为未来 EvaluationAgent consumer，但事件不替代 grader。
+- **8：** Action 8 仍是编辑协议消融；context/resume 消融等待未来工作。
 
 ---
 
@@ -373,11 +372,12 @@
 
 ### 前置依赖
 
-- Action 10 的 session 持久化。
+- Action 10 的进程内 session/event/cancel 协议。
 - Action 12 的权限生命周期。
 - Action 13 的可取消工具执行。
 - Action 14 的可重建上下文。
 - 未来 Context/Resume Core 的恢复契约。
+- 未来 Context/Resume Core 的 session 持久化契约。
 
 ### 范围内实现清单
 

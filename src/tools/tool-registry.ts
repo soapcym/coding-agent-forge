@@ -29,6 +29,10 @@ export class ToolRegistry {
     );
   }
 
+  has(name: string): boolean {
+    return this.tools.has(name);
+  }
+
   async execute(
     call: ToolCall,
     context: ToolContext,

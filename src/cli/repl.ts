@@ -31,7 +31,7 @@ export async function runInteractiveCli(
       "Coding Agent CLI (offline by default; live model access is disabled).",
     );
     options.terminal.write(
-      "This REPL keeps only process-local UI state; it is not a persistent Session.",
+      "This REPL uses a process-local multi-turn AgentSession.",
     );
     options.terminal.write('Type "help" for commands.');
   }
@@ -156,12 +156,21 @@ async function handleCommand(
       terminal.write("Terminal cleared.");
       return false;
     case "new":
+      try {
+        if (!runner.newSession) {
+          terminal.write("Runner does not support new sessions.");
+          return false;
+        }
+        await runner.newSession();
+        terminal.write("Started a new process-local AgentSession.");
+      } catch {
+        terminal.write("Runner new-session request failed.");
+      }
+      return false;
     case "reset":
       try {
         await runner.reset?.();
-        terminal.write(
-          "REPL state reset. No persistent Session was created or modified.",
-        );
+        terminal.write("Current AgentSession context reset.");
       } catch {
         terminal.write("Runner reset failed.");
       }

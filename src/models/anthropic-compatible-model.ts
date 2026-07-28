@@ -15,7 +15,7 @@ import type {
   ToolDefinition,
 } from "../core/types.js";
 import type { LiveModelConfig } from "../config/live-model-config.js";
-import type { ModelAdapter } from "./model.js";
+import type { ModelAdapter, ModelCallOptions } from "./model.js";
 
 interface AnthropicProviderState {
   kind: "anthropic-content";
@@ -151,7 +151,10 @@ export class AnthropicCompatibleModel implements ModelAdapter {
     });
   }
 
-  async complete(request: ModelRequest): Promise<ModelResponse> {
+  async complete(
+    request: ModelRequest,
+    options: ModelCallOptions = {},
+  ): Promise<ModelResponse> {
     const system = request.messages
       .filter((message) => message.role === "system")
       .map((message) => message.content)
@@ -167,7 +170,9 @@ export class AnthropicCompatibleModel implements ModelAdapter {
         : {}),
     };
 
-    const response = await this.client.messages.create(params);
+    const response = await this.client.messages.create(params, {
+      signal: options.signal,
+    });
     const text = response.content
       .filter((block) => block.type === "text")
       .map((block) => block.text)
