@@ -1,0 +1,718 @@
+# GUI Coding Agent 路线图
+
+## 定位与当前边界
+
+GUI 不是“建立在 TUI 上”的下一层，也不调用或嵌入 TUI。GUI 与 CLI/TUI 是两个并列的前端适配器，共享同一个 Agent Core：
+
+- AgentLoop、ModelAdapter、ToolRegistry、ApprovalProvider、Session/Event、Trajectory 等业务契约只在 Core 实现一次。
+- CLI/TUI 负责终端输入输出；GUI 负责浏览器或桌面窗口中的输入输出。
+- GUI renderer 不直接调用模型、不直接执行工具、不自行判断权限，也不复制 trajectory/replay 逻辑。
+- GUI 发出的任务、审批回答、取消请求和设置变更必须先经过有类型、有版本的 Core API。
+
+当前项目已经具备受控编辑工具、MiniMax adapter、trajectory/read-only replay、离线 Evaluation Harness、Action 8 编辑协议离线消融框架和 Action 9 交互式离线 CLI。Action 8 不包含 Context/Resume；相关共享 Core 能力等待 Action 10 Session/Event 及后续重新编号的恢复工作。Action 12 Approval 也是 GUI 实际接入前必须稳定的共享 Core 依赖。本文描述的是 G1–G7 未来计划，不表示 GUI 功能已经实现。
+
+## 建议架构
+
+```mermaid
+flowchart LR
+    UserTTY["终端用户"] --> CLITUI["CLI / TUI Adapter"]
+    UserGUI["GUI 用户"] --> Renderer["Web / Electron Renderer"]
+    Renderer --> GUIAdapter["GUI Adapter / Typed Client"]
+
+    CLITUI --> CoreAPI["Agent Core API"]
+    GUIAdapter --> CoreAPI
+
+    CoreAPI --> Sessions["Session + Context + Event Stream"]
+    CoreAPI --> Approval["ApprovalProvider"]
+    CoreAPI --> Loop["AgentLoop"]
+    Loop --> Models["ModelAdapter"]
+    Loop --> Registry["ToolRegistry"]
+    Loop --> Trajectory["Trajectory / Replay Evidence"]
+
+    Approval --> Registry
+    Registry --> Tools["受控 Workspace / Edit / Command Tools"]
+
+    MainBackend["本地主进程 / 后端"] --> CoreAPI
+    MainBackend -. "仅此边界可读取环境中的模型凭据" .-> Models
+    Renderer -. "不得持有模型凭据；不得直接执行工具" .-> MainBackend
+```
+
+关键约束：
+
+1. **单一业务实现：** AgentLoop、ModelAdapter、ToolRegistry 和 Trajectory 不得在 GUI 工程中复制、分叉或重新解释。
+2. **先 Web 原型，后 Electron：** 先用本地 Web UI 验证事件、审批、diff 和 session 交互；只有 Core/GUI 协议稳定后才引入 Electron 打包与 IPC。
+3. **renderer 无密钥：** API key 仅允许存在于本地主进程或后端进程的环境中，不进入浏览器 bundle、renderer state、localStorage、IPC payload、日志或截图。
+4. **GUI 不直接执行工具：** 所有 tool call 必须进入 Agent Core，并经过 ApprovalProvider、ToolRegistry、串行策略、工作区保护和结构化错误路径。
+5. **renderer 视为低信任边界：** 所有来自 renderer 的 session id、路径、审批结果、设置和动作都要在 Core 侧重新校验。
+6. **协议版本化：** 请求、事件、审批、错误和恢复消息应有 schema/version；未知版本 fail closed。
+7. **工作目录先授权再使用：** renderer 只能提交由原生目录选择器或受信任 backend 生成的目录授权引用；不能把任意文本路径直接作为 `cwd`。
+
+## 技术决策原则
+
+- G1 使用本地 Web UI 原型：可选择轻量开发服务器与浏览器 renderer，但不应立即决定 Electron 主进程、自动更新或签名方案。
+- GUI 通过 typed transport 连接本地 Core host。原型阶段可使用进程内测试 adapter 或 loopback HTTP/WebSocket；transport 不得暴露额外业务能力。
+- UI 只消费 Core event stream；模型 token、tool observation、approval request、stop reason 都是有类型事件，不直接读取内部对象。
+- IPC/transport 只传递最小数据。大文件内容、完整 trajectory 和敏感 tool output 默认不跨边界。
+- 文件预览、diff、终端文本和 Markdown 都按不可信内容处理，必须转义 HTML、链接协议、控制字符与资源加载。
+- UI 状态与持久 session 状态分层：窗口布局可以是 renderer 设置，任务事实、审批和恢复状态由 Core 持有。
+- 开发与测试默认使用 FakeModel、fixture 和临时工作区。真实模型调用始终需要单独授权。
+
+## 第一版 GUI MVP 布局
+
+第一版参考 Codex App 的简洁工作区体验，但不追求复杂布局，只做两栏：
+
+```text
+┌────────────────────┬──────────────────────────────────────────┐
+│ Projects           │ Chat                                     │
+│                    │                                          │
+│ 已授权项目 A       │ 用户输入                                 │
+│ 已授权项目 B       │ Agent 事件                               │
+│                    │ Agent 最终输出                           │
+│ + 添加目录         │                                          │
+│                    │ ┌──────────────────────────────────────┐ │
+│                    │ │ 输入任务…                  发送 / 停止│ │
+│                    │ └──────────────────────────────────────┘ │
+└────────────────────┴──────────────────────────────────────────┘
+```
+
+- **左栏 Projects：**
+  - 显示已经添加且仍获授权的工作目录；
+  - 允许通过原生目录选择器或受信任 backend 流程添加一个目录；
+  - 允许切换当前项目；
+  - 默认显示项目名和“已授权目录”状态，避免在列表、通知或截图中暴露不必要的完整路径；
+  - 需要排障时，完整路径只能在用户主动展开的受控详情中显示。
+- **中间 Chat：**
+  - 显示用户输入；
+  - 显示有类型的 Agent 事件、内联工具活动摘要和最终输出；
+  - 提供新建/重置会话、当前运行状态、清晰错误、保留证据提示和安全重试入口；
+  - 底部只有输入框、发送与停止；
+  - 发送任务时只传递 Core 分配的 project/workspace grant id，不传任意 `cwd` 字符串。
+- **MVP 明确没有右栏：**
+  - file inspector、diff、tool detail 和 trajectory 面板均不进入第一版；
+  - 这些能力统一延后到 G3，在不扩大 renderer 权限的前提下实现。
+- **MVP 也明确排除：**
+  - 文件树；
+  - diff、终端和 trajectory 右侧栏；
+  - 复杂 tab/多面板系统；
+  - Git 专用视图；
+  - 插件市场。
+
+### MVP 六项必备能力及阶段归属
+
+| 能力 | MVP 表现 | Core 依赖 | 主要阶段 |
+|---|---|---|---|
+| 新建/重置会话 | 在当前项目创建空白 session；重置需确认并保留旧 run 证据 | Session protocol | G1 建壳，G2 完整验收 |
+| 运行状态/停止当前任务 | 显示 idle/running/waiting approval/terminal；停止发送 cancel request | Event + Cancel protocol | G1 |
+| 内联工具活动摘要 | 聊天流中显示工具名、状态和有界摘要，不展开 inspector | Event protocol | G2 |
+| 写文件/Shell 审批卡片 | 对 Core 发出的 approval request 明确允许或拒绝 | Approval protocol | G4 |
+| 清晰错误、证据与重试 | 错误保留原 run/stop reason/可用证据；重试创建新 run | Event + Session + Cancel/Retry contract | G2 |
+| 已授权项目本地持久化 | 仅保存显示名和 backend 管理的授权目录引用 | Project/workspace grant contract | G1 |
+
+GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令审批还必须等待 Action 13 的结构化命令协议稳定。G3 inspector 是 MVP 之后的扩展，不能为了实现写文件/Shell 审批而提前引入右侧面板。
+
+目录授权不是路径校验的替代品。即使目录来自可信选择器，Core 在每次 session 创建、任务提交和 tool execution 时仍必须重新执行 workspace containment、protected path 和权限检查；授权已撤销、目录已移动或身份不一致时 fail closed。
+
+---
+
+## G1：Core Integration Contract 与本地 GUI Shell
+
+**状态：** 计划中
+
+**目标：** 固定 GUI 与 Agent Core 的最小版本化契约，并用两栏本地 Web UI 原型完成“添加/切换项目—提交任务—接收事件—显示终态”的 MVP 基础闭环。
+
+### 前置依赖
+
+- 必须等待 Action 10 的 Session/Event Core 接口稳定。
+- 必须等待 Action 12 的 ApprovalProvider 接口稳定，即使 G1 原型暂不开放写工具。
+- 可依赖现有 AgentLoop、FakeModel、ToolRegistry 和 Action 6 trajectory 契约。
+- 不依赖 TUI renderer 或终端组件。
+
+### 范围内任务
+
+- 定义 GUI-facing Core API：
+  - 列出已授权 project；
+  - 请求添加目录并接收不可伪造的 project/workspace grant id；
+  - 切换当前 project；
+  - 创建、查看和重置 session；
+  - 提交 user message；
+  - 订阅版本化 event stream；
+  - 请求取消；
+  - 返回 stop reason 与结构化错误；
+  - 接收 approval request，但 G1 可只展示并默认拒绝。
+- 定义 event envelope：schema version、session id、run id、sequence、timestamp、event type 和有界 payload。
+- 建立本地 Core host 与 Web renderer 的最小 transport。
+- 创建两栏本地 Web shell：
+  - 左栏 Projects 显示已授权目录、添加目录和切换当前项目；
+  - 中间 Chat 显示用户输入、Agent 事件、最终输出，以及底部输入框、发送和停止。
+- 目录添加必须调用原生目录选择器或受信任 backend 授权流程；renderer 只持有 grant id 和最小显示信息。
+- 项目列表优先显示项目名，不默认展示完整路径；明确标识当前项目与授权状态。
+- 由受信任 backend 在本地持久化已授权项目列表；持久记录只包含显示名和授权目录引用，不包含 API key、聊天内容或任意 renderer 提交的路径。
+- 新建会话调用 Core Session protocol；重置必须确认，并由 Core 结束/保留旧 session 证据后创建新的空白 session，renderer 不自行清空业务状态。
+- 运行状态完全由 Core Event protocol 驱动；停止按钮只发送带 session/run id 的 Cancel request。
+- Core 根据 grant id 解析工作目录，并在创建 session、提交任务和执行工具时重新校验 workspace containment 与权限。
+- 原型默认只注册安全只读工具或完全使用 FakeModel。
+- 对断线、重复事件、乱序事件、未知版本和 Core 不可用给出明确状态。
+- 将 Core contract 放在共享模块，CLI/TUI 与 GUI adapter 都只能引用该契约。
+
+### 明确非目标与安全边界
+
+- 不引入 Electron、自动更新、系统托盘或原生菜单。
+- 除最小已授权项目列表外，不实现完整聊天历史/设置持久化；不实现文件树、diff/终端/trajectory 右侧栏、tool detail inspector、复杂 tab、Git 视图或插件市场。
+- renderer 不导入 AgentLoop、ModelAdapter 或 ToolRegistry 实现。
+- renderer 不读取环境变量、不持有 API key、不拼装模型请求。
+- renderer 不接受手输路径并将其直接作为 `cwd`，也不自行判断目录是否仍获授权。
+- 目录选择器授权不替代 Core 的 workspace containment、protected path 和工具权限检查。
+- 项目列表不默认暴露完整绝对路径，避免日志、通知和截图泄漏不必要目录信息。
+- Web 原型只绑定本机受控接口；不开放局域网或公网访问。
+- 未建立 ApprovalProvider 前不得通过 GUI 开放写工具。
+- live 模型默认关闭；G1 验收只使用 FakeModel。
+
+### 验收标准
+
+- [ ] 可通过受信任目录选择流程添加一个目录，并在 Projects 左栏看到项目名和授权状态。
+- [ ] 可添加多个已授权目录并切换当前项目，session/task 不会串到其他项目。
+- [ ] 重启本地 GUI host 后可恢复已授权项目列表；持久数据只有显示名和 backend 授权目录引用，不含 API key。
+- [ ] 可在当前项目新建会话；重置会话需确认、保留旧 run 证据并由 Core 创建新 session。
+- [ ] FakeModel 下可在当前项目提交一条 Agent task，按 sequence 显示用户输入、Agent 事件和最终输出。
+- [ ] 运行状态来自 Core event；运行中可使用停止按钮请求 Core 取消并显示真实 stop reason。
+- [ ] 两栏之外不存在文件树、diff/终端/trajectory 右侧栏、复杂 tab、Git 视图或插件市场。
+- [ ] renderer 提交任意路径、伪造/过期 grant id 或已撤销目录时，Core fail closed。
+- [ ] Core 在有效 grant 下仍重新执行 workspace containment 与权限检查。
+- [ ] CLI/TUI 与 GUI 使用同一 Core event 类型，没有复制业务模型。
+- [ ] renderer bundle 中不存在模型凭据、provider client 或 ToolRegistry 实现。
+- [ ] 未知 schema、重复/乱序事件和断线均有确定性行为。
+- [ ] GUI 关闭或刷新不会让 Core 自动批准工具。
+- [ ] 本地 host 初始化失败时不调用模型或工具。
+- [ ] live model 没有被静默启用。
+
+### 建议测试
+
+- Core contract 编解码与 schema 兼容性单元测试。
+- FakeModel + 内存 transport 的集成测试。
+- 两栏布局、Projects 列表、当前项目、Chat、发送和停止的 Web component/render snapshot 测试。
+- 受信任目录选择、授权撤销、过期/伪造 grant、项目切换和跨项目隔离测试。
+- 已授权项目本地持久化、损坏恢复和 secret canary 测试。
+- 新建/重置 session、旧证据保留、状态转换与 Cancel protocol 测试。
+- 任意路径输入、`cwd` 篡改、workspace containment 与 protected path 的安全测试。
+- 项目名/路径最小披露测试，确认默认 UI、日志和通知不暴露完整路径。
+- 断线、重连、乱序、重复和未知事件 fuzz/表驱动测试。
+- bundle 内容检查与 secret canary 测试。
+- 本地接口 origin、host binding 和未授权访问安全测试。
+
+### 并行与等待边界
+
+- **可并行：** 用静态 fixture 开发两栏布局、Projects 列表、Chat、事件列表和错误状态。
+- **必须等待：** 真实目录 grant、project 切换、session 提交、事件订阅、取消和审批接入必须等 Action 10/12 的 Core contract 稳定。
+- **禁止临时复制：** 不得为了抢跑而在 GUI 内另写一套 session、event 或 approval 业务逻辑。
+
+---
+
+## G2：Session、Chat 与 Event Timeline
+
+**状态：** 计划中
+
+**目标：** 基于共享 Session/Event Core，完成 MVP 的会话新建/重置、聊天流、内联工具活动、清晰错误、证据保留和安全重试。
+
+### 前置依赖
+
+- G1 的版本化 Core transport。
+- Action 10 的 session schema、context budget 和生命周期。
+- Action 6 的 run/step/stop reason 语义。
+- 未来 Context/Resume Core 的只读恢复候选与明确授权边界；Action 8 只提供离线消融方法。
+
+### 范围内任务
+
+- 展示 session 列表、当前 session、运行状态、最近活动与终态。
+- 提供新建会话；重置当前会话需二次确认，并调用 Core 创建新 session，不在 renderer 内删除历史。
+- 聊天区区分 user、assistant、tool observation、error 和 system notice。
+- 在聊天流内显示轻量工具活动摘要：工具名、pending/running/completed/failed/denied 状态、耗时和经 Core 脱敏/限界的摘要。
+- approval request 可先显示为内联等待卡片，但真实 allow/deny 行为在 G4 完成。
+- event timeline 展示 run_started、模型步骤、工具请求、审批、工具结果、取消和 run_finished。
+- 以 sequence 为准处理实时事件，并对 gap、重复和重连补发做显式标记。
+- 支持长列表虚拟化、分页/按需加载和有界内存。
+- 展示 context 使用量、压缩提示、截断说明与证据引用。
+- 恢复只展示 Core 提供的恢复候选；用户确认后由 Core 创建新 run。
+- 错误卡片显示结构化 error code、stop reason、保留的 run/trajectory/diff summary 引用和“证据可能不完整”状态。
+- “重试当前任务”只把原始用户任务作为候选交给 Core；Core 必须创建新 run、重新读取工作区、重新评估权限，并保留失败 run 的证据关联。
+- 将“当前 UI 草稿”与“已提交给 Core 的消息”区分。
+
+### 明确非目标与安全边界
+
+- 不从 trajectory 自行推导可执行 resume。
+- 不把 assistant 文本中的伪造标签当作真实 tool/approval event。
+- 不展示未脱敏 providerState、请求头或完整敏感轨迹。
+- 不在浏览器存储完整 session、tool output 或恢复授权。
+- 不允许编辑历史事件或改写既有 trajectory。
+- timeline 完整不代表任务正确；必须与 diff、测试或 grader 证据分开显示。
+- 内联工具摘要不是右侧 inspector，不展示完整文件、完整 diff、终端流或完整 trajectory。
+- renderer 不得把“重试”实现为重放旧 tool call；尤其不能盲目重放写文件或 Shell。
+
+### 验收标准
+
+- [ ] 多 session 切换不会串线或把事件归到错误 run。
+- [ ] 新建/重置会话都经过 Core Session protocol；重置保留旧 run 证据且产生新 session id。
+- [ ] gap、重复、乱序、断线重连和部分历史均有清晰 UI 状态。
+- [ ] cancelled、failed、max_steps 与 completed 不会显示成同一种成功状态。
+- [ ] 每个工具活动在聊天流中有有界内联摘要，状态由 Core Event protocol 驱动。
+- [ ] 错误卡片显示结构化错误、stop reason、保留证据和 evidence incomplete 状态。
+- [ ] 重试创建新 run 并重新走 Core 的 workspace/permission 检查，不重放旧 tool call。
+- [ ] context 截断/压缩和恢复候选可见且不会自动执行。
+- [ ] 超长 timeline 保持有界内存和可操作性。
+- [ ] renderer 刷新后从 Core 重新同步，不以本地缓存冒充真相。
+
+### 建议测试
+
+- event reducer/state machine 单元测试。
+- 多 session、多 run、乱序与 gap 的 property-based 测试。
+- 新建/重置会话、旧证据关联和 renderer 不可改写 session 的集成测试。
+- tool activity 摘要的脱敏、大小边界、状态顺序和仿冒事件测试。
+- structured error、evidence incomplete 与 retry-new-run 故障注入测试。
+- 写工具/Shell 旧调用不会因 retry 被自动重放的安全测试。
+- 长列表性能与虚拟化测试。
+- Action 6 replay fixture 到只读 timeline 的集成测试。
+- 恢复确认、取消和错误状态的 UI 测试。
+- XSS、Markdown、危险链接与控制字符安全测试。
+
+### 并行与等待边界
+
+- **可并行：** timeline 组件、虚拟列表和各种终态可用固定 event fixture 开发。
+- **必须等待：** session 生命周期、context usage 和重连补发以 Action 10 为准；恢复语义等待未来重新编号的 Context/Resume Core。
+- **与 TUI 并列：** TUI 和 GUI 可同时实现各自 renderer，但共享 reducer 输入契约应先由 Core 固定。
+
+---
+
+## G3：Workspace、File、Diff 与 Tool Inspector
+
+**状态：** 计划中
+
+**里程碑：** GUI MVP 完成后的扩展，不属于第一版两栏 MVP。
+
+**目标：** 在 MVP 两栏之外首次引入后续 inspector 区域，安全展示工作区结构、文件预览、变更 diff、tool detail 和 trajectory 证据，同时让所有读取和写入继续经过 Agent Core。
+
+### 前置依赖
+
+- G1/G2 的 Core transport 与 session timeline。
+- 现有受控 list/read/search 与 Action 4A/4B 编辑工具。
+- Action 13 未来扩展的安全 Coding workflow tools；未稳定部分不可提前仿制。
+
+### 范围内任务
+
+- 文件树通过 Core 的有界 list API 加载，支持懒加载、ignore 状态和明确截断。
+- 文件预览通过 Core read API 获取，显示路径、编码、大小和截断元数据。
+- diff inspector 支持统一 diff 和 content-free workspace summary 的不同证据层级。
+- tool inspector 展示工具名、经脱敏/限界的参数摘要、状态、结构化错误、耗时和结果摘要。
+- trajectory inspector 只读展示 Core/Action 6 提供的有界记录或摘要，不赋予 resume 权限。
+- G3 再决定 inspector 是右栏、抽屉还是独立视图；不得反向扩大 G1 renderer 权限。
+- 将 apply_patch、search_replace、write_file 的不同契约和失败语义分别呈现。
+- 对 `committed`、recovery details、stale target、protected path 和 symlink 拒绝使用明确状态。
+- 大文本、二进制、非法 UTF-8 和超限内容只显示安全占位与元数据。
+- 写入完成后由 Core 触发文件树、预览和 Repo Map 缓存失效事件。
+
+### 明确非目标与安全边界
+
+- renderer 不使用浏览器文件 API 绕过 Core 直接读写工作区。
+- 不提供任意路径输入后直接访问本机文件。
+- 不把 content-free diff 当作完整内容 diff 或正确性证明。
+- 不在 GUI 内重新实现 patch/search-replace/write-file。
+- 不自动展开或渲染超大、二进制、ignored、protected 或敏感文件。
+- Markdown/HTML/SVG 预览不得执行脚本、远程资源或危险链接。
+
+### 验收标准
+
+- [ ] 所有文件与 diff 数据都有 Core 请求/事件证据，renderer 无直接文件系统能力。
+- [ ] 路径逃逸、symlink、protected path 和超限错误被准确显示，不被 UI 吞掉。
+- [ ] 三种编辑协议和 `committed`/recovery 语义可区分。
+- [ ] 文件变化后旧预览明确失效，不显示为最新内容。
+- [ ] 大仓库/大 diff 下 UI 有界、可取消并报告截断。
+- [ ] 恶意文件名、文件内容和 diff 不能触发 XSS 或外部资源加载。
+
+### 建议测试
+
+- 文件树、diff 和 tool inspector 组件测试。
+- 临时工作区 + Core API 的离线集成测试。
+- protected path、symlink、UTF-8、大小和结构化错误回归测试。
+- 大列表、大 diff 与取消的性能测试。
+- HTML/Markdown/SVG/路径显示安全 fuzz 测试。
+- Action 4A/4B 失败与恢复状态的 golden UI 测试。
+
+### 并行与等待边界
+
+- **可并行：** 用 Action 4A/4B 的固定成功/失败 fixture 开发 inspector。
+- **必须等待：** Action 13 新工具与 Action 14 Repo Map 的真实展示必须等对应 Core contract 稳定。
+- **共享原则：** GUI 只增加 view model，不改变工具输入、执行顺序或错误码。
+
+---
+
+## G4：Approval 与 Command Safety UX
+
+**状态：** 计划中
+
+**目标：** 把 Core 的权限决策准确呈现为不可伪造、可取消、参数绑定的审批体验，而不是在 GUI 中另建权限系统。
+
+### 前置依赖
+
+- Action 12 ApprovalProvider、权限优先级和 session grant 契约稳定。
+- G1 的 typed transport。
+- G2 的内联 tool activity 与错误/证据事件。
+- Action 13 的命令参数 schema 稳定后才能展示命令审批。
+
+### 范围内任务
+
+- 展示工具名、结构化参数、目标路径、读写分类、并发分类、规则来源和风险说明。
+- 在两栏 Chat 内展示两类内联审批卡片：
+  - 写文件：明确工具协议、目标项目/相对路径、操作类型和 Core 提供的有界变更摘要；
+  - Shell/受控命令：明确 executable、argv、cwd 显示名、策略命中和超时，不接受自然语言命令替代结构化参数。
+- 支持 Core 明确定义的 allow once、有限 session grant、deny 和 cancel。
+- approval response 绑定 approval id、tool call id、参数 digest、session/run 和有效期。
+- 参数或策略变化时让旧审批失效，并请求 Core 重新评估。
+- protected path/命令的不可绕过拒绝显示为 policy denial，不提供“仍然允许”按钮。
+- 非交互、断线、窗口关闭、超时和 session 关闭时默认拒绝或取消。
+- 防止模型文本、Markdown、tool output 模仿系统审批界面。
+- 允许/拒绝后将 Core 返回的真实执行状态继续显示在同一聊天流；GUI 不自行把“允许”标成“已执行”。
+- 审批历史只显示 Core 审计摘要；可查看并撤销 session grant。
+
+### 明确非目标与安全边界
+
+- GUI 不决定 allow/ask/deny，只回传用户选择；最终授权由 Core 校验。
+- 不提供全局“全部允许”或无限范围永久授权。
+- 不允许 approval 跨 session、跨工作区、跨参数或过期后复用。
+- 不因用户点击允许而绕过工具内部路径、编码、大小、原子写或命令策略。
+- 不在 renderer 保存可复用授权 token。
+- 不把自然语言风险说明作为唯一安全检查。
+- 不提供终端面板、命令行模拟器、文件树、diff 右栏或 Git 视图；审批卡片只展示 Core 提供的最小必要摘要。
+- 不把 Shell 审批扩张为任意 shell；只有 Action 13/Core 明确注册且通过策略的结构化命令才可进入审批。
+
+### 验收标准
+
+- [ ] approval 与精确参数 digest 绑定，篡改或重放必定被 Core 拒绝。
+- [ ] 写文件和 Shell/受控命令分别使用清晰的允许/拒绝审批卡片。
+- [ ] 点击允许或拒绝只向 ApprovalProvider 回传选择；执行与结果完全由 Core 决定并通过 Event protocol 返回。
+- [ ] protected rule 无可点击绕过路径。
+- [ ] 断线、关闭、超时和取消不会留下可执行的悬空审批。
+- [ ] 模型文本和工具输出无法伪造系统级审批组件。
+- [ ] session grant 的范围、期限和撤销状态可见且由 Core 管理。
+- [ ] 批次包含写工具时仍遵守现有串行执行策略。
+
+### 建议测试
+
+- approval reducer 与状态机单元测试。
+- 写文件/Shell 两类审批卡片的组件、键盘操作和 golden 测试。
+- allow/deny 后 Core 执行/不执行的 FakeModel + ToolRegistry 集成测试。
+- 参数篡改、重放、过期和跨 session 安全测试。
+- 窗口关闭、断线、超时和竞态集成测试。
+- 模型输出仿冒审批、视觉混淆和 XSS 测试。
+- protected path/command 与规则冲突的端到端测试。
+- 可访问性测试：键盘确认、焦点、危险动作不可误触。
+
+### 并行与等待边界
+
+- **可并行：** 使用静态 approval fixture 设计卡片、风险层级和可访问性。
+- **必须等待：** 任何真实 allow/deny、session grant 或 command approval 必须等待 Action 12/13 Core contract 稳定。
+- **禁止 GUI 自治：** 若 Core 不支持某种 grant，GUI 不得自行实现或缓存。
+
+---
+
+## G5：Persistence、Replay 与 Settings
+
+**状态：** 计划中
+
+**目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
+
+### 前置依赖
+
+- G2 的 session/timeline。
+- G4 的审批生命周期。
+- Action 10 的持久 session/context，以及未来重新编号的恢复契约。
+- Action 6 的只读 replay。
+
+### 范围内任务
+
+- 区分三类持久状态：
+  - renderer 偏好：主题、字体、面板布局；
+  - Core session：消息、run 引用、context 摘要、终态；
+  - 敏感 provider 配置：仅主进程/后端环境持有。
+- GUI 可列出、筛选和打开 Core 管理的 session。
+- replay 页面只读展示 recovered timeline、issues、stop reason 和 diff summary。
+- executable resume 使用未来 Context/Resume Core 的候选与确认流程，并创建新 run。
+- 设置页只操作已声明 schema；未知字段、未知版本和越权配置 fail closed。
+- 设置写入采用原子/可恢复语义，并提供默认值、迁移和损坏恢复。
+- 清理本地 UI 偏好不删除 Core session；删除 session 必须单独确认并由 Core 执行。
+- 导出前显示敏感性警告，只导出 Core 明确允许且经过脱敏/限界的数据。
+
+### 明确非目标与安全边界
+
+- API key 不进入 renderer、浏览器存储、IPC payload、导出文件或 session schema。
+- replay 不执行模型或工具，不自动恢复。
+- 设置不能扩张 ToolRegistry、protected path 或 ApprovalProvider 权限。
+- 不在 renderer 数据库复制完整 Core session 作为第二事实源。
+- 不默认同步云端，不上传 trajectory 或工作区内容。
+- 不声称字段名脱敏能发现自然语言中的所有敏感信息。
+
+### 验收标准
+
+- [ ] renderer 偏好与 Core session 可独立重置，不互相误删。
+- [ ] replay 完全只读，损坏/未知版本返回 issues 而非执行。
+- [ ] resume 必须确认、重新授权并创建新 run。
+- [ ] renderer 存储和 IPC 中不存在 key 或 provider secret。
+- [ ] 设置损坏/迁移失败时回退安全默认值，不启用额外权限。
+- [ ] 导出数据有界、可审查，并明确可能包含敏感任务文本。
+
+### 建议测试
+
+- 设置 schema、迁移与故障注入单元测试。
+- 浏览器存储/IPC secret canary 测试。
+- Action 6 损坏、部分和未知版本 replay fixture 测试。
+- 未来 Context/Resume Core 的 resume 确认与新 run 集成测试。
+- 原子设置写入和并发窗口修改测试。
+- 导出内容、大小限制与脱敏边界测试。
+
+### 并行与等待边界
+
+- **可并行：** 主题、布局和只读 replay UI 可用 fixture 开发。
+- **必须等待：** session 持久化、settings schema 和删除等待 Action 10；executable resume 等待未来 Context/Resume Core。
+- **与 TUI 共享：** session 与 settings 业务 schema 只能有一份；不同前端可有独立显示偏好。
+
+---
+
+## G6：Electron Desktop Packaging
+
+**状态：** 计划中
+
+**目标：** 在 Web 原型和 Core contract 稳定后，将 GUI 封装为最小权限的 Electron 桌面应用，而不改变 Agent Core 业务行为。
+
+### 前置依赖
+
+- G1–G5 的 Web 原型通过验收。
+- Session/Event、ApprovalProvider、tool 与 settings 协议已版本化并稳定。
+- Action 15 的取消/关闭/恢复语义稳定后再处理长期运行任务。
+
+### 范围内任务
+
+- 明确 main、preload、renderer 和 Agent Core host 的进程边界。
+- renderer 启用隔离：关闭 Node integration，启用 context isolation，使用窄 preload API。
+- IPC 使用 allowlisted channel、typed schema、请求 id、大小限制和超时。
+- API key 只由 main/Core host 从进程环境读取，不通过 IPC 发送给 renderer。
+- GUI tool request 通过 IPC 到 Core，再进入 ApprovalProvider 和 ToolRegistry。
+- 定义单实例、多窗口、窗口关闭、任务仍运行、取消和退出策略。
+- 打包仅包含必需文件；检查 source map、日志、环境样例和生成物不含密钥。
+- 建立开发包与发布候选包；代码签名、notarization 和自动更新作为独立发布授权步骤。
+
+### 明确非目标与安全边界
+
+- 不在 G1 就引入 Electron，以免过早固化 IPC 和打包。
+- renderer 不获得 Node `fs`、`child_process`、环境变量或任意 IPC。
+- 不加载远程 renderer、不允许任意导航或新窗口打开外部内容。
+- 不在 renderer 内启动模型 SDK、工具进程或文件系统访问。
+- 不自动更新、签名、notarize 或发布安装包。
+- Electron sandbox 不是 Core 权限检查的替代品。
+
+### 验收标准
+
+- [ ] renderer 无 Node integration，preload API 最小且有 schema 校验。
+- [ ] IPC 越权 channel、超大 payload、未知消息和参数篡改均 fail closed。
+- [ ] key/环境变量不会出现在 renderer、DevTools、IPC、日志或打包资源中。
+- [ ] 窗口关闭与应用退出对运行任务有明确取消/保留策略。
+- [ ] 打包应用与 Web 原型使用同一 Core contract 和业务测试。
+- [ ] 安装包在干净环境完成 FakeModel smoke test。
+
+### 建议测试
+
+- main/preload/renderer 边界单元测试。
+- IPC schema、权限、超限、重放和 fuzz 测试。
+- Electron Playwright 端到端测试。
+- 打包内容清单与 secret scan。
+- 窗口生命周期、崩溃、重启、单实例和取消测试。
+- 不同支持平台的最小 smoke matrix。
+
+### 并行与等待边界
+
+- **可并行：** 打包调研和最小空壳 spike 可在 Web 原型后期进行，但不得承载真实业务。
+- **必须等待：** 正式 IPC、session、approval、tool 和 resume 集成必须等共享 Core contract 稳定。
+- **不依赖 TUI 完成：** Electron 不需要 TUI renderer，但依赖与 TUI 相同的 Core 稳定度。
+
+---
+
+## G7：GUI E2E、Evaluation 与 Release
+
+**状态：** 计划中
+
+**目标：** 用离线、可复现的端到端测试和评测证明 GUI 的任务、审批、文件审查、取消、恢复与打包行为，再形成等待授权的发布候选。
+
+### 前置依赖
+
+- G1–G6 全部通过各自门禁。
+- Action 7 Evaluation Harness。
+- Action 16 的跨前端评测、消融和发布口径。
+- Action 15 的任务取消/恢复状态机。
+
+### 范围内任务
+
+- 建立浏览器 Web 原型和 Electron 包的端到端场景：
+  - 创建/切换 session；
+  - 提交 FakeModel 任务；
+  - 查看 timeline/tool/diff；
+  - 审批允许与拒绝；
+  - 取消、崩溃、重启和恢复；
+  - 导出只读证据。
+- 为 GUI adapter 接入 Action 7 fixture，不把 hidden grader 发送给 renderer 或 agent。
+- 记录 UI 操作步骤、Core run/trajectory 引用、预算、grader 和截图证据边界。
+- 对 CLI/TUI 与 GUI 使用同一任务、Core 版本、FakeModel/模型条件和预算做对照。
+- 建立 accessibility、键盘操作、焦点管理、窄窗口和高缩放测试。
+- 在干净环境验证安装、启动、离线 smoke、卸载和数据保留策略。
+- 生成版本化评测报告、已知限制、隐私说明、安全边界和回滚说明。
+- 发布动作、签名、notarization、tag、commit 和 push 保持为单独授权步骤。
+
+### 明确非目标与安全边界
+
+- UI 自动化通过不代表 Agent correctness；最终结果仍由 Action 7 grader 判断。
+- hidden grader 不进入 UI、agent input、trajectory prompt 或导出证据。
+- 不公平/不适用任务应单独标记，不能计作模型失败。
+- 未获授权不调用真实 MiniMax，不执行真实费用、网络或发布操作。
+- 离线 FakeModel 成绩不外推为真实模型质量。
+- 不把截图当作唯一安全证据；底层 Core 和 IPC 测试必须同时通过。
+
+### 验收标准
+
+- [ ] Web 与 Electron E2E 覆盖成功、失败、拒绝、取消、恢复和 evidence incomplete。
+- [ ] 相同任务在 CLI/TUI 与 GUI 中进入同一 Core，并得到等价的工具/评分语义。
+- [ ] renderer/IPC/key/tool 安全边界有独立自动化证据。
+- [ ] Action 7 report 稳定，hidden grader 未泄漏，预算与 stop reason 清晰。
+- [ ] 打包产物在干净环境通过 FakeModel smoke 和核心 E2E。
+- [ ] 真实模型与真实发布均记录为未授权、未执行。
+
+### 建议测试
+
+- Playwright Web E2E 与 Electron E2E。
+- Action 7 fixture-based agent correctness 评测。
+- Core contract compatibility 和跨前端 parity 测试。
+- accessibility、视觉回归和键盘导航测试。
+- IPC/XSS/路径/审批重放/secret leakage 安全测试。
+- 安装包、升级、回滚和干净环境 smoke test。
+
+### 并行与等待边界
+
+- **可并行：** Web 与 Electron 的 UI 自动化框架、accessibility fixture 可在 G6 后期并行。
+- **必须等待：** 跨前端 parity、Action 16 消融和发布候选必须等共享 Core 与 Action 15/16 语义稳定。
+- **评测职责：** GUI E2E 证明交互链路；Action 7 grader 证明任务结果；两者不可相互替代。
+
+---
+
+## 与 TUI 的并行策略
+
+| 工作项 | 可与 TUI 并行 | 必须等待共享 Core 稳定 |
+|---|---|---|
+| 页面布局、组件、主题、虚拟列表 | 是，可使用静态 fixture | 否 |
+| plain event fixture 与 renderer reducer | 是 | event envelope 定稿前只能作为原型 |
+| 真实 session 创建/恢复 | 否 | Action 10 session contract 与未来 Context/Resume Core |
+| 真实审批与 session grant | 否 | Action 12 ApprovalProvider |
+| MVP 内联 tool summary/approval card | 是，可使用静态 fixture | 真实事件与审批等待 Action 10/12/13 |
+| 文件/diff/tool/trajectory inspector | 部分，可用现有 Action 4 fixture | G3 在 MVP 后实施；新工具等待 Action 13 |
+| Repo Map 展示 | 仅可做空态/fixture | Action 14 map contract |
+| 取消、崩溃与恢复 | 仅可做视觉状态 | Action 15 task state machine |
+| Electron 正式 IPC | 不应抢跑 | G1–G5 与共享 Core API 稳定 |
+| 跨前端评测与发布 | 测试框架可并行 | Action 16 统一口径 |
+
+原则是：**前端视图可以基于 fixture 并行，任何会改变 Core 状态、权限、工具执行或恢复语义的真实集成都必须等待共享接口稳定。**
+
+## 推荐实施顺序与检查点
+
+推荐顺序：
+
+```text
+共享 Core：Action 10 → Action 12 → 未来 Context/Resume Core
+GUI：G1 → G2 → G4（MVP）→ G3 → G5 → G6 → G7
+联合收口：Action 15 → Action 16 / G7
+```
+
+G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的内联写文件/Shell 审批，不以 G3 右侧面板为依赖。G3 是 MVP 后扩展；G6 必须晚于 Web 原型，不能为了桌面外壳跳过 G1–G5。
+
+### G1 检查点：契约先于框架
+
+- Core API/event schema 已版本化。
+- Web 原型是简单两栏：左侧 Projects，中间 Chat；没有右侧 inspector。
+- 可经受信任选择流程添加目录、切换当前项目，并用 FakeModel 发送一条任务、显示事件/结果和停止。
+- 可新建/重置会话；运行状态与停止完全通过 Core Session/Event/Cancel protocol。
+- 已授权项目列表在受信任 backend 本地持久化，且只保存显示名和授权目录引用。
+- renderer 只持有目录 grant id 与最小显示信息；Core 重新校验 workspace containment 与权限。
+- 项目列表默认显示项目名和授权状态，不泄漏不必要的完整路径。
+- renderer 不含 Core 业务实现、模型凭据或工具能力。
+- live 模型默认关闭。
+- 未知消息、断线与关闭 fail closed。
+
+### G2 检查点：session 与 timeline 诚实
+
+- 多 session/run 不串线。
+- 聊天流能显示内联工具活动、清晰错误、保留证据和安全重试。
+- 重试创建新 run，绝不自动重放写文件或 Shell。
+- stop reason、gap、压缩和恢复候选显示准确。
+- replay 仍只读，恢复仍需确认。
+- 长 timeline 有界。
+
+### G3 检查点：工作区证据不越权
+
+- 所有文件与 diff 都经 Core 获取。
+- protected path、symlink、编码和大小错误准确呈现。
+- Action 4A/4B 的失败/恢复语义未被 UI 简化或混淆。
+- 不可信内容渲染安全。
+
+### G4 检查点：审批不能被伪造或重放
+
+- 两栏 Chat 内可对写文件和 Shell/受控命令明确允许或拒绝。
+- approval 与精确参数和 session/run 绑定。
+- protected denial 不可绕过。
+- 断线、关闭、超时默认拒绝。
+- renderer 只传用户选择，最终决策仍在 Core。
+- 至此达到 GUI MVP 完成线；文件树、diff/终端/trajectory 右侧栏、复杂 tab、Git 视图和插件市场仍未进入范围。
+
+### G5 检查点：持久化分层
+
+- renderer 偏好、Core session 和敏感 provider 配置严格分离。
+- replay/恢复、设置迁移和删除都有明确失败语义。
+- key 不进入 renderer、IPC、存储和导出。
+- 恢复创建新 run 并重新授权。
+
+### G6 检查点：桌面壳最小权限
+
+- Web 原型已证明交互后才引入 Electron。
+- context isolation、窄 preload、typed IPC 和本地 Core host 边界通过测试。
+- renderer 无 Node、环境变量、文件系统和工具直连。
+- 打包内容和干净环境 smoke 通过。
+
+### G7 检查点：交互证据与正确性证据分离
+
+- GUI E2E、Action 7 grader、Core parity 和安全测试分别通过。
+- CLI/TUI 与 GUI 共用 Core，不出现第二套业务逻辑。
+- 真实 MiniMax 与发布动作仍为未授权、未执行。
+- 形成可审查发布候选，不自动 commit、push、tag、签名或发布。
+
+## 与 Action 8、未来 Context/Resume Core、Action 16 的关系
+
+### Action 8
+
+- Action 8 是已完成的编辑协议离线消融框架，不实现 session、context 或 resume。
+- GUI 可复用其公平矩阵、not-applicable 和稳定报告方法做未来交互消融，但不能把实验框架解释为恢复授权。
+
+### 未来 Context/Resume Core
+
+- GUI 的 G2/G5 只呈现 Core 提供的恢复候选和确认流程，不自行把 replay 升级为 resume。
+- 该契约稳定前可并行开发 timeline/replay 的只读视图，但不能实现真实恢复按钮的业务行为。
+
+### Action 16
+
+- Action 16 应提供 CLI/TUI 与 GUI 共用的任务集、预算、grader、消融变量和发布门禁。
+- G7 负责 GUI/Web/Electron 的交互 E2E、IPC 和可用性证据；Action 16 负责跨前端 Agent correctness 与统一发布口径。
+- 二者可以共享 fixture 和报告引用，但 GUI 截图、trajectory 与 grader 各自只证明自己的证据层。
+
+## 未来真实模型授权边界
+
+- G1–G7 的默认实现与验收全部使用 FakeModel、离线 fixture 和本地临时工作区。
+- 已存在 ModelAdapter 不等于 GUI 获准调用真实 MiniMax。
+- 首次 GUI 真实模型验证必须单独获得授权，并预先限定：
+  - provider、endpoint 和模型；
+  - 最大请求数、token 与费用预算；
+  - 是否允许工具调用及哪些工具；
+  - 可发送的工作区/任务数据；
+  - trajectory、日志、截图和报告保留策略；
+  - 取消与超时边界。
+- API key 只能由本地主进程或后端 Core host 从环境读取。renderer、IPC payload、localStorage、session、trajectory、报告和截图均不得包含 key。
+- 未授权时，GUI 应明确显示离线/FakeModel 模式；不得静默回退到真实模型，也不得把未运行写成验证通过。

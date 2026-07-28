@@ -79,6 +79,14 @@
       "dependencies": ["action-4a", "action-4b", "action-7"],
       "status": "done",
       "evidence": "2026-07-27 Action 8 offline framework: 2 focused files / 23 tests passed after independent read-only review fixes; full suite passed 11 files / 177 deterministic tests. The canonical FakeModel baseline saved 36 raw cell reports (32 applicable, 4 explicit N/A), versioned manifest/fingerprints, and JSON/Markdown aggregates. Five common tasks compare all profiles with fixed adapter, prompt, read-only tools, fixture, budgets, seeded response schedule, and usage. Path traversal, live-config secret echo, same-file collateral edits, failed model-call accounting, and partial report publication were addressed. No .env, network, MiniMax, commit, or push was used; real model ablation still requires fresh explicit user authorization and budget."
+    },
+    {
+      "id": "action-9",
+      "name": "Interactive Offline CLI Baseline",
+      "description": "Add a small interactive REPL with an injected runner boundary, deterministic FakeModel default, bounded result rendering, explicit commands, and cancellable task execution",
+      "dependencies": ["action-1", "action-6"],
+      "status": "done",
+      "evidence": "2026-07-28 Action 9: focused CLI suite passed 1 file / 8 tests; isolated full suite passed 11 files / 177 tests. Native readline and an injectable CliTerminal/CliAgentRunner boundary cover help, clear, process-local reset, EOF, idle and active Ctrl+C, second-interrupt forced CLI exit, FakeModel AgentLoop execution, and non-echoing failure output. The standalone entrypoint never reads .env or constructs a live provider; a runner that ignores cancellation may remain alive after the CLI exits and requires a future stronger process/provider boundary."
     }
   ]
 }

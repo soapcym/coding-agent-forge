@@ -1,5 +1,21 @@
 # Session Handoff
 
+## Action 8 + Action 9 Local Integration — 2026-07-28
+
+- Integration order on local `main`: Action 8 offline edit-protocol ablation,
+  then Action 9 interactive offline CLI.
+- Action 9 standalone command:
+  `npx --no-install tsx src/cli/main.ts`.
+- The standalone CLI always uses `FakeModel`; live provider selection requires
+  a future explicitly injected runner.
+- First Ctrl+C during a task requests cancellation through `AbortSignal`. A
+  second interrupt exits the CLI, but an injected runner that ignores
+  cancellation may still own resources after that exit.
+- `TUI_ROADMAP.md` and `GUI_ROADMAP.md` are tracked. Generated trajectories,
+  reports, `.env`, and `local-notes` remain outside commits.
+- The integrated commits are local only. Do not push without separate user
+  authorization.
+
 ## Action 8 Offline Framework Boundary — 2026-07-27
 
 - Objective completed: fixed-harness offline comparison of `apply_patch`,
@@ -48,12 +64,10 @@
 
 ## Current Objective
 
-- Action 8 offline framework is complete on the detached worktree based at the
-  local Action 7 commit `4a78c7e`; the main checkout was not modified.
+- Actions 8 and 9 are integrated on local `main` after Action 7.
 - Real MiniMax ablation is pending explicit user authorization and a reviewed
   budget. Do not infer authorization from the offline framework.
-- Keep all current changes uncommitted and unpushed until the user separately
-  approves publication.
+- Keep the integration unpushed until the user separately approves publication.
 
 ## Integrated Contracts
 

@@ -1,5 +1,18 @@
 # Session Progress Log
 
+## Action 8 + Action 9 Local Main Integration — 2026-07-28
+
+- Action 8 was committed in its detached worktree and cherry-picked first,
+  followed by the independent Action 9 CLI commit.
+- Action 8 adds the offline edit-protocol ablation framework; real MiniMax
+  ablation remains unimplemented and unauthorized.
+- Action 9 adds a process-local interactive CLI with a FakeModel-only standalone
+  entrypoint, injected runner/terminal ports, bounded output, and Ctrl+C
+  cancellation.
+- `TUI_ROADMAP.md` and `GUI_ROADMAP.md` are tracked planning documents.
+- No `.env`, trajectory, generated report, or ignored `local-notes` content is
+  part of the integration commits.
+
 ## Action 8 Offline Edit-Protocol Ablation — 2026-07-27
 
 - Status: offline framework done; real MiniMax ablation not authorized or run.
@@ -60,9 +73,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-07-27
-**Session ID:** Action 8 offline edit-protocol ablation after Action 7
-**Active Feature:** None — Action 8 offline framework is implemented and verified
+**Last Updated:** 2026-07-28
+**Session ID:** Action 8 and Action 9 local main integration
+**Active Feature:** None — Actions 8 and 9 are implemented locally; push is not authorized
 
 ## Completed Actions
 
@@ -76,6 +89,7 @@
 - [x] Action 6: versioned trajectory lifecycle, workspace diff summaries, and read-only replay
 - [x] Action 7: isolated offline evaluation fixtures, deterministic graders, budgets, and reports
 - [x] Action 8: offline edit-protocol matrix, runs, raw/aggregate reports, and live authorization gate
+- [x] Action 9: interactive process-local CLI with FakeModel default and cancellable runner boundary
 
 ## Action 4 Evidence
 
@@ -127,7 +141,8 @@
 - Keep `apply_patch`, `search_replace`, and `write_file` exports alongside replay exports.
 - Keep trajectories ignored and local.
 - A trace is evidence, not task correctness; Action 7 supplies independent deterministic graders.
-- Context/resume consumption remains a later Action 8 boundary.
+- Context/resume consumption remains future shared-Core work and is not part of
+  the completed Action 8 edit-protocol experiment.
 
 ## Risks / Boundaries
 
@@ -141,7 +156,7 @@
 
 ## Next Step
 
-1. Review the uncommitted Action 8 diff and canonical ignored baseline report.
-2. Do not commit or push without separate user confirmation.
+1. Review the local Action 8/9 integration commits and the tracked TUI/GUI roadmaps.
+2. Do not push the local main commits without separate user confirmation.
 3. Do not implement or run a real MiniMax ablation until the user explicitly
    authorizes the model, run count, token caps, and spend cap.

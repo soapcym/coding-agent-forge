@@ -341,6 +341,26 @@ ignored `reports/generated/action-8/` boundary with exclusive writes and size
 caps. See [`evaluation/README.md`](evaluation/README.md) for metric definitions,
 schemas, privacy limits, and the fail-closed live-plan boundary.
 
+## Interactive offline CLI
+
+Action 9 adds a small process-local REPL over an injected `CliAgentRunner`:
+
+```bash
+npx --no-install tsx src/cli/main.ts
+```
+
+The standalone entrypoint always constructs a deterministic `FakeModel`; it
+does not read `.env`, inspect ambient credentials, or construct a live provider.
+Built-in commands cover help, clear, exit, and an explicitly process-local
+reset. Ordinary text runs through the existing `AgentLoop`.
+
+Ctrl+C while idle exits cleanly. During a task, the first Ctrl+C aborts the
+runner through `AbortSignal`; a second interrupt exits the CLI if the runner
+does not settle. That forced exit does not prove the injected runner stopped:
+a future live host needs a stronger process/provider cancellation boundary.
+Failures render bounded status metadata without echoing raw prompts, messages,
+or exception details. See [`src/cli/README.md`](src/cli/README.md).
+
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
@@ -353,4 +373,5 @@ read-only replay. Action 7 adds isolated offline tasks, deterministic graders,
 budgets, stable reports, and an adapter boundary for AgentLoop execution.
 Action 8 adds the first offline edit-protocol ablation framework. Real MiniMax
 ablation remains deferred until explicit user authorization; executable resume
-is not part of this Action 8 scope.
+is not part of this Action 8 scope. Action 9 adds the interactive offline CLI
+baseline; persistent Session/Event and Approval contracts remain future work.

@@ -1,0 +1,552 @@
+# 交互式 TUI Coding Agent 路线图
+
+## 当前基线与使用方式
+
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）和交互式离线 CLI 基线（Action 9）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8；该编号现已用于编辑协议消融，因此后文统一称其为“未来 Context/Resume Core”，待后续重新编号。
+
+本文只描述 Action 9–16 的计划，不表示这些未来能力已经实现。实施时仍应遵循：
+
+- 一次只激活一个 Action，并在 `feature_list.json` 中记录状态。
+- 默认使用 FakeModel、fixture 和本地离线测试；真实模型调用必须单独授权。
+- 每个 Action 完成前运行 focused tests、`npm run check`、`npm test` 和 `./init.sh`。
+- 新的写操作、命令、恢复或自动执行能力必须 fail closed，并留下可审查证据。
+- 密钥只能来自环境变量，不得进入源码、日志、trajectory、报告或本文档。
+
+---
+
+## Action 9：交互式 CLI 基础
+
+**状态：** 已完成基础版；后续 Session/Event、审批和流式体验由 Action 10 以后扩展
+
+**一句目标：** 建立一个可测试的交互式命令行入口，让用户能够连续提交任务、查看结果并安全退出，同时保持现有 AgentLoop 显式可见。
+
+### 前置依赖
+
+- Action 1 的 AgentLoop、FakeModel 和 ToolRegistry。
+- Action 4A/4B 的受控写工具契约。
+- Action 6 的运行标识和 trajectory sink。
+- 未来 Context/Resume Core 只作为 session 恢复接口，不阻塞最小单会话 CLI。
+
+### 范围内实现清单
+
+- 新增独立 CLI/TUI 入口，不改变现有离线 demo 的默认行为。
+- 实现明确的启动、读取输入、提交任务、等待结果、显示终态、继续输入和退出循环。
+- 支持最小内建命令，例如帮助、退出、查看当前运行状态；内建命令与模型任务输入必须分开解析。
+- 为 TTY 与非 TTY 输入定义确定性行为，EOF、空输入和中断均有明确退出码。
+- 将 stdin、业务输出和诊断错误分流，便于脚本测试和未来 renderer 替换。
+- 默认装配 FakeModel；live adapter 只能通过已有显式配置入口启用。
+- 为每次提交生成独立 run id，并把结果交给既有 trajectory sink。
+- CLI bootstrap 失败时停在安全状态，不注册未完成初始化的写能力。
+
+### 明确非目标与安全边界
+
+- 不实现全屏 TUI、流式渲染、鼠标操作或复杂快捷键。
+- 不实现任意 shell、包安装、网络访问、Git 提交或推送。
+- 不从终端历史、剪贴板或环境中自动收集额外上下文。
+- 不把用户输入直接当作内建命令参数执行；未知命令只返回可恢复错误。
+- 非交互环境不得悄悄启用 live model 或自动批准写操作。
+
+### 验收标准
+
+- [ ] FakeModel 下可完成至少两轮独立任务输入，并保持 AgentLoop 行为不变。
+- [ ] `/help`、退出、EOF、空输入和 Ctrl+C 都有确定性测试与退出语义。
+- [ ] stdout/stderr 可被测试分别捕获，不依赖真实终端尺寸。
+- [ ] 每轮运行拥有不同 run id，trajectory 生命周期完整。
+- [ ] CLI 初始化失败时不执行模型或工具。
+- [ ] 现有 demo、replay、Evaluation Harness 和全量离线测试无回归。
+
+### 建议测试类型
+
+- 命令解析与状态机单元测试。
+- 注入内存 stdin/stdout/stderr 的离线集成测试。
+- FakeModel 多轮交互测试。
+- EOF、SIGINT、无 TTY、初始化失败的故障注入测试。
+- CLI 退出码与输出 snapshot 测试；避免依赖 ANSI。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 只复用已注册的受控编辑工具，不绕过保护路径、原子写和串行屏障。
+- **5：** 保留 provider-neutral ModelAdapter；默认不启用真实 MiniMax。
+- **6：** 每次提交生成独立 trajectory/run id，终态沿用现有 stop reason。
+- **7：** CLI 可由测试 adapter 驱动，但交互 UI 不是 grader。
+- **8：** Action 8 的离线消融可复用 CLI adapter 做未来对照，但不提供 session/context；跨进程恢复仍只预留接口。
+
+---
+
+## Action 10：Session 与 Context
+
+**状态：** 计划中
+
+**一句目标：** 在 CLI 之上建立有界、可持久化、可审查的 session/context 生命周期，使同一会话能连续工作且不会把 replay 误当成执行授权。
+
+### 前置依赖
+
+- Action 9 的交互循环和 run id。
+- Action 6 的只读 trajectory/replay。
+- 未来 Context/Resume Core 的离线上下文压缩、恢复计划与授权边界。
+
+### 范围内实现清单
+
+- 定义版本化 session schema：session id、创建/更新时间、运行引用、上下文摘要、状态和显式恢复元数据。
+- 区分当前对话消息、压缩摘要、工作区证据引用和 provider continuation state。
+- 为每类上下文设置条数、字节数或 token 预算，并记录截断/压缩原因。
+- 实现新建、列出、查看、关闭和显式加载 session 的命令。
+- 加载前校验 schema、工作区身份、生命周期完整性和版本兼容性。
+- 恢复只生成候选上下文；用户确认后才可继续调用模型或工具。
+- session 文件使用安全创建/覆盖策略，写失败不破坏上一份有效状态。
+- 工作区发生相关写入后，显式使依赖文件内容的缓存或摘要失效。
+
+### 明确非目标与安全边界
+
+- replay 仍然只读，不因 Action 10 自动获得执行能力。
+- 不自动恢复未完成写操作，不自动重放 tool call。
+- 不把完整环境变量、请求头、密钥或未审查的工作区文件内容持久化。
+- 不承诺任意旧 schema 永久兼容；不兼容时应拒绝并给出迁移提示。
+- 不跨工作区静默复用 session，也不依据目录名称猜测同一工作区。
+
+### 验收标准
+
+- [ ] session schema 有版本、上限、状态转换和兼容性检查。
+- [ ] 新建、追加、关闭、读取和显式恢复候选均有确定性测试。
+- [ ] 损坏、过大、未知版本或工作区不匹配的 session fail closed。
+- [ ] 压缩后仍保留目标、关键决策、未解决风险和证据引用。
+- [ ] 未确认恢复不会调用模型或工具。
+- [ ] session 写入失败后，上一份有效状态仍可读取。
+
+### 建议测试类型
+
+- schema 编解码与状态机单元测试。
+- 损坏/截断/未知版本 property-based 或表驱动测试。
+- 临时目录下的原子持久化和故障注入测试。
+- Action 6 replay 到恢复候选的只读集成测试。
+- context budget、压缩和缓存失效测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 编辑成功后使相关 context/cache 失效；不自动重放历史写调用。
+- **5：** providerState 与 provider-neutral session context 分层保存，密钥永不持久化。
+- **6：** trajectory 是只读证据来源，session 只保存引用或有界摘要。
+- **7：** session 正确恢复需由离线任务验证，不能仅凭轨迹判定。
+- **8：** Action 8 是编辑协议消融而非恢复实现；本卡等待未来 Context/Resume Core 的压缩/恢复契约。
+
+---
+
+## Action 11：终端呈现与流式体验
+
+**状态：** 计划中
+
+**一句目标：** 在不改变 AgentLoop、安全策略和证据语义的前提下，为模型文本、工具调用、审批和终态提供稳定、可降级的流式终端体验。
+
+### 前置依赖
+
+- Action 9 的 CLI 输入循环。
+- Action 10 的 session 状态。
+- Action 12 的审批事件模型。
+- Action 13 的工具事件与结构化结果。
+
+### 范围内实现清单
+
+- 定义 provider-neutral UI event stream，而不是让 renderer 直接依赖某个模型 SDK。
+- 分开展示模型文本、thinking 状态提示、工具请求、工具结果、审批等待、错误与最终 stop reason。
+- 实现非全屏基础 renderer，再选择性加入全屏 TUI renderer。
+- 支持 resize、窄终端、无颜色、非 TTY、重定向输出和 Unicode 宽度。
+- 对来自模型/工具的控制字符和 ANSI escape 做转义或过滤。
+- 为高频 token/event 做节流与背压，确保 renderer 不阻塞核心执行。
+- 终态刷新并恢复终端设置；异常、取消和崩溃路径同样执行清理。
+- 保留可机器读取的 plain/JSON 输出模式，用于测试和自动化。
+
+### 明确非目标与安全边界
+
+- 流式显示不等于把不完整模型输出作为最终答案或工具参数执行。
+- renderer 不拥有权限决策、工具执行或 session 持久化。
+- 不展示密钥、请求头、未脱敏 provider state 或完整敏感工具输出。
+- 不保证所有终端模拟器视觉完全一致；必须提供 plain fallback。
+- 不因“更顺滑”而隐藏错误、预算耗尽、取消或 evidence incomplete。
+
+### 验收标准
+
+- [ ] 相同 UI event 序列在 plain renderer 中产生稳定输出。
+- [ ] 中途 resize、无颜色和非 TTY 模式不崩溃。
+- [ ] ANSI/control-sequence 注入不能改变终端结构或伪造审批提示。
+- [ ] 工具调用、等待审批、拒绝、取消和终态在 UI 上可区分。
+- [ ] renderer 失败不会绕过权限，也不会改变 AgentLoop 结果。
+- [ ] 退出后终端模式被恢复。
+
+### 建议测试类型
+
+- renderer 纯函数与 golden snapshot 测试。
+- fake clock 下的节流/背压测试。
+- PTY 集成测试：resize、Ctrl+C、颜色开关和终端恢复。
+- 控制字符/ANSI 注入 fuzz 测试。
+- FakeModel 流式事件与非流式兼容测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 显示结构化编辑摘要和错误，不回显受保护文件内容。
+- **5：** 通过 provider-neutral stream adapter 接入；真实 MiniMax 流式验证仍需授权。
+- **6：** UI event 与 trajectory record 分离；展示不能改变审计记录。
+- **7：** plain/JSON 模式供离线评测；视觉流畅度需单独 TUI 测试。
+- **8：** Action 8 的实验报告可作为独立证据展示；未来压缩/恢复阶段仍需明确确认点。
+
+---
+
+## Action 12：权限与审批
+
+**状态：** 计划中
+
+**一句目标：** 在扩展更多 Coding 工具之前建立 fail-closed、可解释、可审计的权限与审批管线，让每个有副作用的调用都经过明确策略。
+
+### 前置依赖
+
+- Action 9 的交互入口。
+- 现有 ToolRegistry 的只读/串行分类和结构化错误。
+- Action 6 的审计证据边界。
+
+### 范围内实现清单
+
+- 定义 `allow / ask / deny` 决策、理由、规则来源和调用摘要。
+- 按明确优先级合并全局安全规则、项目规则、用户偏好和有界 session grant。
+- 默认把未知工具、未知参数形态和所有写能力视为需审批或拒绝。
+- 审批基于具体 tool call 参数，而非仅基于工具名称。
+- 支持一次、当前 session 内相同受限模式和永久拒绝；grant 必须可查看和撤销。
+- protected path、密钥、网络、破坏性操作等规则不可被低优先级 grant 绕过。
+- 非交互模式遇到 `ask` 默认拒绝，并返回结构化、可恢复错误。
+- 权限决策写入有界审计事件，但不得记录密钥或完整敏感内容。
+- 审批等待支持取消、超时和 session 关闭。
+
+### 明确非目标与安全边界
+
+- 不实现“全部自动同意”万能开关。
+- 不根据自然语言意图推断无限权限。
+- 不允许 session grant 跨工作区、跨工具类别或跨参数范围静默扩大。
+- 审批 UI 不是安全边界本身；真正执行前必须在 ToolRegistry/dispatcher 再校验。
+- 不缓存具有状态副作用的权限判断结果并跨调用复用。
+
+### 验收标准
+
+- [ ] 未知工具/参数默认拒绝，所有写工具至少进入明确策略。
+- [ ] 规则优先级、冲突解释和 grant 生命周期均可测试。
+- [ ] protected path/命令无法被 session grant 绕过。
+- [ ] 非 TTY、超时、取消和关闭 session 时不会遗留待审批调用。
+- [ ] 审批后参数若发生变化，必须重新评估。
+- [ ] 同批调用包含写操作时仍保持现有串行屏障。
+
+### 建议测试类型
+
+- 策略矩阵表驱动单元测试。
+- 参数变化、规则冲突和 grant 撤销测试。
+- 并发审批、取消和超时状态机测试。
+- ToolRegistry 集成测试与安全回归测试。
+- 审计事件脱敏和大小边界测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 保留工具内部路径保护与原子语义；审批不能替代执行时校验。
+- **5：** live provider 启用和可能产生费用的调用需要独立授权。
+- **6：** 记录决策摘要和结果，不记录密钥；trajectory 不授予权限。
+- **7：** 用隐藏 case 验证 allow/ask/deny，审批本身不计作任务成功。
+- **8：** Action 8 不授予运行权限；未来恢复 session 也不得恢复旧 grant。
+
+---
+
+## Action 13：安全 Coding 工作流工具扩展
+
+**状态：** 计划中
+
+**一句目标：** 在 Action 12 权限管线之上补齐日常 Coding 所需的受控检查与版本库观察工具，而不退化为任意 shell。
+
+### 前置依赖
+
+- Action 12 的权限与审批。
+- Action 2/3 的路径、输出、进程和取消安全基线。
+- Action 4A/4B 的写工具及串行策略。
+
+### 范围内实现清单
+
+- 先从只读 Git 观察能力开始，例如有界的 status、diff、log；使用固定 executable 和精确参数 schema。
+- 增加受控验证命令 recipe：只允许项目声明的 typecheck/test/init 命令，不接受任意字符串拼接。
+- 为每个工具声明 read-only、concurrent-safe、timeout、cwd、输出和取消策略。
+- 对可变参数做结构化解析和 allowlist，不经过 shell。
+- 统一结构化错误、截断元数据、退出码和 stderr/stdout 边界。
+- 写操作仍只通过已有编辑工具；若未来增加 rename/delete/mkdir，必须作为独立 Action 和安全审查。
+- 工具注册与项目能力发现分离；未声明 recipe 时 fail closed。
+- 工具完成后触发 Action 10/14 的 context 与 Repo Map 缓存失效。
+
+### 明确非目标与安全边界
+
+- 不提供任意 shell、任意 Git 子命令、包安装、网络下载、commit、push、reset 或 checkout。
+- 不允许路径参数逃逸工作区或访问 `.git` 内部对象。
+- 不把审批视为允许执行未实现安全边界的命令。
+- 不自动修复测试失败，也不循环重试有副作用命令。
+- 不宣称 Node 路径 API 消除了恶意并发替换的 TOCTOU 风险。
+
+### 验收标准
+
+- [ ] 每个新增工具有精确参数 schema、固定 executable、cwd 和硬限制。
+- [ ] shell 元字符、未知 flag、路径逃逸、symlink 和超限输出均被拒绝或有界处理。
+- [ ] allowlisted 验证 recipe 可取消、可超时且不会产生网络调用。
+- [ ] 写工具与所有同批调用保持串行；安全只读调用才可并行。
+- [ ] 错误经 AgentLoop 以结构化 tool observation 返回。
+- [ ] 原 Action 3 的严格 `pwd/ls` 基线不被隐式放宽。
+
+### 建议测试类型
+
+- 命令/参数策略表驱动测试。
+- 临时 Git 仓库集成测试。
+- timeout、AbortSignal、进程树终止和输出截断测试。
+- 路径逃逸、symlink、控制字符和参数注入安全测试。
+- 多 tool call 顺序与并发分类测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 所有文件修改继续走 apply_patch/search_replace/write_file，不重复实现写协议。
+- **5：** 工具结果保持 provider-neutral；无需真实 MiniMax 即可验收。
+- **6：** 轨迹记录有界工具摘要和 stop reason，不能泄漏完整敏感 diff。
+- **7：** 为工具选择、失败恢复和越权拒绝增加确定性 fixture。
+- **8：** Action 8 只比较现有编辑协议；未来恢复后不得自动重跑旧命令。
+
+---
+
+## Action 14：上下文管理与 Repo Map
+
+**状态：** 计划中
+
+**一句目标：** 建立有界、可增量失效的 Repo Map 与按需上下文选择，使 Agent 在大仓库中获得相关结构信息而非无上限倾倒文件内容。
+
+### 前置依赖
+
+- Action 10 的 session/context budget。
+- Action 13 的安全文件与版本库观察能力。
+- 未来 Context/Resume Core 的压缩与只读恢复证据。
+
+### 范围内实现清单
+
+- 定义版本化 Repo Map：目录、关键文件、语言、导出符号或轻量依赖边；每类数据有硬上限。
+- 遵循 ignore、protected path、文件大小、UTF-8、regular file 和 symlink 策略。
+- 分层加载：启动仅加载元数据，任务需要时再读取具体文件或符号。
+- 使用内容 hash/mtime 等可验证信号做增量更新，并在写工具成功后显式失效相关节点。
+- 输出截断信息和继续检索指针，不能静默丢失。
+- 为 context selection 记录来源、选入原因、预算和省略量。
+- Repo Map 构建失败时退化为已有 list/read/search，不阻塞最小 AgentLoop。
+- map 持久化必须原子或保留上一版本，并与工作区身份绑定。
+
+### 明确非目标与安全边界
+
+- 不读取 ignored、敏感、二进制、超大或工作区外文件。
+- 不默认上传代码到 embedding 服务，也不引入网络索引。
+- 不把 Repo Map 当作最新源码真相；执行前仍需读取目标文件。
+- 不在 map 中保存密钥、完整文件内容或任意模型推理。
+- 不承诺首次版本支持所有语言的精确语义分析。
+
+### 验收标准
+
+- [ ] 大量文件、深目录和超大文件下仍满足明确时间/条目/字节上限。
+- [ ] ignore、protected path、symlink 和工作区逃逸测试均 fail closed。
+- [ ] 写入后相关 map 节点失效，未相关节点可复用。
+- [ ] 相同快照生成确定性 map；损坏缓存可安全重建。
+- [ ] 上下文选择可解释，并显式报告截断或省略。
+- [ ] map 不可用时 Agent 仍可使用现有有界工具工作。
+
+### 建议测试类型
+
+- 合成大仓库的容量与边界测试。
+- 多语言 fixture 的解析/降级测试。
+- ignore、symlink、编码和 protected path 安全测试。
+- 增量更新与缓存失效 property-based 测试。
+- context budget 与相关性选择的 golden 测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 编辑成功是显式失效点；提交编辑前仍以真实文件为准。
+- **5：** 传给 provider 的 map/context 继续受脱敏与预算限制。
+- **6：** trajectory 可记录 map 版本/摘要引用，不持久化整仓内容。
+- **7：** 用隐藏任务比较有/无 Repo Map 的离线完成率和开销。
+- **8：** Repo Map 可成为后续 Action 8 风格消融变量，但不取代未来压缩摘要或恢复授权。
+
+---
+
+## Action 15：任务控制、取消与恢复
+
+**状态：** 计划中
+
+**一句目标：** 为长任务建立显式状态机、可传播取消、可审查检查点和授权恢复，使中断不会被误报为完成或自动重放副作用。
+
+### 前置依赖
+
+- Action 10 的 session 持久化。
+- Action 12 的权限生命周期。
+- Action 13 的可取消工具执行。
+- Action 14 的可重建上下文。
+- 未来 Context/Resume Core 的恢复契约。
+
+### 范围内实现清单
+
+- 定义任务状态机，例如 queued/running/waiting_approval/completed/failed/cancelled/interrupted。
+- 为每个任务保存有界检查点：目标、已确认事实、最近完整 run、未完成步骤、权限状态摘要和证据引用。
+- AbortSignal 从 TUI 传播到 AgentLoop、审批等待、工具和受控子进程。
+- 区分 graceful cancel、timeout、进程崩溃和强制终止。
+- 恢复前显示候选计划、上次 stop reason、可能已发生的副作用和需要重新验证的状态。
+- 恢复必须创建新 run id，并关联旧 session/checkpoint；不得改写历史 trajectory。
+- 对写工具采用“重新读取并重新决策”，不自动重放 tool call。
+- 定义幂等性键只用于明确支持的操作；未知副作用默认不重试。
+
+### 明确非目标与安全边界
+
+- 不承诺杀死任意 in-process 第三方代码；需要强终止时使用受控子进程边界。
+- 不把 cancelled/interrupted/max_steps 视为 completed。
+- 不恢复旧 session grant、旧审批或过期文件快照。
+- 不自动重试写入、网络、提交或发布操作。
+- 不声称检查点是事务快照；它只是有界、可审查的恢复证据。
+
+### 验收标准
+
+- [ ] 所有终态互斥，状态转换非法时 fail closed。
+- [ ] Ctrl+C/timeout 能传播到模型等待、审批和工具；结果记录准确 stop reason。
+- [ ] 取消过程中若 agent 仍可能写入，证据明确标记不完整。
+- [ ] 恢复前必须确认，恢复后使用新 run id 并重新建立权限。
+- [ ] 已完成写操作不被重复执行；不确定状态会要求重新读取/验证。
+- [ ] 崩溃后可从最后完整检查点生成恢复候选，不伪造缺失记录。
+
+### 建议测试类型
+
+- 状态机 model-based/property-based 测试。
+- fake clock 下的 timeout、grace period 和竞态测试。
+- 进程级 SIGINT/SIGTERM/PTTY 集成测试。
+- 写入前、提交中、提交后故障注入与恢复测试。
+- Action 6/8/10 跨版本 checkpoint 兼容性测试。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 根据结构化 committed/recovery 语义决定是否可重试；永不盲目重放。
+- **5：** provider cancellation 与 continuation state 通过 adapter 隔离。
+- **6：** 历史 trajectory 只读，新运行通过引用关联；stop reason 是恢复输入。
+- **7：** 取消、超时、预算耗尽和恢复必须进入独立离线评分场景。
+- **8：** Action 8 不含恢复框架；本卡必须等待未来显式授权恢复契约，且不扩张 replay 的只读权限。
+
+---
+
+## Action 16：TUI 评测与发布
+
+**状态：** 计划中
+
+**一句目标：** 用离线、可复现的评测和发布门禁证明 TUI 的交互、安全、恢复与打包行为，并在授权前保持真实模型路径关闭。
+
+### 前置依赖
+
+- Action 9–15 全部通过各自门禁。
+- Action 7 的 Evaluation Harness 和稳定报告。
+- Action 6 的 trajectory 证据。
+
+### 范围内实现清单
+
+- 为 CLI/TUI 建立端到端 PTY fixture：输入、resize、审批、取消、恢复和退出。
+- 扩展 Action 7 adapter/report，使其可记录 UI 模式、交互步骤和 TUI 特有证据，但不泄漏 hidden grader。
+- 建立 golden/plain 输出、终端状态恢复、权限提示不可伪造和结构化 JSON 输出测试。
+- 评测 Action 4A 与 4B 在同一任务集、预算和模型条件下的编辑协议差异。
+- 增加 session/context、Repo Map、取消/恢复的消融开关和离线对照。
+- 定义发布包内容、Node 版本、入口命令、license、生成物和 checksum。
+- 在干净临时目录安装打包产物，运行 help、FakeModel smoke test、replay 和完整离线门禁。
+- 生成版本化评测报告、已知限制、升级/回滚说明和安全边界。
+
+### 明确非目标与安全边界
+
+- 未获授权前不运行真实 MiniMax 消融，不产生费用或网络请求。
+- 离线 FakeModel 结果不能外推为真实模型质量。
+- hidden grader 不进入 agent 输入；不公平任务应标记 not-applicable，而不是计为模型失败。
+- 不自动发布 npm 包、Git tag、GitHub Release、commit 或 push。
+- 不因 UI snapshot 通过就宣称权限、路径和恢复安全；必须保留底层测试。
+
+### 验收标准
+
+- [ ] PTY 端到端测试覆盖成功、拒绝、取消、恢复、非 TTY 和异常退出。
+- [ ] 发布包在干净临时目录可安装并运行离线 smoke test。
+- [ ] Action 7 报告稳定、预算明确、hidden grader 未泄漏。
+- [ ] 4A/4B 与 context/Repo Map/resume 消融使用相同任务和预算。
+- [ ] 所有真实模型用例默认跳过，并在报告中标为未授权/未运行。
+- [ ] 发布前 `npm run check`、`npm test`、`./init.sh` 和包级验证全部通过。
+- [ ] 真实发布、tag、commit 或 push 仍等待单独用户授权。
+
+### 建议测试类型
+
+- PTY/进程端到端测试。
+- renderer golden、JSON schema 与报告稳定性测试。
+- 安装包 smoke test 和跨支持平台矩阵。
+- 权限、ANSI 注入、路径、symlink、取消竞态安全回归。
+- Action 7 fixture-based ablation 与预算统计测试。
+- 人工可用性 review；与自动 correctness grader 分开记录。
+
+### 与现有 Action 的衔接
+
+- **4A/4B：** 在同任务/同预算下做编辑协议消融，保留各自失败语义。
+- **5：** 真实 MiniMax 只在单独授权后作为受控实验变量。
+- **6：** 每个评测运行引用 versioned trajectory，但不以轨迹代替 grader。
+- **7：** 复用 fixture 隔离、hidden checks、预算、取消和稳定报告。
+- **8：** 复用 Action 8 的公平矩阵/报告方法，对未来压缩/恢复做离线消融，并验证 replay 仍不执行模型或工具。
+
+---
+
+## 推荐实施顺序与阶段检查点
+
+推荐顺序：
+
+```text
+9 → 10 → 12 → 13 → 11 → 14 → 15 → 16
+```
+
+这一顺序先建立可交互入口和 session 状态，再在扩大工具能力、丰富 UI 之前完成权限边界；随后补充 Repo Map、任务恢复，最后统一评测和发布。
+
+### Action 9 结束检查点：可交互但仍最小
+
+- CLI 能用 FakeModel 完成多轮输入、帮助和退出。
+- 不增加任意命令或隐式 live model。
+- run id、stop reason、stdout/stderr 和退出码可验证。
+- focused tests、`npm run check`、`npm test`、`./init.sh` 全部通过。
+
+### Action 10 结束检查点：session 可读、可界定
+
+- session schema 版本化、持久化有失败语义、context 有硬预算。
+- 只读 replay 与可执行恢复严格分离。
+- 未授权恢复不调用模型或工具。
+- 损坏/过大/跨工作区 session 的拒绝证据齐全。
+
+### Action 12 结束检查点：副作用先有门
+
+- allow/ask/deny、规则优先级和 session grant 有确定性测试。
+- protected path/操作无法被低优先级授权绕过。
+- 非交互 ask 默认拒绝；等待审批可取消。
+- Action 4A/4B 原有内部安全检查无回归。
+
+### Action 13 结束检查点：工具扩展不退化为 shell
+
+- 每个工具有固定 executable、参数 schema、cwd、timeout 和输出上限。
+- Git/验证能力限于明确 allowlist，不含 commit/push/reset/package install。
+- 写调用仍串行，结构化错误仍能回到 AgentLoop。
+- 注入、逃逸、symlink、超限和取消测试通过。
+
+### Action 11 结束检查点：呈现与执行解耦
+
+- plain/JSON 输出稳定，全屏或彩色能力可降级。
+- ANSI/control-sequence 不能伪造审批或破坏终端。
+- renderer 异常不改变权限与 AgentLoop 结果。
+- 退出、错误和取消后终端状态恢复。
+
+### Action 14 结束检查点：上下文可解释且可失效
+
+- Repo Map 有硬预算、ignore/symlink/protected path 边界。
+- 编辑后相关缓存明确失效。
+- map 不可用时可退化到已有工具。
+- 上下文选择记录来源、原因和截断量。
+
+### Action 15 结束检查点：中断不冒充完成
+
+- 状态机、AbortSignal、grace period 和 evidence incomplete 语义通过竞态测试。
+- 恢复使用新 run id、重新授权和重新读取。
+- 写工具不被盲目重放。
+- 崩溃、取消、超时和预算耗尽均有可恢复证据。
+
+### Action 16 结束检查点：离线证据足以发布候选
+
+- PTY、权限、取消、恢复、报告与打包 smoke tests 全部通过。
+- 4A/4B 和 context/resume 消融口径一致。
+- 真实 MiniMax 用例明确记录为未授权、未运行。
+- 只形成可审查的发布候选；commit、push、tag 和发布仍等待用户明确授权。
