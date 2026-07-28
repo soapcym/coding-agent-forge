@@ -216,7 +216,7 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 ### 前置依赖
 
 - G1 的版本化 Core transport。
-- Action 10 的 session schema、context budget 和生命周期。
+- Action 10 的进程内 AgentSession/AgentEvent、context budget 和生命周期。
 - Action 6 的 run/step/stop reason 语义。
 - 未来 Context/Resume Core 的只读恢复候选与明确授权边界；Action 8 只提供离线消融方法。
 
@@ -422,7 +422,7 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 
 - G2 的 session/timeline。
 - G4 的审批生命周期。
-- Action 10 的持久 session/context，以及未来重新编号的恢复契约。
+- Action 10 的进程内 session/event/context，以及未来 Context/Resume Core 的持久化与恢复契约。
 - Action 6 的只读 replay。
 
 ### 范围内任务
@@ -469,7 +469,7 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 ### 并行与等待边界
 
 - **可并行：** 主题、布局和只读 replay UI 可用 fixture 开发。
-- **必须等待：** session 持久化、settings schema 和删除等待 Action 10；executable resume 等待未来 Context/Resume Core。
+- **必须等待：** session 持久化、settings schema、删除和 executable resume 等待未来 Context/Resume Core。
 - **与 TUI 共享：** session 与 settings 业务 schema 只能有一份；不同前端可有独立显示偏好。
 
 ---

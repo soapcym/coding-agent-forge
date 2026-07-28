@@ -290,6 +290,7 @@ src/
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── runtime/        # Direct, cancellable, bounded process execution
+├── session/        # Multi-turn state, context boundaries, and safe events
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
 └── trajectory/     # Versioned sinks, bounded workspace summaries, read-only replay
 ```
@@ -341,23 +342,49 @@ ignored `reports/generated/action-8/` boundary with exclusive writes and size
 caps. See [`evaluation/README.md`](evaluation/README.md) for metric definitions,
 schemas, privacy limits, and the fail-closed live-plan boundary.
 
-## Interactive offline CLI
+## Shared AgentSession and interactive offline CLI
 
-Action 9 adds a small process-local REPL over an injected `CliAgentRunner`:
+Action 10 upgrades the Action 9 REPL through a shared, process-local
+`AgentSession`:
 
 ```bash
 npx --no-install tsx src/cli/main.ts
 ```
 
-The standalone entrypoint always constructs a deterministic `FakeModel`; it
+The standalone entrypoint always constructs a deterministic repeating
+`FakeModel`; it
 does not read `.env`, inspect ambient credentials, or construct a live provider.
 Built-in commands cover help, clear, exit, and an explicitly process-local
-reset. Ordinary text runs through the existing `AgentLoop`.
+`reset` (same session ID) and `new` (new session ID). Consecutive ordinary tasks
+reuse the prior user/assistant/tool messages and private provider continuation
+state through the existing `AgentLoop`. The compatible `AgentLoop.run(task)`
+entrypoint remains unchanged for non-session callers.
+
+The Session owns messages, ID, `idle`/`running` state, run exclusion, and
+deterministic context selection. Defaults are 128 session-controlled messages
+and 256 KiB of structured-clone encoded message data. Before a run, complete oldest user
+turns are removed until both limits fit; the reason and omitted/retained counts
+are recorded as a context boundary. A new task that cannot fit by itself fails
+before the model or tools execute. Completed and `max_steps` runs commit their
+messages; failed and cancelled runs do not leave incomplete tool-use history.
+
+`AgentEvent` is a provider-neutral projection for the CLI, future TUI, and
+future GUI: run started, context boundary, model requested/responded, assistant
+text, tool requested/result, and completed/failed/cancelled terminal events.
+Events intentionally exclude task text, model request messages, provider state,
+request headers, tool inputs/outputs, and raw errors. Assistant text is
+byte-bounded and common credential forms are redacted. This event boundary is
+separate from Action 6 trajectories, whose ignored local response records may
+still retain sensitive provider state.
 
 Ctrl+C while idle exits cleanly. During a task, the first Ctrl+C aborts the
-runner through `AbortSignal`; a second interrupt exits the CLI if the runner
-does not settle. That forced exit does not prove the injected runner stopped:
-a future live host needs a stronger process/provider cancellation boundary.
+Session, model adapter, and tool runtime through one `AbortSignal`; a second
+interrupt exits the CLI if the runner does not settle. Cooperative adapters
+return an explicit `cancelled` result and trajectory. An in-process adapter or
+tool that ignores the signal cannot be killed by this protocol, so the Session
+remains `running` until that work settles; forced CLI exit does not prove the
+resource stopped. A future live host needs a stronger subprocess/provider
+cancellation boundary.
 Failures render bounded status metadata without echoing raw prompts, messages,
 or exception details. See [`src/cli/README.md`](src/cli/README.md).
 
@@ -374,4 +401,6 @@ budgets, stable reports, and an adapter boundary for AgentLoop execution.
 Action 8 adds the first offline edit-protocol ablation framework. Real MiniMax
 ablation remains deferred until explicit user authorization; executable resume
 is not part of this Action 8 scope. Action 9 adds the interactive offline CLI
-baseline; persistent Session/Event and Approval contracts remain future work.
+baseline. Action 10 adds the shared process-local Session/Event/context/cancel
+Core without implementing Action 11 streaming UI, Action 12 approval, Action 13
+tool-policy expansion, persistent session storage, or executable replay/resume.

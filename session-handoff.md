@@ -1,5 +1,37 @@
 # Session Handoff
 
+## Action 10 Shared Core — 2026-07-28
+
+- Active boundary: process-local multi-turn `AgentSession`, provider-neutral
+  safe `AgentEvent`, deterministic context limits, and cooperative cancellation.
+- Session history includes provider continuation state in memory so the next
+  AgentLoop request can continue correctly. Events never include provider state,
+  task/request messages, headers, tool inputs/outputs, or raw errors.
+- Context defaults: 128 session-controlled messages and 256 KiB structured-clone encoded
+  message bytes. Oldest complete user turns are dropped before a run; oversized
+  new tasks fail before model/tool execution and boundaries are recorded.
+- Only completed and `max_steps` results commit conversation history. Failed or
+  cancelled runs leave the prior context unchanged.
+- AgentLoop `run(task)` remains compatible. Optional context, run ID, observer,
+  and model AbortSignal are core execution inputs; Action 6 trajectory/replay
+  remains separate and replay stays read-only.
+- CLI default is still FakeModel-only and never reads `.env`. `reset` retains
+  the Session ID; `new` allocates another process-local ID.
+- Cancellation cannot hard-kill an in-process non-cooperative model/tool. Such a
+  Session remains running until the resource settles; live hard-stop requires a
+  future subprocess/provider boundary.
+- Excluded: Action 11 streaming UI, Action 12 approval, Action 13 tool-policy
+  expansion, persistent session storage, executable replay/resume, network,
+  MiniMax, commit, and push.
+- Independent read-only review found no remaining P0/P1/P2 blocker after fixes.
+- Final verification under Node 20.19.5: focused 5 files / 72 tests, TypeScript,
+  full 13 files / 203 tests, `./init.sh` including the offline FakeModel demo,
+  and `git diff --check` all passed.
+- Remaining honest boundaries: assistant-text credential redaction is
+  best-effort rather than general DLP; cancellation requires model/tool
+  cooperation; local Action 6 response trajectories may retain providerState;
+  byte budgeting uses the fixed Node structured-clone encoding.
+
 ## Action 8 + Action 9 Local Integration — 2026-07-28
 
 - Integration order on local `main`: Action 8 offline edit-protocol ablation,
