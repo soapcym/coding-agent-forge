@@ -1,5 +1,36 @@
 # Session Progress Log
 
+## Action 14 Bounded Read-only Context and Repo Map — 2026-07-28
+
+- Status: done; independent final safety review found no remaining P0/P1/P2
+  after review-driven fixes.
+- Added a versioned deterministic Repo Map with canonical workspace identity,
+  sorted directory/file metadata, SHA-256 content signals, lightweight
+  language/symbol/dependency extraction, and no stored full file content.
+- Hard limits cover traversal, depth, directories, files, per-file/aggregate
+  reads, symbols, dependencies, and the complete serialized map.
+- Observable summaries report skip categories, truncation reasons, omitted
+  lower bounds, reuse counts, and an explicit fallback to Action 2
+  `list_files` / `read_file` / `search_code`.
+- Layered `.gitignore`, protected credential paths, symlinks, non-regular files,
+  oversized/binary/invalid-UTF-8 content, and workspace escapes fail closed.
+- Context selection records map source/snapshot, match reasons, budgets,
+  omitted count, and the requirement to re-read current source before acting.
+- `RepoMapCache` is process-local and read-only. It reuses only content-hash
+  matches and supports explicit relative-path invalidation; persistence and
+  automatic write-tool integration are intentionally deferred.
+- Existing AgentSession, permissions, streaming/event rendering, tool
+  registration, and provider paths are unchanged. No MiniMax or network call
+  was made.
+- Review-driven fixes closed bounded file/directory growth, layered
+  fail-closed ignore semantics, protected-policy parity, limit-aware reuse,
+  mutable cache aliasing, full selection output budgeting, and capability-honest
+  fallback semantics.
+- Final focused evidence: Node 20.19.5 typecheck passed; Repo Map +
+  AgentSession + Action 2 suites passed 3 files / 61 tests.
+- Final `./init.sh`: pass — typecheck, 15 files / 229 deterministic offline
+  tests, and the FakeModel demo. `git diff --check` also passed.
+
 ## Action 10 Shared AgentSession and AgentEvent Core — 2026-07-28
 
 - Status: done; independent read-only review found no remaining P0/P1/P2

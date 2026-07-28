@@ -1,5 +1,31 @@
 # Session Handoff
 
+## Action 14 Read-only Repo Map Core — 2026-07-28
+
+- Active boundary: deterministic, versioned, process-local Repo Map and
+  explainable metadata-only context selection.
+- Repo Map is a structure hint, never source truth. Hosts must use the existing
+  bounded read tools to read current target files before acting.
+- Build summaries expose all hard budgets, skipped categories, truncation
+  reasons, omitted lower bounds, reuse, snapshot identity, and degraded
+  Action 2 fallback.
+- Layered `.gitignore`, protected paths, symlinks, workspace containment,
+  regular-file identity, NUL/UTF-8, per-file/aggregate reads, and complete map
+  size are enforced without claiming descriptor-relative race freedom.
+- Cache is memory-only. Content hashes validate reuse; `invalidate(relative
+  paths)` is the explicit hook for a future successful write host.
+- Excluded: persistent cache/index, automatic write-tool wiring, Action 10
+  message injection, streaming UI, permission changes, network, MiniMax,
+  executable resume, merge, and push.
+- Final independent safety review: no remaining P0/P1/P2 after bounded-read,
+  ignore, protected-path, cache, selection-budget, and fallback fixes.
+- Focused evidence: Node 20.19.5 typecheck; 3 files / 61 tests covering
+  Repo Map, Action 10 AgentSession, and Action 2 filesystem tools.
+- Final standard gate: `./init.sh` passed 15 files / 229 deterministic tests
+  and the offline FakeModel demo; `git diff --check` passed.
+- Delivery boundary: leave one local reviewable Action 14 commit; do not merge
+  or push.
+
 ## Action 10 Shared Core — 2026-07-28
 
 - Active boundary: process-local multi-turn `AgentSession`, provider-neutral

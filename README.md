@@ -388,6 +388,38 @@ cancellation boundary.
 Failures render bounded status metadata without echoing raw prompts, messages,
 or exception details. See [`src/cli/README.md`](src/cli/README.md).
 
+## Bounded read-only Repo Map and context selection
+
+Action 14 adds a provider-neutral, process-local Repo Map core below future
+CLI/TUI/GUI hosts. `buildRepoMap` walks only the canonical workspace and emits
+versioned directory/file metadata: normalized paths, language, byte size,
+content digest, key-file marker, and bounded lightweight symbols/dependencies.
+It never stores complete file content, calls a model, uses the network, or
+mutates the workspace.
+
+Every variable dimension has a hard limit: visited entries, directories, files,
+depth, per-file bytes, aggregate read bytes, symbols, dependencies, and complete
+serialized map bytes. Results report skipped categories, truncation reasons, a
+lower bound for omitted entries, and the existing `list_files` / `read_file` /
+`search_code` recovery strategy when the host registers those tools. A missing
+workspace or unsafe/unreadable `.gitignore` returns a degraded summary instead
+of blocking the AgentLoop.
+
+Traversal skips built-in generated/dependency directories, layered `.gitignore`
+matches, protected credential paths, symlinks, non-regular files, oversized
+files, NUL/binary data, and invalid UTF-8. As with the Action 2 tools, Node path
+APIs cannot provide descriptor-relative protection against a malicious process
+replacing a checked parent directory concurrently; paths and opened file
+identity are revalidated without claiming race-free containment.
+
+`selectRepoContext` ranks only map metadata under explicit entry/byte budgets.
+Its observable result records selection reasons, omitted counts, the exact map
+snapshot, and a mandatory reminder to read current target files before acting.
+`RepoMapCache` is memory-only: unchanged content-hash nodes can reuse parsed
+metadata, while a successful write host can explicitly invalidate related
+relative paths. It does not persist a cache or automatically alter Action 10
+Session messages, permissions, streaming, tools, or provider selection.
+
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
@@ -404,3 +436,5 @@ is not part of this Action 8 scope. Action 9 adds the interactive offline CLI
 baseline. Action 10 adds the shared process-local Session/Event/context/cancel
 Core without implementing Action 11 streaming UI, Action 12 approval, Action 13
 tool-policy expansion, persistent session storage, or executable replay/resume.
+Action 14 adds the bounded read-only Repo Map/context-selection core without
+persistent indexing or automatic write-tool wiring.
