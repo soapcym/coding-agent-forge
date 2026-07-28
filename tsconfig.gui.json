@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "noEmit": false,
+    "outDir": "gui-prototype/assets",
+    "rootDir": "src/gui-prototype",
+    "types": []
+  },
+  "include": ["src/gui-prototype/**/*.ts"]
+}
