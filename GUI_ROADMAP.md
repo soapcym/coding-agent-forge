@@ -116,9 +116,26 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 
 ## G1：Core Integration Contract 与本地 GUI Shell
 
-**状态：** 计划中
+**状态：** G1A fixture Web 原型已完成（2026-07-28）；G1B 真实 Core 接入等待 Action 10/12
 
 **目标：** 固定 GUI 与 Agent Core 的最小版本化契约，并用两栏本地 Web UI 原型完成“添加/切换项目—提交任务—接收事件—显示终态”的 MVP 基础闭环。
+
+### G1A fixture prototype 证据与边界
+
+- 已新增隔离的原生 Web 两栏原型：Projects + Chat、fixture project
+  切换、六类 fixture event、输入/发送/停止/新建/重置视觉状态、空态、
+  错误态、键盘焦点和窄屏单栏布局。
+- renderer 仅消费版本化 `FixtureGuiTransport` view data；严格拒绝未知版本、
+  未知 event 和额外字段，不接收路径、`cwd`、API key、provider state、工具
+  原始参数或输出。该消费侧 contract 不是第二套 Core，Action 10 定稿后必须
+  适配或替换。
+- 所有不可信文本通过 DOM `textContent` 挂载，不解析 HTML/Markdown；静态
+  CSP 禁止网络连接和远程资源。添加目录、发送、停止、新建/重置和审批均只
+  显示“需要 Core host”，不会伪造成功。
+- G1A 使用现有 TypeScript/Vitest，无新增运行时依赖；自动测试覆盖事件顺序、
+  未知 event、字段 allowlist、文本转义、按钮/禁用状态、空态和项目切换视觉
+  隔离。真实 session、目录授权/持久化、取消、审批和 Core event stream 属于
+  G1B，继续等待 Action 10/12。
 
 ### 前置依赖
 
