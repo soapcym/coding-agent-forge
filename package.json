@@ -11,6 +11,7 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "build:gui": "node gui-prototype/build.mjs",
     "demo": "tsx src/demo.ts",
     "replay": "tsx src/replay-cli.ts",
     "experiment:offline": "tsx src/evaluation/edit-protocol-cli.ts",
