@@ -1,0 +1,94 @@
+import {
+  clearScreenDown,
+  createInterface,
+  cursorTo,
+  type Interface,
+} from "node:readline";
+import type { Readable, Writable } from "node:stream";
+
+import type { CliReadResult, CliTerminal } from "./types.js";
+
+export interface ReadlineTerminalOptions {
+  input: Readable;
+  output: Writable & { isTTY?: boolean };
+  terminal?: boolean;
+}
+
+export class ReadlineTerminal implements CliTerminal {
+  private readonly readline: Interface;
+  private readonly queued: CliReadResult[] = [];
+  private readonly waiters: Array<(value: CliReadResult) => void> = [];
+  private interruptHandler: (() => void) | undefined;
+  private closed = false;
+
+  constructor(private readonly options: ReadlineTerminalOptions) {
+    this.readline = createInterface({
+      input: options.input,
+      output: options.output,
+      terminal: options.terminal ?? Boolean(options.output.isTTY),
+      historySize: 0,
+      removeHistoryDuplicates: true,
+    });
+
+    this.readline.on("line", (value) => {
+      this.enqueue({ type: "line", value });
+    });
+    this.readline.on("SIGINT", () => {
+      if (this.interruptHandler) {
+        this.interruptHandler();
+      } else {
+        this.enqueue({ type: "interrupt" });
+      }
+    });
+    this.readline.on("close", () => {
+      this.closed = true;
+      this.enqueue({ type: "eof" });
+    });
+  }
+
+  async read(prompt: string): Promise<CliReadResult> {
+    if (this.closed && this.queued.length === 0) {
+      return { type: "eof" };
+    }
+
+    this.options.output.write(prompt);
+    const queued = this.queued.shift();
+    if (queued) {
+      return queued;
+    }
+
+    return new Promise((resolve) => {
+      this.waiters.push(resolve);
+    });
+  }
+
+  write(text: string): void {
+    this.options.output.write(`${text}\n`);
+  }
+
+  clear(): void {
+    if (this.options.output.isTTY) {
+      cursorTo(this.options.output, 0, 0);
+      clearScreenDown(this.options.output);
+    }
+  }
+
+  close(): void {
+    if (!this.closed) {
+      this.readline.close();
+    }
+  }
+
+  setInterruptHandler(handler: (() => void) | undefined): void {
+    this.interruptHandler = handler;
+  }
+
+  private enqueue(value: CliReadResult): void {
+    const waiter = this.waiters.shift();
+    if (waiter) {
+      waiter(value);
+    } else {
+      this.queued.push(value);
+    }
+  }
+}
