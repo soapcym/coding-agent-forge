@@ -290,7 +290,7 @@ describe("G1A GUI fixture renderer", () => {
       /(?:agent-loop|model-adapter|tool-registry|approval-provider|providerState)/i,
     );
     expect(sources).not.toContain("innerHTML");
-    expect(html).toContain("connect-src 'none'");
+    expect(html).toContain("connect-src 'self'");
     expect(html).toContain('src="./assets/app.js"');
     expect(html).not.toMatch(/https?:\/\//);
   });
@@ -338,5 +338,19 @@ describe("G1A GUI fixture renderer", () => {
         `${name} does not match the recorded build output`,
       ).toBe(actualHash);
     }
+  });
+
+  it("keeps the G1B renderer bundle free of Core implementations and live-provider access", () => {
+    const assetDirectory = join(process.cwd(), "gui-prototype", "assets");
+    const browserBundle = readdirSync(assetDirectory)
+      .filter((entry) => entry.endsWith(".js"))
+      .map((entry) => readFileSync(join(assetDirectory, entry), "utf8"))
+      .join("\n");
+
+    expect(browserBundle).not.toMatch(
+      /(?:ToolRegistry|AgentLoop|AnthropicCompatibleModel|MiniMax|process\.env|node:fs|node:child_process)/u,
+    );
+    expect(browserBundle).not.toContain("canonicalPath");
+    expect(browserBundle).not.toContain("grant-vault-v1.json");
   });
 });
