@@ -1,5 +1,33 @@
 # Session Handoff
 
+## GUI G1B Local Core Host — 2026-07-29
+
+- Branch boundary: `codex/gui-roadmap-g1b`; local commits are split by the
+  repository's 2000-line review hook. Do not merge or push without a separate
+  request.
+- Start with Node 20 using `npm run start:gui`. The printed URL is loopback-only
+  and the standalone Host always constructs FakeModel plus the existing bounded
+  read-only tools; it never loads `.env` or a live provider.
+- Renderer/Core schema is `GUI_CORE_SCHEMA_VERSION = 1` in
+  `src/gui-prototype/core-contract.ts`. Renderer messages have no path/cwd
+  field and contain only opaque IDs plus bounded display/task data.
+- Persistent project state is split between `projects-v1.json` and the backend
+  `grant-vault-v1.json`, both mode 0600 under a mode-0700 directory. A
+  `host-owner-v1.lock` prevents multiple Hosts. A crash-stale lock intentionally
+  blocks startup until a human verifies no Host is alive and removes that exact
+  lock; the code never auto-takes it over.
+- Every project/session/task/event/cancel and read-only tool-handler boundary
+  revalidates grant ID plus canonical directory device/inode. Approval remains
+  deny-only in G1B.
+- Final independent review: no P0/P1/P2/P3. Evidence was Node 20.19.5
+  typecheck/build, 4 files / 63 focused tests, `./init.sh` with 20 files / 301
+  tests and the offline demo, diff-check, and renderer forbidden-code scan.
+- Remaining G1B boundary: sessions/events are process-local; cooperative
+  cancellation retains Action 15's non-cooperative in-process limit; duplicate
+  basenames are not yet visually disambiguated. Electron, write approvals,
+  G2 history/timeline expansion, G3 inspector, G4 approval UI, live provider,
+  merge, and push remain out of scope.
+
 ## Action 16 Offline TUI Release Candidate — 2026-07-29
 
 - Active boundary: deterministic offline evaluation/release gate only. It

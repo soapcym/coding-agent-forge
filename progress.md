@@ -1,5 +1,49 @@
 # Session Progress Log
 
+## GUI Roadmap G1B Local Core Integration Contract and Host — 2026-07-29
+
+- Status: done on isolated `codex/gui-roadmap-g1b`; delivery is a local commit
+  series split only to satisfy the repository's 2000-line review hook, with no
+  merge or push.
+- Added schema-v1 Project/Session/Event/Cancel requests and responses with
+  strict field allowlists, bounded UTF-8 text, request/target correlation,
+  ordered event cursors, duplicate suppression, explicit gaps, and fail-closed
+  unknown versions/types/semantics.
+- The renderer sends only opaque project/grant/session/run IDs. The trusted
+  Host owns the native directory picker, canonical paths, grant vault,
+  FakeModel, AgentLoop, existing read-only ToolRegistry, trajectory, session,
+  approval-deny callback, and AbortController.
+- Persistent grants use a minimal project list plus a separate mode-0600
+  backend vault. Canonical path/device/inode is revalidated before every
+  project-scoped operation and wrapped read-only tool handler. Mutations are
+  serialized, publish memory only after persistence succeeds, and retain at
+  most 50 projects and bounded archived terminal evidence.
+- A mode-0600 PID/token owner lock rejects a second Host. Shutdown first drains
+  HTTP, then waits for the mutation barrier and releases only the matching lock.
+  Crash-stale locks fail closed for manual recovery and are never auto-unlinked.
+- The local HTTP Host binds only `127.0.0.1`, requires exact Host/Origin, JSON,
+  a 64 KiB request bound, and a random HttpOnly SameSite capability cookie.
+  Static paths are allowlisted and CSP permits only same-origin Core access.
+- The two-column renderer completes trusted project add/switch, Core session
+  create/reset, FakeModel task submit, shared safe AgentEvent display, terminal
+  state, and exact active-run cancellation. Reset starts a new event cursor and
+  the Host preserves bounded old terminal evidence.
+- Independent read-only security review found no remaining P0/P1/P2/P3 after
+  fixes for project/event/archive bounds, cursor semantics, mode checks,
+  response correlation, transactional persistence, cross-process ownership,
+  and shutdown/stale-lock races.
+- Final evidence: Node 20.19.5 `npm run check` and GUI build passed; focused
+  gate passed 4 files / 63 tests; `./init.sh` passed 20 files / 301
+  deterministic tests plus the offline FakeModel demo; `git diff --check` and
+  renderer forbidden-implementation scan passed.
+- The final sandboxed focused run first hit `listen EPERM` when the loopback
+  transport test bound `127.0.0.1`; the exact offline gate was rerun with local
+  bind permission and passed. No external network request was made.
+- No `.env`, network, MiniMax, Electron, merge, or push was used. Different
+  directories with the same basename remain visually identical; their opaque
+  IDs/state are isolated, and safe label disambiguation is deferred before any
+  future write-capable GUI.
+
 ## Action 16 Deterministic Offline TUI Evaluation and Release Gate — 2026-07-29
 
 - Status: done; independent read-only review found no remaining P0/P1/P2/P3.
