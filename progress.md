@@ -1,5 +1,14 @@
 # Session Progress Log
 
+## Action 11 Terminal Event Streaming — 2026-07-28
+
+- Status: done; independent final review found no remaining P0/P1/P2.
+- Added bounded, failure-isolated plain/JSON terminal rendering for the safe
+  `AgentEvent` stream, including drain backpressure, cancellable cleanup and
+  control/bidi-character visibility.
+- Final `./init.sh`: pass — 15 files / 229 deterministic offline tests and
+  the FakeModel demo; no MiniMax or network call.
+
 ## Action 14 Bounded Read-only Context and Repo Map — 2026-07-28
 
 - Status: done; independent final safety review found no remaining P0/P1/P2

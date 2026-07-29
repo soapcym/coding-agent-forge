@@ -97,6 +97,14 @@
       "evidence": "2026-07-28 Action 10: independent read-only review found no remaining P0/P1/P2 blocker after fixes. Node 20.19.5 focused Session/CLI/AgentLoop/replay/shell-cancellation suite passed 5 files / 72 tests; TypeScript passed; full suite and final ./init.sh passed 13 files / 203 deterministic tests plus the offline FakeModel demo; git diff --check passed. AgentSession carries multi-turn messages and opaque providerState, enforces one running task, reset/new, structured-clone byte and whole-turn message boundaries, and transactional failed/cancelled history. AgentEvent uses safe run-local tool IDs, registered/unknown tool names, allowlisted error codes, bounded credential-redacted assistant text, and metadata-only model/tool lifecycle. AbortSignal reaches stop-on-abort models/tools without regressing legacy observable tool cancellation; non-cooperative in-process work remains honestly running until settlement. CLI stays offline FakeModel-only. No .env, network, MiniMax, commit, or push was used."
     },
     {
+      "id": "action-11",
+      "name": "Terminal Event Streaming",
+      "description": "Render the safe AgentEvent stream through bounded, failure-isolated plain or JSON terminal output without changing session, provider, or tool behavior",
+      "dependencies": ["action-10"],
+      "status": "done",
+      "evidence": "2026-07-28 Action 11: independent final review found no remaining P0/P1/P2 after renderer hardening. Node 20.19.5 focused renderer/CLI/Session tests passed 3 files / 41 tests; final ./init.sh passed 15 files / 229 deterministic offline tests plus the FakeModel demo; git diff --check passed. The renderer consumes only safe AgentEvent, uses bounded queues and Writable drain backpressure, has cancellable cleanup, and makes terminal control/bidi characters visible. It never renders request text, providerState, tool input/output, raw errors, or provider tool IDs."
+    },
+    {
       "id": "action-14",
       "name": "Bounded Read-only Context and Repo Map",
       "description": "Add a deterministic versioned workspace Repo Map, explainable metadata-only context selection, explicit in-memory invalidation, and observable fallback summaries without changing permissions, streaming, or provider behavior",
