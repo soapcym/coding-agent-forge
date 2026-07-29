@@ -1,9 +1,8 @@
 import { AgentLoop } from "../agent/agent-loop.js";
 import { FakeModel } from "../models/fake-model.js";
 import { AgentSession } from "../session/agent-session.js";
-import { ToolRegistry } from "../tools/tool-registry.js";
+import { createInteractiveCodingToolRegistry } from "../tools/coding-toolchain.js";
 import { InMemoryTrajectorySink } from "../trajectory/trajectory.js";
-import { DeclaredReadOnlyWorkspaceDiffTracker } from "../trajectory/workspace-diff.js";
 import type { CliAgentRunner } from "./types.js";
 
 type RunnableAgent = Pick<AgentLoop, "run">;
@@ -64,13 +63,15 @@ export function createOfflineAgentRunner(): CliAgentRunner {
     ],
     { repeatLastResponse: true },
   );
+  const tools = createInteractiveCodingToolRegistry();
   const agent = new AgentLoop(
     model,
-    new ToolRegistry(),
+    tools,
     new InMemoryTrajectorySink(),
-    {
-      workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
-    },
   );
-  return createAgentSessionRunner(new AgentSession(agent));
+  const runner = createAgentSessionRunner(new AgentSession(agent));
+  return {
+    ...runner,
+    describeTools: () => tools.descriptions(),
+  };
 }

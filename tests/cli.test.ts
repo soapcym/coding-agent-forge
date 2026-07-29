@@ -5,6 +5,7 @@ import { AgentLoop } from "../src/agent/agent-loop.js";
 import {
   createAgentLoopRunner,
   createAgentSessionRunner,
+  createOfflineAgentRunner,
 } from "../src/cli/agent-runner.js";
 import { ReadlineTerminal } from "../src/cli/readline-terminal.js";
 import { runInteractiveCli, writeAgentResult } from "../src/cli/repl.js";
@@ -223,6 +224,116 @@ describe("interactive CLI", () => {
     );
     expect(terminal.writes.at(-1)).toBe("Goodbye.");
     expect(terminal.closeCount).toBe(1);
+  });
+
+  it("shows the offline coding toolchain and its approval/concurrency policy", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "tools" },
+      { type: "line", value: "exit" },
+    ]);
+
+    await runInteractiveCli({
+      runner: createOfflineAgentRunner(),
+      terminal,
+      showBanner: false,
+    });
+
+    const rendered = terminal.writes.join("\n");
+    expect(rendered).toContain("Registered tools:");
+    expect(rendered).toContain(
+      "list_files; read_only=true; concurrent_safe=true; permission=allow",
+    );
+    expect(rendered).toContain(
+      "run_command; read_only=true; concurrent_safe=true; permission=allow",
+    );
+    expect(rendered).toContain(
+      "apply_patch; read_only=false; concurrent_safe=false; permission=ask",
+    );
+    expect(rendered).toContain(
+      "search_replace; read_only=false; concurrent_safe=false; permission=ask",
+    );
+    expect(rendered).toContain(
+      "write_file; read_only=false; concurrent_safe=false; permission=ask",
+    );
+  });
+
+  it("bounds and terminal-escapes tool descriptions from an injected runner", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "/tools" },
+      { type: "line", value: "exit" },
+    ]);
+    const runner: CliAgentRunner = {
+      async run() {
+        return result();
+      },
+      describeTools: () =>
+        Array.from({ length: 70 }, (_, index) => ({
+          definition: {
+            name:
+              index === 0
+                ? "unsafe\u001b[2J\u202e"
+                : `tool-${index}`,
+            description: "",
+            inputSchema: {},
+          },
+          safety: {
+            readOnly: true,
+            concurrentSafe: true,
+            permission: "allow" as const,
+            reason:
+              index === 0
+                ? "api_key=display-secret\u2028"
+                : "bounded_read",
+          },
+        })),
+    };
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    const rendered = terminal.writes.join("\n");
+    expect(rendered).toContain("\\u{001b}[2J\\u{202e}");
+    expect(rendered).toContain("api_key= [REDACTED]\\u{2028}");
+    expect(rendered).toContain("[6 additional tools omitted]");
+    expect(rendered).not.toContain("display-secret");
+    expect(rendered).not.toContain("\u001b");
+    expect(rendered).not.toContain("\u202e");
+    expect(rendered).not.toContain("tool-69");
+  });
+
+  it("enforces the final byte limit after terminal escaping expands text", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "tools" },
+      { type: "line", value: "exit" },
+    ]);
+    const runner: CliAgentRunner = {
+      async run() {
+        return result();
+      },
+      describeTools: () => [
+        {
+          definition: {
+            name: "expanded",
+            description: "",
+            inputSchema: {},
+          },
+          safety: {
+            readOnly: true,
+            concurrentSafe: true,
+            permission: "allow",
+            reason: "\u202e".repeat(32 * 1024),
+          },
+        },
+      ],
+    };
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    const toolOutput = terminal.writes[0] ?? "";
+    expect(Buffer.byteLength(toolOutput, "utf8")).toBeLessThanOrEqual(
+      32 * 1024,
+    );
+    expect(toolOutput).toContain("[tool description output truncated]");
+    expect(toolOutput).not.toContain("\u202e");
   });
 
   it("does not claim a new session when a compatible runner lacks that capability", async () => {

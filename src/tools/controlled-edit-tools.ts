@@ -93,6 +93,7 @@ export function createSearchReplaceTool(
 ): Tool {
   const fs = { ...defaultFilesystem, ...filesystem };
   return {
+    readOnly: false,
     permission: {
       mode: "ask",
       reason: "workspace_write",
@@ -178,6 +179,7 @@ export function createWriteFileTool(
 ): Tool {
   const fs = { ...defaultFilesystem, ...filesystem };
   return {
+    readOnly: false,
     permission: {
       mode: "ask",
       reason: "workspace_write",

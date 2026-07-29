@@ -16,8 +16,23 @@ export interface ToolExecutionResult {
   output: string;
 }
 
+export interface ToolRuntimeDescription {
+  definition: ToolDefinition;
+  safety: {
+    readOnly: boolean;
+    concurrentSafe: boolean;
+    permission: "allow" | "ask" | "deny";
+    reason: string;
+  };
+}
+
 export interface Tool {
   readonly definition: ToolDefinition;
+  /**
+   * Opt-in classification. Omission is fail-closed: the registry treats the
+   * tool as potentially mutating even if it is otherwise marked parallel.
+   */
+  readonly readOnly?: boolean;
   readonly executionMode?: "parallel" | "serial";
   readonly permission:
     | {

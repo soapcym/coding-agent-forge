@@ -1,5 +1,35 @@
 # Session Handoff
 
+## Action 13 Interactive Safe Coding Toolchain — 2026-07-29
+
+- Base: `dea49b0`; delivery is one local commit on
+  `codex/action13-safe-toolchain`, with no merge or push.
+- The standalone offline runner still uses only `FakeModel`, but now registers
+  the existing `list_files`, `read_file`, `search_code`, exact-policy
+  `run_command`, `apply_patch`, `search_replace`, and `write_file` tools.
+- `ToolRegistry.descriptions()` is the unified host/UI contract for cloned tool
+  definitions and effective read-only, concurrency, permission, and reason
+  metadata. `/tools` presents it safely and never grants permission.
+- Missing read-only declarations are fail-closed for concurrency. Only explicit
+  read-only + parallel + allow calls may run concurrently. Editing tools remain
+  ask + serial and retain Action 12 exact-input one-call approval.
+- `/tools` validates description shape, redacts credentials, escapes terminal
+  controls and bidi/line separators, limits entries to 64, and caps the final
+  escaped output at 32 KiB.
+- The strict Action 3 command allowlist remains only direct `pwd`/`ls` tuples.
+  No Git, validation recipe, arbitrary shell, network, MiniMax, or new write
+  operation was introduced.
+- The write-capable standalone host uses the existing honest unconfigured
+  workspace-diff state; it does not claim declared read-only evidence.
+- Final Node 20.19.5 focused gate passed 10 files / 197 tests. Final `./init.sh`
+  passed typecheck, 18 files / 264 deterministic tests, and the offline
+  FakeModel demo. `git diff --check` passed.
+- Independent read-only safety review passed its own 7-file / 154-test gate and
+  found no remaining P0/P1/P2/P3.
+- Future boundary: Git observation, project verification recipes, Repo Map
+  invalidation wiring, snapshot capture, rename/delete/mkdir, layered grants,
+  persistence/resume, live provider, merge, and push remain separate work.
+
 ## Action 12 Integration over Actions 11 and 14 — 2026-07-29
 
 - Base: current main `27e827b`; delivery is one local Action 12 integration

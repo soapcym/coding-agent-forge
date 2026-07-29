@@ -2,7 +2,7 @@
 
 ## 当前基线与使用方式
 
-当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）以及只读 Repo Map/context selection（Action 14）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）、现有安全 Coding 工具链的交互入口（Action 13 基础版）以及只读 Repo Map/context selection（Action 14）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
 
 本文描述 Action 9–16 的已完成基线与后续计划；只有明确标为完成的验收项才代表当前实现。实施时仍应遵循：
 
@@ -252,9 +252,9 @@
 
 ## Action 13：安全 Coding 工作流工具扩展
 
-**状态：** 计划中
+**状态：** 现有安全工具链接入基础版已完成；Git 观察与验证 recipe 扩展仍计划中
 
-**一句目标：** 在 Action 12 权限管线之上补齐日常 Coding 所需的受控检查与版本库观察工具，而不退化为任意 shell。
+**一句目标：** 在 Action 12 权限管线之上，把现有受控文件、编辑和精确命令工具以统一安全描述接入交互入口，而不退化为任意 shell。
 
 ### 前置依赖
 
@@ -262,16 +262,15 @@
 - Action 2/3 的路径、输出、进程和取消安全基线。
 - Action 4A/4B 的写工具及串行策略。
 
-### 范围内实现清单
+### 基础版实现清单
 
-- 先从只读 Git 观察能力开始，例如有界的 status、diff、log；使用固定 executable 和精确参数 schema。
-- 增加受控验证命令 recipe：只允许项目声明的 typecheck/test/init 命令，不接受任意字符串拼接。
-- 为每个工具声明 read-only、concurrent-safe、timeout、cwd、输出和取消策略。
-- 对可变参数做结构化解析和 allowlist，不经过 shell。
-- 统一结构化错误、截断元数据、退出码和 stderr/stdout 边界。
-- 写操作仍只通过已有编辑工具；若未来增加 rename/delete/mkdir，必须作为独立 Action 和安全审查。
-- 工具注册与项目能力发现分离；未声明 recipe 时 fail closed。
-- 工具完成后触发 Action 10/14 的 context 与 Repo Map 缓存失效。
+- 默认离线交互入口统一注册 `list_files`、`read_file`、`search_code`、`run_command`、`apply_patch`、`search_replace` 和 `write_file`。
+- `ToolRegistry.descriptions()` 统一返回模型工具定义和实际生效的 read-only、concurrent-safe、permission、reason。
+- read-only 必须显式声明；缺失时按可能写入且不可并发处理。
+- 只有显式 read-only + parallel + allow 的调用可以并行；所有 `ask` 和写工具保持串行。
+- `tools` / `/tools` 以终端安全文本展示策略，不授予权限。
+- 写工具继续使用 Action 12 的逐调用精确输入审批与 Action 4A/4B 的执行期内部校验。
+- `run_command` 仍只允许原 Action 3 的直接 `pwd`/`ls` 精确参数组合。
 
 ### 明确非目标与安全边界
 
@@ -280,15 +279,18 @@
 - 不把审批视为允许执行未实现安全边界的命令。
 - 不自动修复测试失败，也不循环重试有副作用命令。
 - 不宣称 Node 路径 API 消除了恶意并发替换的 TOCTOU 风险。
+- 本基础版不新增 Git status/diff/log 或项目验证 recipe；这些仍需独立设计和安全审查。
+- 本基础版未给写能力宿主增加完整 workspace snapshot；默认如实报告 diff unavailable。
 
-### 验收标准
+### 基础版验收标准
 
-- [ ] 每个新增工具有精确参数 schema、固定 executable、cwd 和硬限制。
-- [ ] shell 元字符、未知 flag、路径逃逸、symlink 和超限输出均被拒绝或有界处理。
-- [ ] allowlisted 验证 recipe 可取消、可超时且不会产生网络调用。
-- [ ] 写工具与所有同批调用保持串行；安全只读调用才可并行。
-- [ ] 错误经 AgentLoop 以结构化 tool observation 返回。
-- [ ] 原 Action 3 的严格 `pwd/ls` 基线不被隐式放宽。
+- [x] 七个既有工具通过一个注册工厂接入默认离线交互入口。
+- [x] 工具定义、安全分类和审批要求可统一查询并由 `/tools` 安全呈现。
+- [x] 缺失 read-only 声明默认不可并发。
+- [x] 写工具与所有同批调用保持串行；明确安全的只读调用才可并行。
+- [x] 未审批编辑在 handler 前拒绝；现有结构化 tool observation 不变。
+- [x] 原 Action 3 的严格 `pwd/ls` 基线未被隐式放宽。
+- [ ] Git 观察和 allowlisted 验证 recipe 作为后续扩展另行验收。
 
 ### 建议测试类型
 

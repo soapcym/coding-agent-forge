@@ -1,6 +1,7 @@
 import type { AgentResult } from "../core/types.js";
 import type { AgentEventListener } from "../session/events.js";
 import type { ApprovalCallback } from "../approval/approval.js";
+import type { ToolRuntimeDescription } from "../tools/tool.js";
 
 export interface CliRunOptions {
   signal: AbortSignal;
@@ -16,6 +17,7 @@ export interface CliAgentRunner {
   reset?(): void | Promise<void>;
   newSession?(): void | Promise<void>;
   subscribe?(listener: AgentEventListener): () => void;
+  describeTools?(): ToolRuntimeDescription[];
 }
 
 export type CliReadResult =

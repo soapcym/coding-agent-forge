@@ -18,6 +18,8 @@ function parseEchoInput(input: unknown): EchoInput {
 }
 
 export const echoTool: Tool = {
+  readOnly: true,
+  executionMode: "parallel",
   permission: {
     mode: "allow",
     reason: "deterministic_read_only_utility",

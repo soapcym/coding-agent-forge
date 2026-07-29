@@ -15,9 +15,14 @@ import type { CliAgentRunner, CliTerminal } from "./types.js";
 
 const DEFAULT_PROMPT = "agent> ";
 const DEFAULT_RENDERER_FLUSH_TIMEOUT_MS = 100;
+const MAX_DISPLAYED_TOOLS = 64;
+const MAX_TOOL_DESCRIPTION_OUTPUT_BYTES = 32 * 1024;
+const TOOL_DESCRIPTION_TRUNCATED =
+  "\n[tool description output truncated]";
 const HELP_TEXT = [
   "Commands:",
   "  help, /help       Show this help.",
+  "  tools, /tools     Show registered tools and safety policy.",
   "  exit, quit        Exit the CLI.",
   "  clear             Clear the terminal.",
   "  new, reset        Reset only this REPL's in-memory runner state.",
@@ -120,12 +125,13 @@ export async function runInteractiveCli(
 }
 
 type ParsedCommand =
-  | { name: "help" | "exit" | "quit" | "clear" | "new" | "reset" }
+  | { name: "help" | "tools" | "exit" | "quit" | "clear" | "new" | "reset" }
   | { name: "invalid"; message: string };
 
 function parseCommand(input: string): ParsedCommand | undefined {
   const bareCommands = new Set([
     "help",
+    "tools",
     "exit",
     "quit",
     "clear",
@@ -177,6 +183,18 @@ async function handleCommand(
     case "help":
       terminal.write(HELP_TEXT);
       return false;
+    case "tools":
+      if (!runner.describeTools) {
+        terminal.write("Runner does not expose a tool description.");
+        return false;
+      }
+      try {
+        const descriptions = runner.describeTools();
+        terminal.write(formatToolDescriptions(descriptions));
+      } catch {
+        terminal.write("Runner tool description failed.");
+      }
+      return false;
     case "exit":
     case "quit":
       terminal.write("Goodbye.");
@@ -209,6 +227,78 @@ async function handleCommand(
       terminal.write(command.message);
       return false;
   }
+}
+
+function formatToolDescriptions(
+  descriptions: ReturnType<NonNullable<CliAgentRunner["describeTools"]>>,
+): string {
+  if (!Array.isArray(descriptions)) {
+    throw new Error("Tool descriptions must be an array.");
+  }
+  if (descriptions.length === 0) {
+    return "No tools are registered.";
+  }
+
+  const lines = descriptions.slice(0, MAX_DISPLAYED_TOOLS).map((item) => {
+    if (
+      typeof item?.definition?.name !== "string" ||
+      typeof item?.safety?.readOnly !== "boolean" ||
+      typeof item.safety.concurrentSafe !== "boolean" ||
+      !["allow", "ask", "deny"].includes(item.safety.permission) ||
+      typeof item.safety.reason !== "string"
+    ) {
+      throw new Error("Runner returned an invalid tool description.");
+    }
+    return [
+      `  ${item.definition.name}`,
+      `read_only=${item.safety.readOnly}`,
+      `concurrent_safe=${item.safety.concurrentSafe}`,
+      `permission=${item.safety.permission}`,
+      `reason=${item.safety.reason}`,
+    ].join("; ");
+  });
+  if (descriptions.length > MAX_DISPLAYED_TOOLS) {
+    lines.push(
+      `  [${descriptions.length - MAX_DISPLAYED_TOOLS} additional tools omitted]`,
+    );
+  }
+  const sanitized = sanitizeAgentEventText(
+    ["Registered tools:", ...lines].join("\n"),
+  );
+  const escaped = escapeUnsafeTerminalCodePoints(sanitized.text);
+  if (
+    !sanitized.truncated &&
+    Buffer.byteLength(escaped, "utf8") <= MAX_TOOL_DESCRIPTION_OUTPUT_BYTES
+  ) {
+    return escaped;
+  }
+  return `${truncateUtf8(
+    escaped,
+    MAX_TOOL_DESCRIPTION_OUTPUT_BYTES -
+      Buffer.byteLength(TOOL_DESCRIPTION_TRUNCATED, "utf8"),
+  )}${TOOL_DESCRIPTION_TRUNCATED}`;
+}
+
+function truncateUtf8(value: string, maxBytes: number): string {
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (Buffer.byteLength(value.slice(0, middle), "utf8") <= maxBytes) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  while (
+    low > 0 &&
+    low < value.length &&
+    value.charCodeAt(low) >= 0xdc00 &&
+    value.charCodeAt(low) <= 0xdfff
+  ) {
+    low -= 1;
+  }
+  return value.slice(0, low);
 }
 
 async function runTask(

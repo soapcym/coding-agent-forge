@@ -112,6 +112,7 @@ export function createApplyPatchTool(
   const fs = { ...defaultFilesystem, ...filesystem };
 
   return {
+    readOnly: false,
     permission: {
       mode: "ask",
       reason: "workspace_write",

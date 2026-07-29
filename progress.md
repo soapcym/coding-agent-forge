@@ -1,5 +1,38 @@
 # Session Progress Log
 
+## Action 13 Interactive Safe Coding Toolchain — 2026-07-29
+
+- Status: done on the isolated `codex/action13-safe-toolchain` branch; delivery
+  is one local commit only, with no merge or push.
+- The default offline interactive runner now registers exactly the existing
+  bounded filesystem tools, exact-policy `run_command`, and three controlled
+  editing tools. It still constructs only the deterministic repeating
+  `FakeModel` and does not inspect `.env` or ambient credentials.
+- `ToolRegistry.descriptions()` unifies the cloned model-facing definition with
+  effective read-only, concurrency, permission, and bounded reason metadata.
+  The CLI `tools` / `/tools` command renders that policy without granting it.
+- Read-only classification is opt-in. Missing declarations default to
+  potentially mutating and cannot run concurrently. Only explicit read-only +
+  parallel + allow calls may run concurrently; every ask/edit batch remains
+  serial and Action 12 approval still runs before the handler.
+- `/tools` validates injected descriptions, redacts common credentials, makes
+  control/ANSI/bidi/line-separator code points visible, retains at most 64
+  entries, and enforces a final post-escape 32 KiB output limit.
+- The strict Action 3 `pwd`/`ls` tuples and all Action 2/4 internal path,
+  symlink, protected-file, atomic-write, timeout, cancellation, and structured
+  error contracts remain unchanged.
+- A write-capable standalone host no longer claims
+  `declared_read_only`; without a supplied snapshot capture it honestly reports
+  workspace diff `unconfigured` / `unavailable`.
+- Excluded: Git observation, validation recipes, Repo Map invalidation wiring,
+  rename/delete/mkdir, arbitrary shell, network, MiniMax, layered grants,
+  merge, and push.
+- Node 20.19.5 focused gate: 10 files / 197 tests passed.
+- Final `./init.sh`: typecheck, 18 files / 264 deterministic tests, and the
+  offline FakeModel demo passed. `git diff --check` passed.
+- Independent read-only safety review ran a separate 7-file / 154-test focused
+  gate and found no remaining P0/P1/P2/P3.
+
 ## Action 12 Integration over Actions 11 and 14 — 2026-07-29
 
 - Status: done; independent final read-only review found no remaining
@@ -209,8 +242,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-29
-**Session ID:** Action 12 integration over current main
-**Active Feature:** None — Action 12 integration is complete on its local branch
+**Session ID:** Action 13 safe toolchain in isolated worktree
+**Active Feature:** None — Action 13 implementation and review are complete
 
 ## Completed Actions
 
@@ -228,6 +261,7 @@
 - [x] Action 10: shared multi-turn AgentSession, safe AgentEvent stream, context boundary, and cancellation protocol
 - [x] Action 11: safe plain/JSON terminal event streaming, bounded backpressure, and failure-isolated cleanup
 - [x] Action 12 baseline: fail-closed one-call approval callback/event and CLI approve/deny gate
+- [x] Action 13: existing controlled coding tools wired into the offline interactive host with unified fail-closed descriptions
 - [x] Action 14: bounded read-only Repo Map and explainable context selection
 
 ## Action 4 Evidence
@@ -295,8 +329,8 @@
 
 ## Next Step
 
-1. Review the local Action 12 integration commit based on main `27e827b`.
-2. Do not infer layered rules, reusable session grants, permanent denial,
-   provider token deltas, Action 13 tool-policy expansion, persistent resume, or
-   real MiniMax authorization from this baseline.
+1. Review the local Action 13 commit on `codex/action13-safe-toolchain`.
+2. Do not infer Git observation, validation recipes, arbitrary shell, layered
+   rules, reusable session grants, persistent resume, or real MiniMax
+   authorization from this baseline.
 3. Do not merge or push without separate user authorization.
