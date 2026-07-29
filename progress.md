@@ -1,5 +1,38 @@
 # Session Progress Log
 
+## Action 16 Deterministic Offline TUI Evaluation and Release Gate — 2026-07-29
+
+- Status: done; independent read-only review found no remaining P0/P1/P2/P3.
+- Added six deterministic terminal scenarios over the real Session/AgentEvent/
+  approval/ToolRegistry/cancellation/recovery boundaries: multi-turn streaming,
+  approved controlled execution, non-TTY deny-before-execute, cancelled-run
+  recovery with a fresh run ID and no old-call replay, private runner failure,
+  and structured JSON.
+- Hidden predicates stay in the evaluator. The versioned public report contains
+  bounded counters, held-constant fingerprints, check IDs/results, budgets, and
+  release metadata, but no raw scenario output or hidden rule values.
+- Action 4A/4B reruns the Action 8 isolated FakeModel matrix. Context, Repo Map,
+  and resume enabled/disabled pairs run under pair-local task, budget, and model
+  fingerprints. Failed cells or mismatched fingerprints fail the gate.
+- The private `UNLICENSED` candidate is pinned to Node 20.19.5, excludes live
+  provider modules, and is atomically published only after a clean offline npm
+  install passes non-TTY and real macOS PTY entry smoke, FakeModel demo,
+  read-only replay, packaged full gate, and SHA-256 manifest generation.
+- Focused evidence: typecheck passed; Action 16 1 file / 6 tests passed; combined
+  Session/CLI/Event/Approval/Toolchain gate passed 6 files / 76 tests; package
+  gate passed. Final `./init.sh` passed typecheck, 19 files / 279 deterministic
+  tests, and the offline FakeModel demo.
+- The final sandboxed demo first hit the known `tsx` local-IPC `listen EPERM`;
+  the standard `./init.sh` was rerun outside that socket restriction and passed
+  end to end. This was an execution-environment limitation, not a test retry
+  that changed source or expectations.
+- Independent reviewer reproduced typecheck, 6 files / 76 focused tests,
+  bypass rejection, `git diff --check`, and the full isolated package gate;
+  no P0/P1/P2/P3 remained.
+- MiniMax is fixed in every report as not authorized/not run, zero requests and
+  zero cost. No `.env`, network, npm publish, global install, tag, remote
+  release, merge, or push was used.
+
 ## Action 13 + Action 15 Integration on latest main — 2026-07-29
 
 - Status: done on base `d00748f`; delivery is one local integration commit

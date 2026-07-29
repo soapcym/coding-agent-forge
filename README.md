@@ -535,3 +535,12 @@ Action 14 adds the bounded read-only Repo Map/context-selection core without
 persistent indexing or automatic write-tool wiring.
 Action 15 adds observable cooperative cancellation and confirmed process-local
 recovery without persistent resume or tool-call replay.
+Action 16 adds a deterministic offline TUI evaluation and private release gate.
+It exercises the composed Session/event/approval/controlled-tool/cancellation/
+recovery path, reruns fair Action 4A/4B plus context/Repo Map/resume ablations,
+and produces a hidden-rule-free public report with explicit budgets. Its local
+Node 20.19.5 package smoke uses a clean offline install, macOS PTY and non-TTY
+entry checks, FakeModel demo, read-only replay, SHA-256 manifest, and packaged
+offline gate. Live-provider modules are excluded from the candidate; MiniMax is
+always recorded as unauthorized and not run. The candidate is private and
+`UNLICENSED`; npm publish, tag, remote release, merge, and push are not implied.

@@ -1,5 +1,28 @@
 # Session Handoff
 
+## Action 16 Offline TUI Release Candidate — 2026-07-29
+
+- Active boundary: deterministic offline evaluation/release gate only. It
+  composes existing Session, safe events, approvals, controlled tools,
+  cancellation, recovery, Action 8 editing ablation, and Action 14 Repo Map;
+  it does not expand their runtime permissions.
+- Public report schema is `evaluation/tui-release-report.schema.json`. Hidden
+  predicates and raw terminal observations stay internal; reports expose only
+  bounded summaries, pair-local fingerprints, check outcomes, and budgets.
+- `npm run build:tui-release -- --out-dir <new-directory>` compiles and creates
+  one private `UNLICENSED` tarball pinned to Node 20.19.5. Publication is atomic
+  after offline clean-install, non-TTY + real macOS PTY entry, FakeModel demo,
+  read-only replay, packaged gate, and checksum verification.
+- Live-provider code is excluded from the tarball. MiniMax remains
+  unauthorized/not run with zero requests/cost; FakeModel evidence must not be
+  presented as live-model quality.
+- Final evidence: typecheck, 1 file / 6 Action 16 tests, 6 files / 76 combined
+  focused tests, package gate, and `./init.sh` with 19 files / 279 deterministic
+  offline tests plus FakeModel demo all passed. Independent read-only review
+  reproduced the focused/package gates and found no remaining P0/P1/P2/P3.
+- Delivery boundary: one local commit after review; no npm publish, global
+  install, Git tag, remote release, merge, or push.
+
 ## Action 13 + Action 15 Integration on latest main — 2026-07-29
 
 - Base: latest main `d00748f`; Action 15 is integrated without replacing Action

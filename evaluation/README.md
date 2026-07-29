@@ -137,3 +137,38 @@ token, and USD caps. Unknown fields, arbitrary filenames, oversized files, and
 live adapter, `.env` loader, network call, or model execution is wired to it.
 Implementing and running a real MiniMax ablation requires a later reviewed
 change and fresh explicit user authorization.
+
+## Action 16 TUI evaluation and release gate
+
+Action 16 composes the existing Session, safe AgentEvent stream, one-call
+approval boundary, controlled-tool registry, cancellation, and process-local
+recovery into one deterministic offline gate. The public `1.0` report records
+only bounded scenario counters, held-constant fingerprints, check IDs/results,
+budgets, and release metadata. Hidden grader predicates and raw scenario output
+are not serialized into the report or passed to a runner.
+
+The six terminal scenarios cover multi-turn Session/event streaming, approved
+controlled execution, non-TTY denial before execution, cooperative
+cancellation plus confirmed new-run recovery, private runner failure, and
+structured JSON output. The ablation gate reruns Action 8's isolated
+patch/direct-edit matrix and separately exercises context, Repo Map, and resume
+enabled/disabled variants with pair-local task, budget, and FakeModel
+fingerprints.
+
+`npm run build:tui-release -- --out-dir <new-directory>` creates a private
+`UNLICENSED` local tarball pinned to Node 20.19.5. It excludes live-provider
+modules, records a SHA-256 checksum, installs the tarball into a clean temporary
+directory with npm offline mode, and verifies:
+
+- a real macOS PTY help/exit smoke and a non-TTY help/exit smoke;
+- the packaged FakeModel demo;
+- packaged read-only trajectory replay;
+- the packaged offline core gate, which cannot attest its own install/release.
+
+The generated report and manifest are local ignored artifacts. The command
+does not publish npm, create a Git tag/release, install globally, load `.env`,
+or call MiniMax/network. Every report fixes MiniMax to
+`not_authorized`/`not_run`, zero requests, and zero cost. FakeModel results
+validate the harness and interaction contracts only. Only the outer builder,
+after all package smokes settle within hard time/output budgets, may create a
+passing release report with the verified tarball checksum.

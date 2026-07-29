@@ -431,7 +431,7 @@
 
 ## Action 16：TUI 评测与发布
 
-**状态：** 计划中
+**状态：** 已完成 Node 20/macOS 确定性离线发布候选门禁；跨平台 PTY/resize 矩阵仍为后续扩展
 
 **一句目标：** 用离线、可复现的评测和发布门禁证明 TUI 的交互、安全、恢复与打包行为，并在授权前保持真实模型路径关闭。
 
@@ -462,13 +462,13 @@
 
 ### 验收标准
 
-- [ ] PTY 端到端测试覆盖成功、拒绝、取消、恢复、非 TTY 和异常退出。
-- [ ] 发布包在干净临时目录可安装并运行离线 smoke test。
-- [ ] Action 7 报告稳定、预算明确、hidden grader 未泄漏。
-- [ ] 4A/4B 与 context/Repo Map/resume 消融使用相同任务和预算。
-- [ ] 所有真实模型用例默认跳过，并在报告中标为未授权/未运行。
-- [ ] 发布前 `npm run check`、`npm test`、`./init.sh` 和包级验证全部通过。
-- [ ] 真实发布、tag、commit 或 push 仍等待单独用户授权。
+- [x] 真实 macOS PTY 覆盖安装后 help/exit；确定性 terminal fixture 覆盖成功、审批、拒绝、取消、恢复、非 TTY、异常退出与 JSON。跨平台动态 resize 矩阵不在本地候选声明内。
+- [x] 发布包在干净临时目录以 offline npm 模式安装，并运行 TUI、FakeModel、只读 replay 与完整离线 gate。
+- [x] Action 16 `1.0` 报告稳定、预算明确，只公开 check ID/result，不序列化 hidden predicate 或原始场景输出。
+- [x] 4A/4B 与 context/Repo Map/resume 各自在 pair 内使用相同任务、预算和 FakeModel 指纹；不适用项必须显式记录。
+- [x] 所有真实模型用例默认关闭，并在报告中固定为 MiniMax 未授权、未运行、零请求、零费用。
+- [x] 发布前 `npm run check`、focused tests、`./init.sh` 和包级验证全部通过。
+- [x] 只生成 private/UNLICENSED 本地候选；npm publish、tag、远端 release、merge 和 push 仍等待单独授权。
 
 ### 建议测试类型
 

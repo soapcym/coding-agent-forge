@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+
 import { createOfflineAgentRunner } from "./agent-runner.js";
 import { ReadlineTerminal } from "./readline-terminal.js";
 import { runInteractiveCli } from "./repl.js";
