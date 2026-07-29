@@ -31,6 +31,24 @@ describe("Action 11 terminal event renderer", () => {
     const events: AgentEvent[] = [
       event({ type: "run_started", sequence: 0, contextMessageCount: 2 }),
       event({
+        type: "task_state_changed",
+        sequence: 12,
+        state: "waiting_approval",
+        previousState: "running",
+        reason: "approval_requested",
+      }),
+      event({
+        type: "recovery_available",
+        sequence: 13,
+        sourceRunId: "run-1",
+        stopReason: "cancelled",
+        requiresConfirmation: true,
+        requiresFreshApproval: true,
+        requiresRevalidation: true,
+        stateMayHaveChanged: true,
+        replaysToolCalls: false,
+      }),
+      event({
         type: "context_boundary",
         sequence: 1,
         reason: "max_bytes",
@@ -98,7 +116,7 @@ describe("Action 11 terminal event renderer", () => {
         reason: "explicit approval",
       }),
       event({
-        type: "run_completed",
+        type: "run_stopped",
         sequence: 9,
         stopReason: "max_steps",
         steps: 2,
@@ -114,6 +132,8 @@ describe("Action 11 terminal event renderer", () => {
 
     expect(events.map((item) => formatAgentEvent(item))).toEqual([
       "[event 0] run started; context_messages=2",
+      "[event 12] task state; state=waiting_approval; reason=approval_requested; previous=running",
+      "[event 13] recovery available; source_run=run-1; persistence=process_local; confirmation=required; fresh_approval=required; revalidation=required; state_may_have_changed=true; replay_tool_calls=false",
       "[event 1] context bounded; reason=max_bytes; dropped_turns=1; retained_messages=3",
       "[event 2] model requested; step=1; messages=4; tools=2",
       "[event 3] model responded; step=1; tool_calls=1; input_tokens=12; output_tokens=3",
@@ -122,7 +142,7 @@ describe("Action 11 terminal event renderer", () => {
       "[event 6] tool failed; id=tool-call-1-1; name=search_code; error_code=PATH_NOT_FOUND",
       "[event 7] approval requested; id=approval-1; tool_id=tool-call-1-2; name=apply_patch; reason=write operation; summary=apply one patch",
       "[event 8] approval approved; id=approval-1; tool_id=tool-call-1-2; name=apply_patch; reason=explicit approval",
-      "[event 9] run completed; stop_reason=max_steps; steps=2",
+      "[event 9] run stopped; stop_reason=max_steps; steps=2",
       "[event 10] run failed; error_code=AGENT_RUN_FAILED",
       "[event 11] run cancelled; steps=1",
     ]);

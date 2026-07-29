@@ -26,6 +26,7 @@ const HELP_TEXT = [
   "  exit, quit        Exit the CLI.",
   "  clear             Clear the terminal.",
   "  new, reset        Reset only this REPL's in-memory runner state.",
+  "  resume            Review a process-local cancelled-run candidate.",
   "",
   "Any other non-blank text is sent to the injected agent runner.",
   "Live model access is disabled unless a host explicitly injects a live runner.",
@@ -95,6 +96,19 @@ export async function runInteractiveCli(
 
       const command = parseCommand(task);
       if (command !== undefined) {
+        if (command.name === "resume") {
+          const shouldExit = await runRecovery(
+            options.runner,
+            options.terminal,
+            options.eventOutputMode ?? "plain",
+            options.createEventRenderer,
+            rendererFlushTimeoutMs,
+          );
+          if (shouldExit) {
+            return;
+          }
+          continue;
+        }
         const shouldExit = await handleCommand(
           command,
           options.runner,
@@ -125,7 +139,17 @@ export async function runInteractiveCli(
 }
 
 type ParsedCommand =
-  | { name: "help" | "tools" | "exit" | "quit" | "clear" | "new" | "reset" }
+  | {
+      name:
+        | "help"
+        | "tools"
+        | "exit"
+        | "quit"
+        | "clear"
+        | "new"
+        | "reset"
+        | "resume";
+    }
   | { name: "invalid"; message: string };
 
 function parseCommand(input: string): ParsedCommand | undefined {
@@ -137,6 +161,7 @@ function parseCommand(input: string): ParsedCommand | undefined {
     "clear",
     "new",
     "reset",
+    "resume",
   ]);
   const normalized = input.toLowerCase();
 
@@ -223,6 +248,8 @@ async function handleCommand(
         terminal.write("Runner reset failed.");
       }
       return false;
+    case "resume":
+      return false;
     case "invalid":
       terminal.write(command.message);
       return false;
@@ -299,6 +326,83 @@ function truncateUtf8(value: string, maxBytes: number): string {
     low -= 1;
   }
   return value.slice(0, low);
+}
+
+async function runRecovery(
+  runner: CliAgentRunner,
+  terminal: CliTerminal,
+  eventOutputMode: CliEventOutputMode,
+  createEventRenderer: InteractiveCliOptions["createEventRenderer"],
+  rendererFlushTimeoutMs: number,
+): Promise<boolean> {
+  let candidate;
+  try {
+    candidate = runner.recoveryCandidate?.();
+  } catch {
+    terminal.write("Recovery candidate could not be inspected safely.");
+    return false;
+  }
+  if (!candidate || !runner.resume) {
+    terminal.write("No process-local recovery candidate is available.");
+    return false;
+  }
+
+  const safeSourceRunId = escapeUnsafeTerminalCodePoints(
+    sanitizeAgentEventText(candidate.sourceRunId).text,
+  );
+  terminal.write(
+    `Recovery candidate: cancelled run ${safeSourceRunId}.`,
+  );
+  terminal.write(
+    "Recovery is process-local, starts a new run, requires fresh approvals and current-state revalidation, and never replays old tool calls. Prior side effects may already exist.",
+  );
+  const instruction = await terminal.read(
+    "New recovery instruction (blank cancels): ",
+    { fresh: true },
+  );
+  if (instruction.type === "eof") {
+    terminal.write("EOF received. Goodbye.");
+    return true;
+  }
+  if (instruction.type === "interrupt") {
+    terminal.write("Recovery cancelled.");
+    return false;
+  }
+  const task = instruction.value.trim();
+  if (task.length === 0) {
+    terminal.write("Recovery cancelled.");
+    return false;
+  }
+  const confirmation = await terminal.read(
+    "Start a new recovery run? [y/N] ",
+    { fresh: true },
+  );
+  if (
+    confirmation.type !== "line" ||
+    !/^(?:y|yes)$/iu.test(confirmation.value.trim())
+  ) {
+    terminal.write("Recovery cancelled.");
+    return confirmation.type === "eof";
+  }
+
+  const recoveryRunner: CliAgentRunner = {
+    run(nextTask, options) {
+      return runner.resume?.(nextTask, {
+        ...options,
+        sourceRunId: candidate.sourceRunId,
+        confirmed: true,
+      }) ?? Promise.reject(new Error("Recovery is unavailable."));
+    },
+    subscribe: runner.subscribe?.bind(runner),
+  };
+  return runTask(
+    task,
+    recoveryRunner,
+    terminal,
+    eventOutputMode,
+    createEventRenderer,
+    rendererFlushTimeoutMs,
+  );
 }
 
 async function runTask(
@@ -386,6 +490,16 @@ async function runTask(
     }
 
     if (interrupted) {
+      if (
+        outcome.type === "result" &&
+        outcome.result.stopReason !== "cancelled"
+      ) {
+        terminal.write(
+          "Cancellation was requested, but the runner settled with a non-cancelled result.",
+        );
+        writeAgentResult(outcome.result, terminal, eventOutputMode);
+        return false;
+      }
       terminal.write("Task interrupted.");
       return false;
     }

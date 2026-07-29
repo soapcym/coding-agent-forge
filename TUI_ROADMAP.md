@@ -370,7 +370,7 @@
 
 ## Action 15：任务控制、取消与恢复
 
-**状态：** 计划中
+**状态：** 已完成进程内取消/恢复基础版；持久化 checkpoint、跨进程 resume、timeout/grace period 与强终止仍计划中
 
 **一句目标：** 为长任务建立显式状态机、可传播取消、可审查检查点和授权恢复，使中断不会被误报为完成或自动重放副作用。
 
@@ -386,10 +386,10 @@
 ### 范围内实现清单
 
 - 定义任务状态机，例如 queued/running/waiting_approval/completed/failed/cancelled/interrupted。
-- 为每个任务保存有界检查点：目标、已确认事实、最近完整 run、未完成步骤、权限状态摘要和证据引用。
+- 为取消任务保存一个有界、metadata-only、进程内恢复候选；不保存任务正文、工具输入或旧授权。
 - AbortSignal 从 TUI 传播到 AgentLoop、审批等待、工具和受控子进程。
 - 区分 graceful cancel、timeout、进程崩溃和强制终止。
-- 恢复前显示候选计划、上次 stop reason、可能已发生的副作用和需要重新验证的状态。
+- 恢复前显示候选 run、上次 stop reason，并要求用户给出新的恢复指令和明确确认。
 - 恢复必须创建新 run id，并关联旧 session/checkpoint；不得改写历史 trajectory。
 - 对写工具采用“重新读取并重新决策”，不自动重放 tool call。
 - 定义幂等性键只用于明确支持的操作；未知副作用默认不重试。
@@ -404,11 +404,11 @@
 
 ### 验收标准
 
-- [ ] 所有终态互斥，状态转换非法时 fail closed。
-- [ ] Ctrl+C/timeout 能传播到模型等待、审批和工具；结果记录准确 stop reason。
-- [ ] 取消过程中若 agent 仍可能写入，证据明确标记不完整。
-- [ ] 恢复前必须确认，恢复后使用新 run id 并重新建立权限。
-- [ ] 已完成写操作不被重复执行；不确定状态会要求重新读取/验证。
+- [x] 已实现状态互斥与内部转换白名单；非法转换 fail closed。
+- [x] Ctrl+C 能传播到模型等待、审批和工具，并呈现 cancelling/cancelled 与准确 stop reason；通用 timeout/grace period 仍延后。
+- [x] 不协作的进程内资源不会被伪报为已停止；第二次中断只退出 UI。
+- [x] 恢复前必须提供新指令并确认，恢复后使用新 run id 并重新建立审批。
+- [x] 旧 tool call 不会被重放；恢复指令必须要求重新读取/验证当前状态。
 - [ ] 崩溃后可从最后完整检查点生成恢复候选，不伪造缺失记录。
 
 ### 建议测试类型

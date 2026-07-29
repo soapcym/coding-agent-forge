@@ -374,8 +374,9 @@ before the model or tools execute. Completed and `max_steps` runs commit their
 messages; failed and cancelled runs do not leave incomplete tool-use history.
 
 `AgentEvent` is a provider-neutral projection for the CLI, future TUI, and
-future GUI: run started, context boundary, model requested/responded, assistant
-text, tool requested/result, and completed/failed/cancelled terminal events.
+future GUI: run started, task-state changes, context boundary, model
+requested/responded, assistant text, tool requested/result, recovery
+availability, and completed/stopped/failed/cancelled terminal events.
 Events intentionally exclude task text, model request messages, provider state,
 request headers, tool inputs/outputs, and raw errors. Assistant text is
 byte-bounded and common credential forms are redacted. This event boundary is
@@ -402,6 +403,18 @@ resource stopped. A future live host needs a stronger subprocess/provider
 cancellation boundary.
 Failures render bounded status metadata without echoing raw prompts, messages,
 or exception details. See [`src/cli/README.md`](src/cli/README.md).
+
+Action 15 adds a deliberately process-local recovery boundary. Cooperative
+cancellation is observable as `running`/`waiting_approval`/`cancelling`/
+`cancelled`; approval waiting uses the same signal and cannot execute after
+cancellation. A cancelled run leaves the last complete history unchanged and
+publishes one metadata-only recovery candidate. `resume` requires a new user
+instruction plus explicit confirmation, creates a new run ID, and requires
+fresh approvals. It does not persist sessions, execute trajectories, restore
+grants, or replay old tool calls. Reset/new clears the candidate. A
+non-cooperative in-process resource still cannot be hard-killed.
+`max_steps` is separately observable as `interrupted`/`run_stopped`; it is not
+reported as completed and does not create a cancelled-run recovery candidate.
 
 ## Bounded read-only Repo Map and context selection
 
@@ -516,6 +529,9 @@ approval events, and CLI one-call approval gate without layered rules or
 reusable grants. Action 13 connects the existing controlled coding tools and
 their unified fail-closed runtime description to the offline interactive host;
 Git and validation-recipe expansion remain deferred. Persistent session storage,
-executable replay/resume, and live-provider authorization also remain deferred.
+trajectory execution, cross-process resume, and live-provider authorization
+also remain deferred.
 Action 14 adds the bounded read-only Repo Map/context-selection core without
 persistent indexing or automatic write-tool wiring.
+Action 15 adds observable cooperative cancellation and confirmed process-local
+recovery without persistent resume or tool-call replay.

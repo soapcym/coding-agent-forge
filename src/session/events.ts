@@ -14,6 +14,23 @@ export type AgentEvent =
   | (AgentEventBase & {
       type: "run_started";
       contextMessageCount: number;
+      recoveryFromRunId?: string;
+    })
+  | (AgentEventBase & {
+      type: "task_state_changed";
+      state: AgentTaskState;
+      previousState?: AgentTaskState;
+      reason: AgentTaskStateReason;
+    })
+  | (AgentEventBase & {
+      type: "recovery_available";
+      sourceRunId: string;
+      stopReason: "cancelled";
+      requiresConfirmation: true;
+      requiresFreshApproval: true;
+      requiresRevalidation: true;
+      stateMayHaveChanged: true;
+      replaysToolCalls: false;
     })
   | (AgentEventBase & {
       type: "context_boundary";
@@ -76,7 +93,13 @@ export type AgentEvent =
     })
   | (AgentEventBase & {
       type: "run_completed";
-      stopReason: Extract<AgentStopReason, "completed" | "max_steps">;
+      stopReason: Extract<AgentStopReason, "completed">;
+      steps: number;
+      usage: TokenUsage;
+    })
+  | (AgentEventBase & {
+      type: "run_stopped";
+      stopReason: Extract<AgentStopReason, "max_steps">;
       steps: number;
       usage: TokenUsage;
     })
@@ -88,6 +111,25 @@ export type AgentEvent =
       type: "run_cancelled";
       steps: number;
     });
+
+export type AgentTaskState =
+  | "running"
+  | "waiting_approval"
+  | "cancelling"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+export type AgentTaskStateReason =
+  | "run_started"
+  | "approval_requested"
+  | "approval_resolved"
+  | "cancel_requested"
+  | "run_completed"
+  | "max_steps"
+  | "run_failed"
+  | "run_cancelled";
 
 export type AgentEventListener = (event: AgentEvent) => void;
 

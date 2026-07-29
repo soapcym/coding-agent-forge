@@ -184,6 +184,7 @@ describe("AgentSession", () => {
 
     expect(events.map((event) => event.type)).toEqual([
       "run_started",
+      "task_state_changed",
       "model_requested",
       "model_responded",
       "assistant_text",
@@ -192,10 +193,11 @@ describe("AgentSession", () => {
       "model_requested",
       "model_responded",
       "assistant_text",
+      "task_state_changed",
       "run_completed",
     ]);
     expect(events.map((event) => event.sequence)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
     ]);
     const serialized = JSON.stringify(events);
     expect(serialized).not.toContain("super-secret");
@@ -520,6 +522,14 @@ describe("AgentSession", () => {
         type: "run_started",
       }),
       expect.objectContaining({
+        type: "task_state_changed",
+        state: "running",
+      }),
+      expect.objectContaining({
+        type: "task_state_changed",
+        state: "failed",
+      }),
+      expect.objectContaining({
         type: "run_failed",
         errorCode: "CONTEXT_BUDGET_EXCEEDED",
       }),
@@ -554,11 +564,341 @@ describe("AgentSession", () => {
 
     expect(result.stopReason).toBe("cancelled");
     expect(session.snapshot().messages).toEqual([]);
-    expect(events.at(-1)).toMatchObject({ type: "run_cancelled" });
+    expect(events.at(-2)).toMatchObject({ type: "run_cancelled" });
+    expect(events.at(-1)).toMatchObject({
+      type: "recovery_available",
+      sourceRunId: result.runId,
+      requiresConfirmation: true,
+      requiresFreshApproval: true,
+      requiresRevalidation: true,
+      stateMayHaveChanged: true,
+      replaysToolCalls: false,
+    });
+    expect(session.recoveryCandidate()).toMatchObject({
+      sourceRunId: result.runId,
+      persistence: "process_local",
+    });
     expect(trajectory.records.at(-1)).toMatchObject({
       recordType: "run_finished",
       stopReason: "cancelled",
     });
+  });
+
+  it("makes a pre-aborted run observably cancelling without invoking the model", async () => {
+    const model = new FakeModel([{ content: "unused", toolCalls: [] }]);
+    const { session } = createSession(model);
+    const events: AgentEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    const controller = new AbortController();
+    controller.abort("cancel before start");
+
+    const result = await session.run("must not execute", {
+      signal: controller.signal,
+    });
+
+    expect(result.stopReason).toBe("cancelled");
+    expect(model.requests).toHaveLength(0);
+    expect(
+      events
+        .filter((event) => event.type === "task_state_changed")
+        .map((event) => event.state),
+    ).toEqual(["running", "cancelling", "cancelled"]);
+  });
+
+  it("cancels approval waiting and exposes mutually exclusive task states", async () => {
+    const execute = vi.fn(async () => ({ output: "must not run" }));
+    const tool: Tool = {
+      permission: {
+        mode: "ask",
+        reason: "workspace_write",
+        summarize: () => "Write one fixture.",
+      },
+      definition: {
+        name: "write_fixture",
+        description: "Test-only write.",
+        inputSchema: { type: "object" },
+      },
+      executionMode: "serial",
+      execute,
+    };
+    const model = new FakeModel([
+      {
+        content: "Waiting for approval.",
+        toolCalls: [{ id: "write-1", name: "write_fixture", input: {} }],
+      },
+    ]);
+    const { session } = createSession(
+      model,
+      {},
+      new ToolRegistry([tool]),
+    );
+    const events: AgentEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    const controller = new AbortController();
+
+    const running = session.run("write only if approved", {
+      signal: controller.signal,
+      approvalCallback: async (_request, options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener(
+            "abort",
+            () => reject(options.signal.reason),
+            { once: true },
+          );
+        }),
+    });
+    await vi.waitFor(() =>
+      expect(
+        events.some(
+          (event) =>
+            event.type === "task_state_changed" &&
+            event.state === "waiting_approval",
+        ),
+      ).toBe(true),
+    );
+    controller.abort("cancel approval");
+    const result = await running;
+
+    expect(result.stopReason).toBe("cancelled");
+    expect(execute).not.toHaveBeenCalled();
+    expect(
+      events
+        .filter((event) => event.type === "task_state_changed")
+        .map((event) => event.state),
+    ).toEqual([
+      "running",
+      "waiting_approval",
+      "cancelling",
+      "cancelled",
+    ]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "approval_resolved",
+        decision: "denied",
+        reason: "cancelled",
+      }),
+    );
+  });
+
+  it("resumes only a current process-local candidate with a new run and fresh approval", async () => {
+    let modelCall = 0;
+    const requestContents: string[][] = [];
+    const model: ModelAdapter = {
+      name: "recovery-model",
+      async complete(request, options = {}) {
+        modelCall += 1;
+        requestContents.push(
+          request.messages.map((message) => message.content),
+        );
+        if (modelCall === 1) {
+          return new Promise((_resolve, reject) => {
+            options.signal?.addEventListener(
+              "abort",
+              () => reject(options.signal?.reason),
+              { once: true },
+            );
+          });
+        }
+        if (modelCall === 2) {
+          return {
+            content: "Re-read before deciding.",
+            toolCalls: [
+              { id: "new-write", name: "write_fixture", input: {} },
+            ],
+          };
+        }
+        return { content: "Recovered safely.", toolCalls: [] };
+      },
+    };
+    const execute = vi.fn(async () => ({ output: "new run only" }));
+    const tool: Tool = {
+      permission: {
+        mode: "ask",
+        reason: "workspace_write",
+        summarize: () => "Write after revalidation.",
+      },
+      definition: {
+        name: "write_fixture",
+        description: "Test-only write.",
+        inputSchema: { type: "object" },
+      },
+      executionMode: "serial",
+      execute,
+    };
+    const { session } = createSession(
+      model,
+      {},
+      new ToolRegistry([tool]),
+    );
+    const events: AgentEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    const controller = new AbortController();
+    const cancelled = session.run("original task", {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(modelCall).toBe(1));
+    controller.abort("cancel first run");
+    const cancelledResult = await cancelled;
+
+    await expect(
+      session.resume("new recovery instruction", {
+        sourceRunId: cancelledResult.runId,
+        confirmed: false,
+      }),
+    ).rejects.toThrow("explicit confirmation");
+    await expect(
+      session.resume("new recovery instruction", {
+        sourceRunId: "stale-run",
+        confirmed: true,
+      }),
+    ).rejects.toThrow("missing or stale");
+
+    let approvals = 0;
+    const recovered = await session.resume("new recovery instruction", {
+      sourceRunId: cancelledResult.runId,
+      confirmed: true,
+      approvalCallback: async (request) => {
+        approvals += 1;
+        return {
+          requestId: request.requestId,
+          callDigest: request.callDigest,
+          decision: "approved",
+        };
+      },
+    });
+
+    expect(recovered.runId).not.toBe(cancelledResult.runId);
+    expect(recovered.stopReason).toBe("completed");
+    expect(approvals).toBe(1);
+    expect(execute).toHaveBeenCalledOnce();
+    expect(session.recoveryCandidate()).toBeUndefined();
+    expect(requestContents[1]?.at(-1)).toContain(
+      "Re-read and revalidate current workspace state",
+    );
+    expect(requestContents[1]?.at(-1)).toContain(
+      "User recovery instruction:\nnew recovery instruction",
+    );
+    expect(
+      events.find(
+        (event) =>
+          event.type === "run_started" &&
+          event.recoveryFromRunId === cancelledResult.runId,
+      ),
+    ).toMatchObject({
+      runId: recovered.runId,
+      recoveryFromRunId: cancelledResult.runId,
+    });
+  });
+
+  it("invalidates an older recovery candidate when ordinary work moves the session forward", async () => {
+    let call = 0;
+    const model: ModelAdapter = {
+      name: "candidate-invalidation-model",
+      async complete(_request, options = {}) {
+        call += 1;
+        if (call === 1) {
+          return new Promise((_resolve, reject) => {
+            options.signal?.addEventListener(
+              "abort",
+              () => reject(options.signal?.reason),
+              { once: true },
+            );
+          });
+        }
+        return { content: "ordinary work completed", toolCalls: [] };
+      },
+    };
+    const { session } = createSession(model);
+    const controller = new AbortController();
+    const cancelled = session.run("cancel me", {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(call).toBe(1));
+    controller.abort();
+    await cancelled;
+    expect(session.recoveryCandidate()).toBeDefined();
+
+    await session.run("new ordinary work");
+
+    expect(session.recoveryCandidate()).toBeUndefined();
+  });
+
+  it("fails closed when a recovery host reuses the cancelled run ID", async () => {
+    let modelStarted = false;
+    const model: ModelAdapter = {
+      name: "duplicate-run-id-model",
+      async complete(_request, options = {}) {
+        modelStarted = true;
+        return new Promise((_resolve, reject) => {
+          options.signal?.addEventListener(
+            "abort",
+            () => reject(options.signal?.reason),
+            { once: true },
+          );
+        });
+      },
+    };
+    const session = new AgentSession(
+      new AgentLoop(
+        model,
+        new ToolRegistry(),
+        new InMemoryTrajectorySink(),
+      ),
+      {
+        sessionIdFactory: () => "duplicate-session",
+        runIdFactory: () => "duplicate-run",
+      },
+    );
+    const controller = new AbortController();
+    const cancelled = session.run("cancel me", {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(modelStarted).toBe(true));
+    controller.abort();
+    await cancelled;
+
+    await expect(
+      session.resume("revalidate and continue", {
+        sourceRunId: "duplicate-run",
+        confirmed: true,
+      }),
+    ).rejects.toThrow("new run ID");
+    expect(session.recoveryCandidate()?.sourceRunId).toBe("duplicate-run");
+  });
+
+  it("retains the recovery candidate when a new instruction fails context preflight", async () => {
+    let modelStarted = false;
+    const model: ModelAdapter = {
+      name: "recovery-preflight-model",
+      async complete(_request, options = {}) {
+        modelStarted = true;
+        return new Promise((_resolve, reject) => {
+          options.signal?.addEventListener(
+            "abort",
+            () => reject(options.signal?.reason),
+            { once: true },
+          );
+        });
+      },
+    };
+    const { session } = createSession(model, { maxContextBytes: 512 });
+    const controller = new AbortController();
+    const cancelled = session.run("short task", {
+      signal: controller.signal,
+    });
+    await vi.waitFor(() => expect(modelStarted).toBe(true));
+    controller.abort();
+    const cancelledResult = await cancelled;
+
+    await expect(
+      session.resume("x".repeat(2_000), {
+        sourceRunId: cancelledResult.runId,
+        confirmed: true,
+      }),
+    ).rejects.toBeInstanceOf(ContextBudgetExceededError);
+    expect(session.recoveryCandidate()?.sourceRunId).toBe(
+      cancelledResult.runId,
+    );
   });
 
   it("keeps prior history on failure and commits a complete max_steps turn", async () => {
@@ -594,6 +934,8 @@ describe("AgentSession", () => {
 
     const maxResult = await maxSession.run("bounded task");
     expect(maxResult.stopReason).toBe("max_steps");
+    expect(maxSession.snapshot().taskState).toBe("interrupted");
+    expect(maxSession.recoveryCandidate()).toBeUndefined();
     expect(maxSession.snapshot().messages).toEqual([
       { role: "user", content: "bounded task" },
       {
