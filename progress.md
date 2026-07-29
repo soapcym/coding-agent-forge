@@ -1,5 +1,20 @@
 # Session Progress Log
 
+## GUI Roadmap G1B Local Core Integration Contract and Host — 2026-07-29
+
+- Status: merged into `main`; source integration preserves the Action 17 live
+  host and the GUI remains FakeModel-only.
+- Added a schema-v1 Project/Session/Event/Cancel contract, a loopback-only
+  trusted local Host, opaque renderer IDs, canonical grant revalidation,
+  mode-0600 persistent vault/owner lock, bounded event polling, exact-run
+  cancellation, and a two-column project/chat renderer.
+- The renderer has no filesystem, environment, provider client, API-key, or
+  grant-vault access. Unexpected approval requests default to deny.
+- Evidence before integration: Node 20.19.5 typecheck and GUI build; 4 focused
+  files / 63 tests; `./init.sh` with 20 files / 301 deterministic offline tests
+  and the FakeModel demo; independent review found no P0/P1/P2/P3.
+- No `.env`, MiniMax, external network, or live provider request was used.
+
 ## Action 17 Explicit Live MiniMax Interactive Host — 2026-07-29
 
 - Status: done; independent read-only security review found no remaining

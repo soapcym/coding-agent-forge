@@ -1,5 +1,25 @@
 # Session Handoff
 
+## GUI G1B Local Core Host — 2026-07-29
+
+- Integrated boundary: `npm run start:gui` starts the loopback-only GUI Host.
+  It always constructs FakeModel and bounded read-only tools; it never reads
+  `.env` or initializes a live provider.
+- The renderer/Core schema is version 1. Renderer requests contain only opaque
+  IDs and bounded display/task data. The Host retains directory selection,
+  canonical grants, AgentLoop, AgentSession, tools, cancellation, and all
+  filesystem/provider boundaries.
+- Persistent grants use a minimal project list plus mode-0600 backend vault.
+  A mode-0600 owner lock fails closed on second or stale ownership; each
+  project operation revalidates canonical device/inode identity.
+- G1B leaves approvals deny-only, sessions/events process-local, and duplicate
+  project basename disambiguation deferred. Next GUI work is G2 timeline and
+  G4 approval UX; Electron remains later roadmap work.
+- Pre-integration evidence: Node 20.19.5 typecheck/build, 4 files / 63 focused
+  tests, `./init.sh` 20 files / 301 deterministic offline tests plus demo, and
+  independent review with no P0/P1/P2/P3. No `.env`, network, MiniMax, or live
+  provider request was used.
+
 ## Action 17 Explicit Live MiniMax Host — 2026-07-29
 
 - Active boundary: `npm run tui:live` is the only explicit live interactive
