@@ -137,8 +137,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-28
-**Session ID:** Action 8 and Action 9 local main integration
-**Active Feature:** None — Action 10 is complete locally; commit/push not authorized
+**Session ID:** Action 11 terminal event streaming renderer
+**Active Feature:** None — Action 11 is complete locally; commit/push not authorized
 
 ## Completed Actions
 
@@ -154,6 +154,7 @@
 - [x] Action 8: offline edit-protocol matrix, runs, raw/aggregate reports, and live authorization gate
 - [x] Action 9: interactive process-local CLI with FakeModel default and cancellable runner boundary
 - [x] Action 10: shared multi-turn AgentSession, safe AgentEvent stream, context boundary, and cancellation protocol
+- [x] Action 11: safe plain/JSON terminal event streaming, bounded backpressure, and failure-isolated cleanup
 
 ## Action 4 Evidence
 
@@ -220,7 +221,8 @@
 
 ## Next Step
 
-1. Review the uncommitted Action 10 boundary.
-2. Do not implement Action 11 streaming UI, Action 12 approval, Action 13
-   tool-policy expansion, persistent resume, or real MiniMax calls in this Action.
-3. Do not commit or push without separate user confirmation.
+1. Review the uncommitted Action 11 boundary.
+2. Keep Action 12 approval, Action 13 tool-policy expansion, provider token
+   streaming, fullscreen TUI, persistent resume, and real MiniMax calls outside
+   this Action.
+3. Do not commit, merge, or push without separate user confirmation.

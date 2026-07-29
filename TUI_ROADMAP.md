@@ -132,22 +132,22 @@
 
 ## Action 11：终端呈现与流式体验
 
-**状态：** 计划中
+**状态：** 已完成基于 Action 10 AgentEvent 的非全屏基础版；审批呈现等待 Action 12/13 的正式事件契约
 
-**一句目标：** 在不改变 AgentLoop、安全策略和证据语义的前提下，为模型文本、工具调用、审批和终态提供稳定、可降级的流式终端体验。
+**一句目标：** 在不改变 AgentLoop、安全策略和证据语义的前提下，消费共享安全事件流，为模型、工具和终态提供稳定、可降级的终端呈现。
 
 ### 前置依赖
 
 - Action 9 的 CLI 输入循环。
 - Action 10 的 session 状态。
-- Action 12 的审批事件模型。
-- Action 13 的工具事件与结构化结果。
+- Action 12 的审批事件模型是后续审批呈现依赖，本 Action 不提前定义权限语义。
+- Action 13 的扩展工具结果是后续适配点；当前只消费 Action 10 的安全工具 metadata。
 
 ### 范围内实现清单
 
-- 定义 provider-neutral UI event stream，而不是让 renderer 直接依赖某个模型 SDK。
-- 分开展示模型文本、thinking 状态提示、工具请求、工具结果、审批等待、错误与最终 stop reason。
-- 实现非全屏基础 renderer，再选择性加入全屏 TUI renderer。
+- 直接消费 provider-neutral `AgentEvent`，不让 renderer 依赖模型 SDK 或私有 provider state。
+- 分开展示模型请求/响应、模型文本、工具请求、工具结果、错误与最终 stop reason。
+- 实现非全屏基础 renderer；全屏 TUI 及其 raw-mode 生命周期保留为后续可选层。
 - 支持 resize、窄终端、无颜色、非 TTY、重定向输出和 Unicode 宽度。
 - 对来自模型/工具的控制字符和 ANSI escape 做转义或过滤。
 - 为高频 token/event 做节流与背压，确保 renderer 不阻塞核心执行。
@@ -157,6 +157,7 @@
 ### 明确非目标与安全边界
 
 - 流式显示不等于把不完整模型输出作为最终答案或工具参数执行。
+- 当前是共享事件级流式呈现，不宣称 provider token delta streaming。
 - renderer 不拥有权限决策、工具执行或 session 持久化。
 - 不展示密钥、请求头、未脱敏 provider state 或完整敏感工具输出。
 - 不保证所有终端模拟器视觉完全一致；必须提供 plain fallback。
@@ -164,12 +165,13 @@
 
 ### 验收标准
 
-- [ ] 相同 UI event 序列在 plain renderer 中产生稳定输出。
-- [ ] 中途 resize、无颜色和非 TTY 模式不崩溃。
-- [ ] ANSI/control-sequence 注入不能改变终端结构或伪造审批提示。
-- [ ] 工具调用、等待审批、拒绝、取消和终态在 UI 上可区分。
-- [ ] renderer 失败不会绕过权限，也不会改变 AgentLoop 结果。
-- [ ] 退出后终端模式被恢复。
+- [x] 相同 AgentEvent 序列在 plain renderer 中产生稳定输出，并提供有效 JSON 行模式。
+- [x] 基础 renderer 不读取宽度、不启用颜色或 raw/fullscreen 状态，resize、窄终端、非 TTY 与重定向使用同一降级路径。
+- [x] ANSI、C0/C1、行分隔符和 bidi control 注入不能改变终端结构。
+- [x] 当前共享事件中的模型、工具调用/结果、错误、取消和终态可区分。
+- [ ] 等待审批与拒绝的真实呈现等待 Action 12/13 事件契约；本 Action 不伪造审批状态。
+- [x] renderer 入队、调度、输出、flush、close 或退订失败不会改变 AgentLoop 结果或权限。
+- [x] 基础 renderer 不修改终端模式，并在每次 run 后 flush、退订和 close。
 
 ### 建议测试类型
 

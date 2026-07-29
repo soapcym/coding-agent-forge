@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 
 import { AgentLoop } from "../src/agent/agent-loop.js";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../src/cli/agent-runner.js";
 import { ReadlineTerminal } from "../src/cli/readline-terminal.js";
 import { runInteractiveCli, writeAgentResult } from "../src/cli/repl.js";
+import type { CliEventRenderer } from "../src/cli/event-renderer.js";
 import type {
   CliAgentRunner,
   CliReadResult,
@@ -16,6 +17,7 @@ import type {
 import type { AgentResult } from "../src/core/types.js";
 import { FakeModel } from "../src/models/fake-model.js";
 import { AgentSession } from "../src/session/agent-session.js";
+import { echoTool } from "../src/tools/echo-tool.js";
 import { ToolRegistry } from "../src/tools/tool-registry.js";
 import { InMemoryTrajectorySink } from "../src/trajectory/trajectory.js";
 
@@ -103,6 +105,39 @@ describe("interactive CLI", () => {
     terminal.close();
     await expect(terminal.read("agent> ")).resolves.toEqual({ type: "eof" });
     expect(rendered).toBe("agent> agent> ");
+  });
+
+  it("removes writable drain listeners when renderer backpressure is cancelled", async () => {
+    const input = new PassThrough();
+    let finishWrite: (() => void) | undefined;
+    const output = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _encoding, callback) {
+        finishWrite = callback;
+      },
+    }) as Writable & { isTTY?: boolean };
+    const terminal = new ReadlineTerminal({
+      input,
+      output,
+      terminal: false,
+    });
+    const controller = new AbortController();
+
+    expect(terminal.write("blocked output")).toBe(false);
+    const waiting = terminal.waitForDrain(controller.signal);
+    expect(output.listenerCount("drain")).toBe(1);
+    expect(output.listenerCount("close")).toBe(1);
+    expect(output.listenerCount("error")).toBe(1);
+    controller.abort(new Error("renderer abandoned"));
+
+    await expect(waiting).rejects.toThrow("renderer abandoned");
+    expect(output.listenerCount("drain")).toBe(0);
+    expect(output.listenerCount("close")).toBe(0);
+    expect(output.listenerCount("error")).toBe(0);
+    finishWrite?.();
+    terminal.close();
+    input.destroy();
+    output.destroy();
   });
 
   it("handles help, clear, reset, invalid command arguments, and exit", async () => {
@@ -216,6 +251,205 @@ describe("interactive CLI", () => {
     expect(terminal.writes).toContain(
       "Started a new process-local AgentSession.",
     );
+  });
+
+  it("streams shared Session events and removes the presentation subscription after the task", async () => {
+    const model = new FakeModel(
+      [
+        {
+          content: "checking with a tool",
+          toolCalls: [
+            {
+              id: "provider-controlled-id",
+              name: "echo",
+              input: { text: "private tool output" },
+            },
+          ],
+        },
+        { content: "streamed offline answer", toolCalls: [] },
+        { content: "later answer", toolCalls: [] },
+      ],
+      { repeatLastResponse: true },
+    );
+    const session = new AgentSession(
+      new AgentLoop(
+        model,
+        new ToolRegistry([echoTool]),
+        new InMemoryTrajectorySink(),
+      ),
+      {
+        sessionIdFactory: () => "stream-session",
+        runIdFactory: () => "stream-run",
+        nowFactory: () => new Date("2026-07-28T00:00:00.000Z"),
+      },
+    );
+    const terminal = new FakeTerminal([
+      { type: "line", value: "stream this" },
+      { type: "line", value: "exit" },
+    ]);
+
+    await runInteractiveCli({
+      runner: createAgentSessionRunner(session),
+      terminal,
+      showBanner: false,
+    });
+
+    expect(terminal.writes).toContain(
+      "[event 0] run started; context_messages=0",
+    );
+    expect(terminal.writes).toContain(
+      "[event 4] tool requested; id=tool-1-1; name=echo",
+    );
+    expect(terminal.writes).toContain(
+      "[event 5] tool succeeded; id=tool-1-1; name=echo",
+    );
+    expect(terminal.writes).toContain(
+      "[event 8] assistant: streamed offline answer",
+    );
+    expect(terminal.writes).toContain(
+      "[event 9] run completed; stop_reason=completed; steps=2",
+    );
+    expect(terminal.writes).toContain(
+      "Final answer: streamed offline answer",
+    );
+    expect(terminal.writes.join("\n")).not.toContain("private tool output");
+    expect(terminal.writes.join("\n")).not.toContain("provider-controlled-id");
+
+    const writesAfterCli = terminal.writes.length;
+    await session.run("run after the CLI unsubscribed");
+    expect(terminal.writes).toHaveLength(writesAfterCli);
+  });
+
+  it("keeps Session results unchanged when an injected renderer fails", async () => {
+    const model = new FakeModel([
+      { content: "committed answer", toolCalls: [] },
+    ]);
+    const session = new AgentSession(
+      new AgentLoop(
+        model,
+        new ToolRegistry(),
+        new InMemoryTrajectorySink(),
+      ),
+    );
+    const terminal = new FakeTerminal([
+      { type: "line", value: "complete despite renderer" },
+      { type: "line", value: "exit" },
+    ]);
+    const failingRenderer: CliEventRenderer = {
+      enqueue() {
+        throw new Error("renderer failure");
+      },
+      async flush() {
+        throw new Error("renderer flush failure");
+      },
+      async close() {
+        throw new Error("renderer close failure");
+      },
+    };
+
+    await runInteractiveCli({
+      runner: createAgentSessionRunner(session),
+      terminal,
+      showBanner: false,
+      createEventRenderer: () => failingRenderer,
+    });
+
+    expect(session.snapshot().messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "committed answer",
+    });
+    expect(terminal.writes).toContain("Final answer: committed answer");
+    expect(terminal.writes.at(-1)).toBe("Goodbye.");
+  });
+
+  it("falls back to the bounded result summary when an event source omits a terminal event", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "compatibility task" },
+      { type: "line", value: "exit" },
+    ]);
+    const runner: CliAgentRunner = {
+      async run() {
+        return result({ finalAnswer: "compatibility answer" });
+      },
+      subscribe() {
+        return () => undefined;
+      },
+    };
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    expect(terminal.writes).toContain(
+      "Final answer: compatibility answer",
+    );
+    expect(terminal.writes).toContain("Status: completed");
+  });
+
+  it("does not wait indefinitely for renderer flush or close", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "bounded renderer lifecycle" },
+      { type: "line", value: "exit" },
+    ]);
+    const renderer: CliEventRenderer = {
+      enqueue() {},
+      async flush() {
+        return new Promise<void>(() => undefined);
+      },
+      async close() {
+        return new Promise<void>(() => undefined);
+      },
+      abandon: vi.fn(),
+    };
+    const runner: CliAgentRunner = {
+      async run() {
+        return result({ finalAnswer: "safe result" });
+      },
+      subscribe() {
+        return () => undefined;
+      },
+    };
+
+    await runInteractiveCli({
+      runner,
+      terminal,
+      showBanner: false,
+      rendererFlushTimeoutMs: 1,
+      createEventRenderer: () => renderer,
+    });
+
+    expect(renderer.abandon).toHaveBeenCalledOnce();
+    expect(terminal.writes).toContain("Final answer: safe result");
+    expect(terminal.writes.at(-1)).toBe("Goodbye.");
+  });
+
+  it("closes a created renderer when event subscription setup fails", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "subscription failure" },
+      { type: "line", value: "exit" },
+    ]);
+    const close = vi.fn(async () => undefined);
+    const renderer: CliEventRenderer = {
+      enqueue() {},
+      async flush() {},
+      close,
+    };
+    const runner: CliAgentRunner = {
+      async run() {
+        return result({ finalAnswer: "fallback result" });
+      },
+      subscribe() {
+        throw new Error("subscription failed");
+      },
+    };
+
+    await runInteractiveCli({
+      runner,
+      terminal,
+      showBanner: false,
+      createEventRenderer: () => renderer,
+    });
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(terminal.writes).toContain("Final answer: fallback result");
   });
 
   it("sends ordinary text through an AgentLoop runner backed by FakeModel", async () => {
@@ -380,5 +614,36 @@ describe("interactive CLI", () => {
       "Run ID: cli-run",
       "Error: Agent reported a failure.",
     ]);
+  });
+
+  it("sanitizes plain and JSON result summaries without exposing raw model controls or credentials", () => {
+    const malicious = result({
+      runId: "run\u001b[2J\u200f-id",
+      finalAnswer: "Authorization: Bearer SUPERSECRET\n\u009b31mforged",
+    });
+    const plainTerminal = new FakeTerminal([]);
+    const jsonTerminal = new FakeTerminal([]);
+
+    writeAgentResult(malicious, plainTerminal);
+    writeAgentResult(malicious, jsonTerminal, "json");
+
+    const plain = plainTerminal.writes.join("\n");
+    expect(plain).not.toContain("SUPERSECRET");
+    expect(plain).not.toContain("\u001b");
+    expect(plain).not.toContain("\u009b");
+    expect(plain).toContain("\\u{001b}[2J\\u{200f}-id");
+
+    expect(jsonTerminal.writes).toHaveLength(1);
+    const parsed = JSON.parse(jsonTerminal.writes[0] ?? "") as {
+      type: string;
+      finalAnswer: string;
+      finalAnswerRedacted: boolean;
+      runId: string;
+    };
+    expect(parsed.type).toBe("result_summary");
+    expect(parsed.finalAnswer).not.toContain("SUPERSECRET");
+    expect(parsed.finalAnswer).toContain("\\u{000a}\\u{009b}31mforged");
+    expect(parsed.finalAnswerRedacted).toBe(true);
+    expect(parsed.runId).toBe("run\\u{001b}[2J\\u{200f}-id");
   });
 });

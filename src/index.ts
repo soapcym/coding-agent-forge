@@ -24,6 +24,17 @@ export type {
   AgentEventPayload,
   SanitizedEventText,
 } from "./session/events.js";
+export {
+  BufferedAgentEventRenderer,
+  escapeUnsafeTerminalCodePoints,
+  formatAgentEvent,
+} from "./cli/event-renderer.js";
+export type {
+  BufferedAgentEventRendererOptions,
+  CliEventOutput,
+  CliEventOutputMode,
+  CliEventRenderer,
+} from "./cli/event-renderer.js";
 export type * from "./core/types.js";
 export { FakeModel } from "./models/fake-model.js";
 export {

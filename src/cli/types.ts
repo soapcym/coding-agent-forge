@@ -1,4 +1,5 @@
 import type { AgentResult } from "../core/types.js";
+import type { AgentEventListener } from "../session/events.js";
 
 export interface CliRunOptions {
   signal: AbortSignal;
@@ -12,6 +13,7 @@ export interface CliAgentRunner {
   run(task: string, options: CliRunOptions): Promise<AgentResult>;
   reset?(): void | Promise<void>;
   newSession?(): void | Promise<void>;
+  subscribe?(listener: AgentEventListener): () => void;
 }
 
 export type CliReadResult =
@@ -25,7 +27,8 @@ export type CliReadResult =
  */
 export interface CliTerminal {
   read(prompt: string): Promise<CliReadResult>;
-  write(text: string): void;
+  write(text: string): boolean | void;
+  waitForDrain?(signal?: AbortSignal): Promise<void>;
   clear(): void;
   close(): void;
   setInterruptHandler(handler: (() => void) | undefined): void;
