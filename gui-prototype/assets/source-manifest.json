@@ -1,21 +1,29 @@
 {
   "schemaVersion": 1,
   "sources": {
-    "app.ts": "093f44b953b7090a5590ac4f6d6f6322f70761285f81993a5cf09da398d6c6e0",
+    "app.ts": "86f3d4692aa944b7d0b3ce818fc2a94f253d89337efb6b02b3d20ab9ebb4ede1",
     "contract.ts": "b5b910f4158b76154d84579828e0d09db304e944e687bbc6a2e07618a57e0fbe",
+    "core-contract.ts": "dc01d6469caa4eb1e7f9ef89389d39b7e332adc5af9a253e20f3245520cfbbe5",
+    "core-state.ts": "e02ed46d8796b6d7bcd60a334bf2bc0b64acf3bd1882a5b5d4cad94a64d8ec43",
+    "core-view.ts": "b81918df8029e24226625268b7614921140fddb2f46dab6a0279c65fe68a1515",
     "decode.ts": "33f4f1ca2878bc3f614f3f3c63902d5dd301a4dd03b1db4d9d75e0b0697fd3ef",
     "dom-renderer.ts": "6ffe6245967cc8431864991b1c89eeab8fc9f47434a1c7fdb2fca4c81bda09c8",
     "fixtures.ts": "03c4c369df0f198e756224b1b183ab7d11ba2a6f604ff1d91f74fff5ee2b41f1",
     "state.ts": "9f13096b65e65cef90c098d32375263e3447ffbc8c7dbc698c36b751d9639f36",
+    "transport.ts": "0d65be67c7febbd0ed2ac2a57aa7d9d9808e2c599e343fbff4744b6320382921",
     "view.ts": "6a9ca0c24e274574373214277a9c9f6a8b62c60977b58c9d31d0ca1c8f9c3854"
   },
   "outputs": {
-    "app.js": "15fa21ab0407aecd5aea0c0779b2c1395941f42072a20c7441af472820e7849b",
+    "app.js": "ac9be6c263861c638d559cbf82ba6020ad4bfa6d27780682aad5ddbaea9b3cdb",
     "contract.js": "9c28f3858d09567a80e3b697dd0ae6fa4768a76e9f3c4ae6bd0c821ce8760215",
+    "core-contract.js": "351555dcf4d872e466526c929c99c620fe18f64f32fabc1a6d691821e5eadd89",
+    "core-state.js": "00ea0c966a09659d57fd404a5df29f61eaee010ef0cfbca5a0885dc6bfaa3984",
+    "core-view.js": "89f6fbad213fc661be7847746ef5a0f43ef8c300428c54e61667b89adbeadd45",
     "decode.js": "63d7c1d3b6280ab0e5d120654b0ae1d2cfebbaa2afd7253e6c135599f7c46cec",
     "dom-renderer.js": "49e150e787e69674419b19672ff84eef1210a7d927f06e720cf480c5a5bbc141",
     "fixtures.js": "b65b6038e7b47494ab688cd2d5a71c03ad1787dd67ba4a8e9e49f7aba27f6e5a",
     "state.js": "48bacc4536f7ad1608d1fea35d20ab67e9a9d4889fa434b597b6eecc09e91c15",
+    "transport.js": "9f4e6d657fef60d93c89f932dc675ece9acd0926ffda0c6fd81e4583194373a2",
     "view.js": "89291dfa7548ff795a12997fff639c9456e7ad4a8ed33fbe962c92d6dfee15cd"
   }
 }

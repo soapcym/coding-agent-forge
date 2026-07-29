@@ -116,7 +116,8 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 
 ## G1：Core Integration Contract 与本地 GUI Shell
 
-**状态：** G1A fixture Web 原型已完成（2026-07-28）；G1B 真实 Core 接入等待 Action 10/12
+**状态：** G1A fixture Web 原型已完成（2026-07-28）；G1B 本地
+FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 **目标：** 固定 GUI 与 Agent Core 的最小版本化契约，并用两栏本地 Web UI 原型完成“添加/切换项目—提交任务—接收事件—显示终态”的 MVP 基础闭环。
 
@@ -136,6 +137,31 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
   未知 event、字段 allowlist、文本转义、按钮/禁用状态、空态和项目切换视觉
   隔离。真实 session、目录授权/持久化、取消、审批和 Core event stream 属于
   G1B，继续等待 Action 10/12。
+
+### G1B Core Host 证据与边界
+
+- 共享 schema-v1 contract 覆盖 Project grant、Session create/reset、Task、
+  Event poll 和 Cancel；request/response/event 对未知 version/type、缺失字段和
+  extra field 均 fail closed。
+- 受信任 Host 独占 macOS 原生目录 picker、canonical path、device/inode
+  identity、FakeModel、AgentLoop、只读 ToolRegistry、AgentSession 和
+  AbortController。renderer 只持有 opaque id 与最小显示信息，没有 `path` /
+  `cwd` 请求字段。
+- 最小 project list 与 mode-0600 backend grant vault 分离持久化；每次
+  project/session/task/event/cancel 操作都重新校验 grant 与目录身份。伪造、
+  过期、撤销、移动和损坏数据 fail closed。
+- 持久 store 由 mode-0600 owner lock 保证单 Host；shutdown 先停止 HTTP，
+  等待 mutation barrier，再释放匹配 token。崩溃遗留 lock 不自动接管，需人工
+  核验清理，从而避免跨进程授权快照丢失。
+- 两栏 renderer 已接通“添加/切换项目—创建 session—提交 task—消费共享
+  AgentEvent 投影—显示 FakeModel 终态”闭环。重复事件忽略，gap 停止接收并
+  显式报错；reset 创建新 session cursor，旧终态证据由 Host 保留。
+- local HTTP Host 仅绑定 `127.0.0.1`，并校验 exact Host/Origin、JSON、
+  bounded body 与随机 HttpOnly SameSite capability cookie。CSP 仅允许同源
+  Core 请求和静态资源。
+- G1B 不提供 allow 审批；Host 对意外 ask 默认 deny。renderer bundle 不含
+  provider client、API key、ToolRegistry、Node filesystem 或 grant vault。
+  默认未读取 `.env`、未调用 MiniMax。
 
 ### 前置依赖
 
@@ -186,21 +212,21 @@ GUI MVP 的完成线是 **G1 → G2 → G4**，其中真实 Shell/受控命令�
 
 ### 验收标准
 
-- [ ] 可通过受信任目录选择流程添加一个目录，并在 Projects 左栏看到项目名和授权状态。
-- [ ] 可添加多个已授权目录并切换当前项目，session/task 不会串到其他项目。
-- [ ] 重启本地 GUI host 后可恢复已授权项目列表；持久数据只有显示名和 backend 授权目录引用，不含 API key。
-- [ ] 可在当前项目新建会话；重置会话需确认、保留旧 run 证据并由 Core 创建新 session。
-- [ ] FakeModel 下可在当前项目提交一条 Agent task，按 sequence 显示用户输入、Agent 事件和最终输出。
-- [ ] 运行状态来自 Core event；运行中可使用停止按钮请求 Core 取消并显示真实 stop reason。
-- [ ] 两栏之外不存在文件树、diff/终端/trajectory 右侧栏、复杂 tab、Git 视图或插件市场。
-- [ ] renderer 提交任意路径、伪造/过期 grant id 或已撤销目录时，Core fail closed。
-- [ ] Core 在有效 grant 下仍重新执行 workspace containment 与权限检查。
-- [ ] CLI/TUI 与 GUI 使用同一 Core event 类型，没有复制业务模型。
-- [ ] renderer bundle 中不存在模型凭据、provider client 或 ToolRegistry 实现。
-- [ ] 未知 schema、重复/乱序事件和断线均有确定性行为。
-- [ ] GUI 关闭或刷新不会让 Core 自动批准工具。
-- [ ] 本地 host 初始化失败时不调用模型或工具。
-- [ ] live model 没有被静默启用。
+- [x] 可通过受信任目录选择流程添加一个目录，并在 Projects 左栏看到项目名和授权状态。
+- [x] 可添加多个已授权目录并切换当前项目，session/task 不会串到其他项目。
+- [x] 重启本地 GUI host 后可恢复已授权项目列表；持久数据只有显示名和 backend 授权目录引用，不含 API key。
+- [x] 可在当前项目新建会话；重置会话需确认、保留旧 run 证据并由 Core 创建新 session。
+- [x] FakeModel 下可在当前项目提交一条 Agent task，按 sequence 显示用户输入、Agent 事件和最终输出。
+- [x] 运行状态来自 Core event；运行中可使用停止按钮请求 Core 取消并显示真实 stop reason。
+- [x] 两栏之外不存在文件树、diff/终端/trajectory 右侧栏、复杂 tab、Git 视图或插件市场。
+- [x] renderer 提交任意路径、伪造/过期 grant id 或已撤销目录时，Core fail closed。
+- [x] Core 在有效 grant 下仍重新执行 workspace containment 与权限检查。
+- [x] CLI/TUI 与 GUI 使用同一 Core event 类型，没有复制业务模型。
+- [x] renderer bundle 中不存在模型凭据、provider client 或 ToolRegistry 实现。
+- [x] 未知 schema、重复/乱序事件和断线均有确定性行为。
+- [x] GUI 关闭或刷新不会让 Core 自动批准工具。
+- [x] 本地 host 初始化失败时不调用模型或工具。
+- [x] live model 没有被静默启用。
 
 ### 建议测试
 

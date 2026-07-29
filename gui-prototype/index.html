@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     />
     <meta name="color-scheme" content="light" />
-    <title>Agent GUI Fixture Prototype</title>
+    <title>Agent GUI Local Host</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <noscript>此 fixture 原型需要本地 JavaScript，但不会连接网络或 Core。</noscript>
-    <div id="app" aria-busy="true">正在加载本地 fixture…</div>
+    <noscript>此本地 GUI 需要 JavaScript，只连接同源本地 Core Host。</noscript>
+    <div id="app" aria-busy="true">正在连接本地 Core Host…</div>
     <script type="module" src="./assets/app.js"></script>
   </body>
 </html>

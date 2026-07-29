@@ -1,52 +1,78 @@
-import { LocalFixtureTransport } from "./fixtures.js";
+import { buildCoreGuiView } from "./core-view.js";
 import {
-  createGuiAppState,
-  reduceGuiState,
-  type GuiAction,
-  type GuiAppState,
-} from "./state.js";
+  applyCoreEvents,
+  createCoreGuiState,
+  mergeCoreSnapshot,
+  selectCoreProject,
+  selectedCoreProject,
+  setEventGapFailure,
+  setHostFailure,
+  setSelectedNotice,
+  updateSelectedDraft,
+  type CoreGuiState,
+} from "./core-state.js";
 import { mountGuiView } from "./dom-renderer.js";
-import { buildGuiView } from "./view.js";
+import { GuiTransportError, HttpGuiTransport } from "./transport.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
   throw new Error("Missing GUI prototype root.");
 }
 
-let state: GuiAppState;
+const transport = new HttpGuiTransport();
+let state: CoreGuiState = {
+  projects: [],
+  connection: "disconnected",
+};
+let pollInFlight = false;
 
 function render(focusKey?: string): void {
-  mountGuiView(root!, buildGuiView(state));
+  mountGuiView(root!, buildCoreGuiView(state));
   root?.removeAttribute("aria-busy");
   if (focusKey !== undefined) {
-    const focusTarget = Array.from(
+    const target = Array.from(
       root?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [],
     ).find((element) => element.dataset.focusKey === focusKey);
-    focusTarget?.focus();
+    target?.focus();
   }
 }
 
-function dispatch(action: GuiAction, focusKey?: string): void {
-  state = reduceGuiState(state, action);
-  render(focusKey);
+async function refreshSnapshot(): Promise<void> {
+  const data = await transport.command({ command: "get_snapshot" });
+  if (data.kind !== "snapshot") {
+    throw new Error("Unexpected Core Host response.");
+  }
+  state =
+    state.projects.length === 0
+      ? createCoreGuiState(data.snapshot)
+      : mergeCoreSnapshot(state, data.snapshot);
+}
+
+async function runAction(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    const message =
+      error instanceof GuiTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地 Core Host 操作失败。";
+    state =
+      error instanceof GuiTransportError &&
+      error.code === "EVENT_GAP"
+        ? setEventGapFailure(state, message)
+        : setHostFailure(state, message);
+  }
+  render();
 }
 
 root.addEventListener("input", (event) => {
   const target = event.target;
-  if (target instanceof HTMLTextAreaElement && target.dataset.role === "task-input") {
-    state = reduceGuiState(state, { type: "set-draft", value: target.value });
-    const send = root.querySelector<HTMLButtonElement>(
-      '[data-focus-key="send"]',
-    );
-    if (send !== null) {
-      const selected = state.projects.find(
-        (project) => project.id === state.selectedProjectId,
-      );
-      const active =
-        selected?.runState === "running" ||
-        selected?.runState === "waiting-approval";
-      send.disabled = active || target.value.trim().length === 0;
-    }
+  if (
+    target instanceof HTMLTextAreaElement &&
+    target.dataset.role === "task-input"
+  ) {
+    state = updateSelectedDraft(state, target.value);
+    render("task-input");
   }
 });
 
@@ -60,42 +86,178 @@ root.addEventListener("click", (event) => {
     return;
   }
   const action = button.dataset.action;
-  const focusKey = button.dataset.focusKey;
+  if (action === "request-add-directory") {
+    void runAction(async () => {
+      const data = await transport.command({
+        command: "request_project_grant",
+      });
+      if (data.kind !== "project_granted") {
+        throw new Error("Unexpected grant response.");
+      }
+      await refreshSnapshot();
+    });
+    return;
+  }
   if (action === "select-project") {
-    const projectId = button.dataset.projectId;
-    if (projectId !== undefined) {
-      dispatch({ type: "select-project", projectId }, focusKey);
+    const project = state.projects.find(
+      (candidate) =>
+        candidate.projectId === button.dataset.projectId,
+    );
+    if (!project) {
+      return;
     }
+    void runAction(async () => {
+      const data = await transport.command({
+        command: "select_project",
+        projectId: project.projectId,
+        grantId: project.grantId,
+      });
+      if (data.kind !== "project_selected") {
+        throw new Error("Unexpected project response.");
+      }
+      state = selectCoreProject(state, project.projectId);
+      await refreshSnapshot();
+    });
+    return;
+  }
+  const project = selectedCoreProject(state);
+  if (!project) {
+    return;
+  }
+  if (action === "request-new-session") {
+    void runAction(async () => {
+      const data = await transport.command({
+        command: "create_session",
+        projectId: project.projectId,
+        grantId: project.grantId,
+      });
+      if (data.kind !== "session_created") {
+        throw new Error("Unexpected session response.");
+      }
+      await refreshSnapshot();
+    });
     return;
   }
   if (
-    action === "request-add-directory" ||
-    action === "request-stop" ||
-    action === "request-new-session" ||
-    action === "request-reset-session"
+    action === "request-reset-session" &&
+    project.session &&
+    window.confirm("确认重置当前 session？旧 run 终态证据将由 Core 保留。")
   ) {
-    dispatch({ type: action }, focusKey);
+    void runAction(async () => {
+      const data = await transport.command({
+        command: "reset_session",
+        projectId: project.projectId,
+        grantId: project.grantId,
+        sessionId: project.session!.sessionId,
+        confirmed: true,
+      });
+      if (data.kind !== "session_reset") {
+        throw new Error("Unexpected reset response.");
+      }
+      await refreshSnapshot();
+    });
+    return;
+  }
+  if (
+    action === "request-stop" &&
+    project.session?.currentRunId
+  ) {
+    void runAction(async () => {
+      const data = await transport.command({
+        command: "cancel_run",
+        projectId: project.projectId,
+        grantId: project.grantId,
+        sessionId: project.session!.sessionId,
+        runId: project.session!.currentRunId!,
+      });
+      if (data.kind !== "cancel_requested") {
+        throw new Error("Unexpected cancel response.");
+      }
+      state = setSelectedNotice(state, "Core 已接收停止请求。");
+    });
   }
 });
 
 root.addEventListener("submit", (event) => {
   const target = event.target;
-  if (target instanceof HTMLFormElement && target.dataset.role === "composer") {
-    event.preventDefault();
-    dispatch({ type: "request-send" }, "task-input");
+  if (
+    !(target instanceof HTMLFormElement) ||
+    target.dataset.role !== "composer"
+  ) {
+    return;
   }
+  event.preventDefault();
+  const project = selectedCoreProject(state);
+  if (!project?.session || project.draft.trim().length === 0) {
+    return;
+  }
+  const task = project.draft;
+  void runAction(async () => {
+    const data = await transport.command({
+      command: "submit_task",
+      projectId: project.projectId,
+      grantId: project.grantId,
+      sessionId: project.session!.sessionId,
+      task,
+    });
+    if (data.kind !== "task_accepted") {
+      throw new Error("Unexpected task response.");
+    }
+    state = updateSelectedDraft(state, "");
+    state = setSelectedNotice(state, "任务已由 Core 接收，等待事件。");
+  });
 });
 
-const transport = new LocalFixtureTransport();
-transport
-  .load()
-  .then((snapshot) => {
-    state = createGuiAppState(snapshot);
+async function pollSelectedProject(): Promise<void> {
+  if (pollInFlight || state.connection === "event-gap") {
+    return;
+  }
+  const project = selectedCoreProject(state);
+  if (!project?.session) {
+    return;
+  }
+  pollInFlight = true;
+  try {
+    const data = await transport.command({
+      command: "poll_events",
+      projectId: project.projectId,
+      grantId: project.grantId,
+      sessionId: project.session.sessionId,
+      afterSequence: project.lastSequence,
+    });
+    if (data.kind !== "events") {
+      throw new Error("Unexpected events response.");
+    }
+    if (data.events.length > 0) {
+      state = applyCoreEvents(state, project.projectId, data.events);
+      render();
+    }
+  } catch (error) {
+    const message =
+      error instanceof GuiTransportError
+        ? `${error.code}: ${error.message}`
+        : "Core event stream 不可用。";
+    state =
+      error instanceof GuiTransportError &&
+      error.code === "EVENT_GAP"
+        ? setEventGapFailure(state, message)
+        : setHostFailure(state, message);
     render();
-  })
+  } finally {
+    pollInFlight = false;
+  }
+}
+
+refreshSnapshot()
+  .then(() => render())
   .catch(() => {
-    root.removeAttribute("aria-busy");
-    root.textContent =
-      "Fixture 初始化失败。未调用模型、工具、文件系统或 Core host。";
-    root.setAttribute("role", "alert");
+    state = setHostFailure(
+      state,
+      "Core Host 初始化失败；未调用模型、工具或文件系统。",
+    );
+    render();
   });
+
+window.setInterval(() => {
+  void pollSelectedProject();
+}, 300);

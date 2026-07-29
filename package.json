@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:gui": "node gui-prototype/build.mjs",
+    "start:gui": "npm run build:gui && tsx src/gui-host/main.ts",
     "demo": "tsx src/demo.ts",
     "replay": "tsx src/replay-cli.ts",
     "experiment:offline": "tsx src/evaluation/edit-protocol-cli.ts",

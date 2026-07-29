@@ -578,3 +578,33 @@ entry checks, FakeModel demo, read-only replay, SHA-256 manifest, and packaged
 offline gate. Live-provider modules are excluded from the candidate; MiniMax is
 always recorded as unauthorized and not run. The candidate is private and
 `UNLICENSED`; npm publish, tag, remote release, merge, and push are not implied.
+
+## Local FakeModel GUI Host
+
+GUI Roadmap G1B adds a loopback-only local Web Host over the same
+`AgentSession` and safe `AgentEvent` Core used by the CLI/TUI:
+
+```bash
+nvm use
+npm run start:gui
+```
+
+The renderer can request a trusted native directory picker, select an authorized
+project, create/reset a process-local session, submit a task, poll ordered Core
+events, and cancel the exact active run. Its versioned schema contains only
+opaque project/grant/session/run identifiers and bounded display data; no
+renderer request accepts `path` or `cwd`.
+
+The Host stores the minimal project list separately from a mode-0600 backend
+grant vault and revalidates canonical path plus directory device/inode before
+each project-scoped operation. It owns FakeModel, AgentLoop, the existing
+read-only ToolRegistry, trajectory, and cancellation controller. The browser
+bundle contains none of those implementations or any live-provider setup.
+One mode-0600 owner lock allows only one Host to mutate a persistent grant
+store; shutdown drains HTTP and in-flight mutations before releasing its token.
+A crash-stale lock fails closed for manual recovery instead of being
+automatically taken over.
+Unknown schemas/fields fail closed, event duplicates are ignored, gaps are
+explicit, and ask-capable tools are denied by default. The HTTP transport binds
+`127.0.0.1` and requires exact Host/Origin plus a random HttpOnly same-site
+capability cookie. G1B does not read `.env` or enable MiniMax.

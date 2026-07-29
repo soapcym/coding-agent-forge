@@ -1,0 +1,88 @@
+import { GUI_CORE_SCHEMA_VERSION, decodeGuiCoreResponse, } from "./core-contract.js";
+export class GuiTransportError extends Error {
+    code;
+    constructor(code, message) {
+        super(message);
+        this.code = code;
+        this.name = "GuiTransportError";
+    }
+}
+export class HttpGuiTransport {
+    async command(input) {
+        const requestId = `request-${crypto.randomUUID()}`;
+        let response;
+        try {
+            response = await fetch("/api/core", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    schemaVersion: GUI_CORE_SCHEMA_VERSION,
+                    requestId,
+                    ...input,
+                }),
+            });
+        }
+        catch {
+            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 不可用。");
+        }
+        if (!response.ok) {
+            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 拒绝了连接。");
+        }
+        let raw;
+        try {
+            raw = await response.json();
+        }
+        catch {
+            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 返回了无效响应。");
+        }
+        let decoded;
+        try {
+            decoded = decodeGuiCoreResponse(raw);
+        }
+        catch {
+            throw new GuiTransportError("UNKNOWN_SCHEMA", "本地 Core Host 协议无效或版本不受支持。");
+        }
+        if (decoded.requestId !== requestId) {
+            throw new GuiTransportError("INVALID_REQUEST", "本地 Core Host 响应与请求不匹配。");
+        }
+        if (!decoded.ok) {
+            throw new GuiTransportError(decoded.error.code, decoded.error.message);
+        }
+        if (!responseMatchesCommand(input, decoded.data)) {
+            throw new GuiTransportError("INVALID_REQUEST", "本地 Core Host 响应与命令目标不匹配。");
+        }
+        return decoded.data;
+    }
+}
+export function responseMatchesCommand(command, data) {
+    switch (command.command) {
+        case "get_snapshot":
+            return data.kind === "snapshot";
+        case "request_project_grant":
+            return data.kind === "project_granted";
+        case "select_project":
+            return (data.kind === "project_selected" &&
+                data.projectId === command.projectId);
+        case "create_session":
+            return (data.kind === "session_created" &&
+                data.projectId === command.projectId);
+        case "reset_session":
+            return (data.kind === "session_reset" &&
+                data.projectId === command.projectId &&
+                data.previousSessionId === command.sessionId);
+        case "submit_task":
+            return (data.kind === "task_accepted" &&
+                data.projectId === command.projectId &&
+                data.sessionId === command.sessionId);
+        case "cancel_run":
+            return (data.kind === "cancel_requested" &&
+                data.projectId === command.projectId &&
+                data.sessionId === command.sessionId &&
+                data.runId === command.runId);
+        case "poll_events":
+            return (data.kind === "events" &&
+                data.projectId === command.projectId &&
+                data.sessionId === command.sessionId);
+    }
+}

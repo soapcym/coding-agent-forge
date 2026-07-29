@@ -41,6 +41,26 @@ export type {
   SanitizedEventText,
 } from "./session/events.js";
 export {
+  GUI_CORE_LIMITS,
+  GUI_CORE_SCHEMA_VERSION,
+  GuiContractDecodeError,
+  decodeGuiCoreCommand,
+  decodeGuiCoreResponse,
+  decodeGuiEvent,
+} from "./gui-prototype/core-contract.js";
+export type {
+  GuiCoreCommand,
+  GuiCoreErrorCode,
+  GuiCoreResponse,
+  GuiCoreResponseData,
+  GuiEventEnvelope,
+  GuiProject,
+  GuiProjectSnapshot,
+  GuiSession,
+  GuiSnapshot,
+  GuiTaskState,
+} from "./gui-prototype/core-contract.js";
+export {
   BufferedAgentEventRenderer,
   escapeUnsafeTerminalCodePoints,
   formatAgentEvent,
