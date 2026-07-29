@@ -1,4 +1,4 @@
-# Action 10/11/12/13 multi-turn event-streaming offline CLI
+# Action 10/11/12/13/15 multi-turn event-streaming offline CLI
 
 Run the default offline REPL with the repository's installed `tsx` binary:
 
@@ -18,7 +18,8 @@ policy; it does not grant permission.
 `runInteractiveCli` owns only terminal interaction. `CliTerminal` isolates
 native readline behavior, `CliAgentRunner` isolates execution, and
 `AgentSession` owns process-local multi-turn messages, provider continuation
-state, context boundaries, run state, events, reset/new, and cancellation.
+state, context boundaries, observable task state, events, reset/new,
+cancellation, and process-local recovery candidates.
 
 An AgentSession-backed runner exposes only the shared safe `AgentEvent`
 subscription. During each task the CLI attaches a bounded
@@ -41,6 +42,13 @@ result.
 and allocates a new Session ID. Neither command loads or writes a persistent
 session file.
 
+After a cooperative cancellation, `resume` can review the one bounded
+process-local recovery candidate. The user must supply a new recovery
+instruction and confirm it. Recovery consumes the candidate, starts a new run
+ID, uses the last complete Session history, and obtains fresh per-call
+approvals. It never restores an old approval, replays a previous tool call, or
+loads a persisted checkpoint.
+
 The shared event stream is intentionally metadata-only except for bounded,
 credential-redacted assistant text and a bounded approval summary. It never
 contains task text, request messages, provider thinking/signatures, headers,
@@ -58,9 +66,13 @@ This baseline streams whole shared events, not provider token deltas,
 and does not treat partial display text as a final answer or tool input. Action
 13 does not add Git, validation recipes, arbitrary shell, network, or new write
 operations. Those expansions, layered policy rules, reusable session grants,
-persistent storage, fullscreen terminal control, and executable replay/resume
-remain out of scope.
+persistent storage, fullscreen terminal control, trajectory execution, and
+cross-process resume remain out of scope.
 
 Cancellation is cooperative: the signal reaches the Session, model adapter,
-and tools. A runner that ignores it may remain active after the CLI's second
-interrupt forces the UI to exit.
+approval wait, and tools. Task-state and recovery events cross the same bounded
+renderer. A runner that ignores cancellation may remain active after the CLI's
+second interrupt forces the UI to exit.
+
+`max_steps` is rendered as `interrupted`/`run_stopped`, never completed, and
+does not create a cancelled-run recovery candidate.

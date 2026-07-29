@@ -16,6 +16,8 @@ import {
   type AgentEvent,
   type AgentEventListener,
   type AgentEventPayload,
+  type AgentTaskState,
+  type AgentTaskStateReason,
 } from "./events.js";
 
 type SessionAgent = {
@@ -47,10 +49,42 @@ export interface AgentSessionSnapshot {
   status: AgentSessionStatus;
   messages: Message[];
   contextBoundaries: ContextBoundaryRecord[];
+  taskState?: AgentTaskState;
+  recoveryCandidate?: SessionRecoveryCandidate;
+}
+
+export interface SessionRecoveryCandidate {
+  sourceRunId: string;
+  stopReason: "cancelled";
+  createdAt: string;
+  requiresConfirmation: true;
+  requiresFreshApproval: true;
+  requiresRevalidation: true;
+  stateMayHaveChanged: true;
+  replaysToolCalls: false;
+  persistence: "process_local";
+}
+
+export interface AgentSessionRunOptions {
+  signal?: AbortSignal;
+  approvalCallback?: ApprovalCallback;
+}
+
+export interface AgentSessionResumeOptions extends AgentSessionRunOptions {
+  sourceRunId: string;
+  confirmed: boolean;
 }
 
 const DEFAULT_MAX_CONTEXT_MESSAGES = 128;
 const DEFAULT_MAX_CONTEXT_BYTES = 256 * 1024;
+const RECOVERY_REVALIDATION_DIRECTIVE = [
+  "Recovery safety requirement:",
+  "- Re-read and revalidate current workspace state before deciding on any side effect.",
+  "- Treat prior side effects as unknown.",
+  "- Do not replay prior tool calls or approvals.",
+  "",
+  "User recovery instruction:",
+].join("\n");
 const SAFE_TOOL_ERROR_CODES = new Set([
   "INVALID_INPUT",
   "PATH_NOT_FOUND",
@@ -116,6 +150,8 @@ export class AgentSession {
   private history: Message[] = [];
   private boundaries: ContextBoundaryRecord[] = [];
   private eventSequence = 0;
+  private currentTaskState: AgentTaskState | undefined;
+  private recovery: SessionRecoveryCandidate | undefined;
 
   constructor(
     private readonly agent: SessionAgent,
@@ -158,7 +194,19 @@ export class AgentSession {
       status: this.sessionStatus,
       messages: structuredClone(this.history),
       contextBoundaries: structuredClone(this.boundaries),
+      ...(this.currentTaskState
+        ? { taskState: this.currentTaskState }
+        : {}),
+      ...(this.recovery
+        ? { recoveryCandidate: structuredClone(this.recovery) }
+        : {}),
     };
+  }
+
+  recoveryCandidate(): SessionRecoveryCandidate | undefined {
+    return this.recovery
+      ? structuredClone(this.recovery)
+      : undefined;
   }
 
   subscribe(listener: AgentEventListener): () => void {
@@ -172,6 +220,8 @@ export class AgentSession {
     this.assertIdle("reset");
     this.history = [];
     this.boundaries = [];
+    this.currentTaskState = undefined;
+    this.recovery = undefined;
   }
 
   newSession(): string {
@@ -179,16 +229,52 @@ export class AgentSession {
     this.history = [];
     this.boundaries = [];
     this.eventSequence = 0;
+    this.currentTaskState = undefined;
+    this.recovery = undefined;
     this.sessionId = this.sessionIdFactory();
     return this.sessionId;
   }
 
   async run(
     task: string,
-    options: {
-      signal?: AbortSignal;
-      approvalCallback?: ApprovalCallback;
-    } = {},
+    options: AgentSessionRunOptions = {},
+  ): Promise<AgentResult> {
+    this.assertIdle("start another run");
+    if (task.trim().length === 0) {
+      throw new Error("Session task must not be blank.");
+    }
+    return this.runInternal(task, options);
+  }
+
+  async resume(
+    task: string,
+    options: AgentSessionResumeOptions,
+  ): Promise<AgentResult> {
+    this.assertIdle("resume a run");
+    if (!options.confirmed) {
+      throw new Error("Recovery requires explicit confirmation.");
+    }
+    if (task.trim().length === 0) {
+      throw new Error("Recovery task must not be blank.");
+    }
+    if (
+      !this.recovery ||
+      this.recovery.sourceRunId !== options.sourceRunId
+    ) {
+      throw new Error("Recovery candidate is missing or stale.");
+    }
+    const sourceRunId = this.recovery.sourceRunId;
+    return this.runInternal(
+      `${RECOVERY_REVALIDATION_DIRECTIVE}\n${task}`,
+      options,
+      sourceRunId,
+    );
+  }
+
+  private async runInternal(
+    task: string,
+    options: AgentSessionRunOptions,
+    recoveryFromRunId?: string,
   ): Promise<AgentResult> {
     this.assertIdle("start another run");
     if (task.trim().length === 0) {
@@ -196,11 +282,31 @@ export class AgentSession {
     }
 
     const runId = this.runIdFactory();
+    if (recoveryFromRunId && runId === recoveryFromRunId) {
+      throw new Error("Recovery must allocate a new run ID.");
+    }
+    if (!recoveryFromRunId) {
+      this.recovery = undefined;
+    }
     this.sessionStatus = "running";
     this.emit(runId, {
       type: "run_started",
       contextMessageCount: this.history.length,
+      ...(recoveryFromRunId ? { recoveryFromRunId } : {}),
     });
+    this.transitionTask(runId, "running", "run_started");
+    const onAbort = () => {
+      if (
+        this.currentTaskState === "running" ||
+        this.currentTaskState === "waiting_approval"
+      ) {
+        this.transitionTask(runId, "cancelling", "cancel_requested");
+      }
+    };
+    options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (options.signal?.aborted) {
+      onAbort();
+    }
     let context;
     try {
       context = planContext(
@@ -211,6 +317,8 @@ export class AgentSession {
       );
     } catch (error) {
       this.sessionStatus = "idle";
+      this.transitionTask(runId, "failed", "run_failed");
+      options.signal?.removeEventListener("abort", onAbort);
       if (error instanceof ContextBudgetExceededError) {
         this.emit(runId, {
           type: "run_failed",
@@ -237,6 +345,9 @@ export class AgentSession {
         ...context.boundary,
       });
     }
+    if (recoveryFromRunId) {
+      this.recovery = undefined;
+    }
 
     const observer: AgentLoopObserver = {
       observe: (observation) => {
@@ -254,28 +365,41 @@ export class AgentSession {
         approvalCallback: options.approvalCallback,
       });
 
-      if (
-        result.stopReason === "completed" ||
-        result.stopReason === "max_steps"
-      ) {
+      if (result.stopReason === "completed") {
         this.history = result.messages
           .filter((message) => message.role !== "system")
           .map((message) => structuredClone(message));
         this.sessionStatus = "idle";
+        this.transitionTask(runId, "completed", "run_completed");
         this.emit(runId, {
           type: "run_completed",
           stopReason: result.stopReason,
           steps: result.steps,
           usage: structuredClone(result.usage),
         });
+      } else if (result.stopReason === "max_steps") {
+        this.history = result.messages
+          .filter((message) => message.role !== "system")
+          .map((message) => structuredClone(message));
+        this.sessionStatus = "idle";
+        this.transitionTask(runId, "interrupted", "max_steps");
+        this.emit(runId, {
+          type: "run_stopped",
+          stopReason: result.stopReason,
+          steps: result.steps,
+          usage: structuredClone(result.usage),
+        });
       } else if (result.stopReason === "cancelled") {
         this.sessionStatus = "idle";
+        this.transitionTask(runId, "cancelled", "run_cancelled");
         this.emit(runId, {
           type: "run_cancelled",
           steps: result.steps,
         });
+        this.publishRecoveryCandidate(runId);
       } else {
         this.sessionStatus = "idle";
+        this.transitionTask(runId, "failed", "run_failed");
         this.emit(runId, {
           type: "run_failed",
           errorCode: "AGENT_RUN_FAILED",
@@ -284,11 +408,20 @@ export class AgentSession {
       return result;
     } catch (error) {
       this.sessionStatus = "idle";
-      this.emit(runId, {
-        type: "run_failed",
-        errorCode: "AGENT_RUN_FAILED",
-      });
+      if (options.signal?.aborted) {
+        this.transitionTask(runId, "cancelled", "run_cancelled");
+        this.emit(runId, { type: "run_cancelled", steps: 0 });
+        this.publishRecoveryCandidate(runId);
+      } else {
+        this.transitionTask(runId, "failed", "run_failed");
+        this.emit(runId, {
+          type: "run_failed",
+          errorCode: "AGENT_RUN_FAILED",
+        });
+      }
       throw error;
+    } finally {
+      options.signal?.removeEventListener("abort", onAbort);
     }
   }
 
@@ -324,6 +457,13 @@ export class AgentSession {
         });
         return;
       case "approval_requested": {
+        if (this.currentTaskState !== "cancelling") {
+          this.transitionTask(
+            runId,
+            "waiting_approval",
+            "approval_requested",
+          );
+        }
         const sanitized = sanitizeAgentEventText(observation.summary);
         this.emit(runId, {
           ...observation,
@@ -343,10 +483,60 @@ export class AgentSession {
           requestId: safeIdentifier(observation.requestId, "approval"),
           reason: safeIdentifier(observation.reason, "approval_failed"),
         });
+        if (this.currentTaskState === "waiting_approval") {
+          this.transitionTask(runId, "running", "approval_resolved");
+        }
         return;
       default:
         this.emit(runId, observation);
     }
+  }
+
+  private transitionTask(
+    runId: string,
+    state: AgentTaskState,
+    reason: AgentTaskStateReason,
+  ): void {
+    const previousState = this.currentTaskState;
+    if (previousState === state) {
+      return;
+    }
+    if (!isTaskTransitionAllowed(previousState, state)) {
+      throw new Error(
+        `Illegal task-state transition: ${previousState ?? "none"} -> ${state}.`,
+      );
+    }
+    this.currentTaskState = state;
+    this.emit(runId, {
+      type: "task_state_changed",
+      state,
+      ...(previousState ? { previousState } : {}),
+      reason,
+    });
+  }
+
+  private publishRecoveryCandidate(sourceRunId: string): void {
+    this.recovery = {
+      sourceRunId,
+      stopReason: "cancelled",
+      createdAt: this.nowFactory().toISOString(),
+      requiresConfirmation: true,
+      requiresFreshApproval: true,
+      requiresRevalidation: true,
+      stateMayHaveChanged: true,
+      replaysToolCalls: false,
+      persistence: "process_local",
+    };
+    this.emit(sourceRunId, {
+      type: "recovery_available",
+      sourceRunId,
+      stopReason: "cancelled",
+      requiresConfirmation: true,
+      requiresFreshApproval: true,
+      requiresRevalidation: true,
+      stateMayHaveChanged: true,
+      replaysToolCalls: false,
+    });
   }
 
   private emit(
@@ -454,4 +644,46 @@ function safeErrorCode(value: string): string {
 
 function safeIdentifier(value: string, fallback: string): string {
   return /^[A-Za-z0-9._-]{1,128}$/u.test(value) ? value : fallback;
+}
+
+function isTaskTransitionAllowed(
+  previous: AgentTaskState | undefined,
+  next: AgentTaskState,
+): boolean {
+  if (previous === undefined) {
+    return next === "running";
+  }
+  if (
+    previous === "completed" ||
+    previous === "failed" ||
+    previous === "cancelled" ||
+    previous === "interrupted"
+  ) {
+    return next === "running";
+  }
+  const allowed: Record<
+    Exclude<
+      AgentTaskState,
+      "completed" | "failed" | "cancelled" | "interrupted"
+    >,
+    readonly AgentTaskState[]
+  > = {
+    running: [
+      "waiting_approval",
+      "cancelling",
+      "completed",
+      "failed",
+      "cancelled",
+      "interrupted",
+    ],
+    waiting_approval: [
+      "running",
+      "cancelling",
+      "failed",
+      "cancelled",
+      "interrupted",
+    ],
+    cancelling: ["completed", "failed", "cancelled", "interrupted"],
+  };
+  return allowed[previous].includes(next);
 }

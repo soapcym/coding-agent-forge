@@ -1,5 +1,24 @@
 # Session Progress Log
 
+## Action 13 + Action 15 Integration on latest main — 2026-07-29
+
+- Status: done on base `d00748f`; delivery is one local integration commit
+  only, with no merge or push.
+- Preserved Action 13's seven-tool offline registry, `/tools` safety
+  descriptions, fail-closed concurrency, Action 12 approvals, and honest
+  write-capable workspace-diff state while adding Action 15 task-state,
+  cancellation, and process-local recovery semantics.
+- The combined Node 20.19.5 focused gate passed typecheck and 11 files / 218
+  tests. The final `./init.sh` passed typecheck, 18 files / 273 deterministic
+  offline tests, and the FakeModel demo.
+- Zero-diff preservation checks confirmed that Action 13 tool/index sources and
+  its coding-toolchain tests match `d00748f`, while Action 15 Session and event
+  renderer sources/tests match `f6ce20d`.
+- Independent read-only integration review found no remaining P0/P1/P2/P3 and
+  independently passed Node 20 typecheck, 11 files / 218 focused tests, and
+  `git diff --cached --check`.
+- No `.env`, network, MiniMax, merge, or push was used.
+
 ## Action 13 Interactive Safe Coding Toolchain — 2026-07-29
 
 - Status: done on the isolated `codex/action13-safe-toolchain` branch; delivery
@@ -32,6 +51,28 @@
   offline FakeModel demo passed. `git diff --check` passed.
 - Independent read-only safety review ran a separate 7-file / 154-test focused
   gate and found no remaining P0/P1/P2/P3.
+
+## Action 15 Observable Cancellation and Process-local Recovery — 2026-07-29
+
+- Status: done; independent read-only safety review found no remaining
+  P0/P1/P2 after all findings were fixed.
+- Added explicit task-state events for running, approval waiting, cancellation
+  requested, and mutually exclusive terminal outcomes.
+- One AbortSignal now has observable coverage across Session/model/tool,
+  interactive approval waiting, and the bounded Action 11 renderer.
+- A cancelled run leaves complete history unchanged and exposes one bounded
+  process-local recovery candidate. `resume` requires a new instruction and
+  explicit confirmation, creates a new run ID, and obtains fresh approvals.
+- Recovery never restores grants, replays tool calls, executes trajectory
+  records, reads persistent state, or calls a live provider.
+- Review fixes made `max_steps` an `interrupted`/`run_stopped` terminal state,
+  injected a mandatory Core revalidation directive, corrected roadmap scope,
+  and retained candidates across context-preflight failures.
+- Node 20.19.5 typecheck and focused Session/CLI/renderer/approval/AgentLoop/
+  shell cancellation gate passed: 6 files / 98 tests.
+- Final `./init.sh` passed typecheck, 17 files / 267 deterministic offline
+  tests, and the FakeModel demo. `git diff --check` passed.
+- No `.env`, network, MiniMax, merge, or push was used.
 
 ## Action 12 Integration over Actions 11 and 14 — 2026-07-29
 
@@ -242,8 +283,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-29
-**Session ID:** Action 13 safe toolchain in isolated worktree
-**Active Feature:** None — Action 13 implementation and review are complete
+**Session ID:** Action 13 + Action 15 integration on main `d00748f`
+**Active Feature:** Action 15 integration — verification and review pending
 
 ## Completed Actions
 
@@ -263,6 +304,7 @@
 - [x] Action 12 baseline: fail-closed one-call approval callback/event and CLI approve/deny gate
 - [x] Action 13: existing controlled coding tools wired into the offline interactive host with unified fail-closed descriptions
 - [x] Action 14: bounded read-only Repo Map and explainable context selection
+- [x] Action 15 baseline: observable cancellation and confirmed process-local recovery
 
 ## Action 4 Evidence
 
@@ -329,8 +371,9 @@
 
 ## Next Step
 
-1. Review the local Action 13 commit on `codex/action13-safe-toolchain`.
-2. Do not infer Git observation, validation recipes, arbitrary shell, layered
-   rules, reusable session grants, persistent resume, or real MiniMax
-   authorization from this baseline.
-3. Do not merge or push without separate user authorization.
+1. Complete focused Action 13 + Action 15 integration verification and
+   independent read-only safety review.
+2. Do not infer Git observation, validation recipes, arbitrary shell, crash
+   persistence, cross-process resume, timeout/grace hard-stop, restored grants,
+   or real MiniMax authorization from this integration.
+3. Create one local reviewable integration commit; do not merge or push.

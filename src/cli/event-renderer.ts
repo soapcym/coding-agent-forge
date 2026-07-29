@@ -44,7 +44,24 @@ export function formatAgentEvent(
   const prefix = `[event ${event.sequence}]`;
   switch (event.type) {
     case "run_started":
-      return `${prefix} run started; context_messages=${event.contextMessageCount}`;
+      return (
+        `${prefix} run started; context_messages=${event.contextMessageCount}` +
+        (event.recoveryFromRunId
+          ? `; recovery_from=${escapeUnsafeTerminalCodePoints(event.recoveryFromRunId)}`
+          : "")
+      );
+    case "task_state_changed":
+      return (
+        `${prefix} task state; state=${event.state}; reason=${event.reason}` +
+        (event.previousState
+          ? `; previous=${event.previousState}`
+          : "")
+      );
+    case "recovery_available":
+      return (
+        `${prefix} recovery available; source_run=${escapeUnsafeTerminalCodePoints(event.sourceRunId)}; ` +
+        "persistence=process_local; confirmation=required; fresh_approval=required; revalidation=required; state_may_have_changed=true; replay_tool_calls=false"
+      );
     case "context_boundary":
       return (
         `${prefix} context bounded; reason=${event.reason}; ` +
@@ -104,6 +121,11 @@ export function formatAgentEvent(
     case "run_completed":
       return (
         `${prefix} run completed; stop_reason=${event.stopReason}; ` +
+        `steps=${event.steps}${formatUsage(event.usage)}`
+      );
+    case "run_stopped":
+      return (
+        `${prefix} run stopped; stop_reason=${event.stopReason}; ` +
         `steps=${event.steps}${formatUsage(event.usage)}`
       );
     case "run_failed":

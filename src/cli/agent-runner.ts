@@ -8,7 +8,12 @@ import type { CliAgentRunner } from "./types.js";
 type RunnableAgent = Pick<AgentLoop, "run">;
 type RunnableSession = Pick<
   AgentSession,
-  "run" | "reset" | "newSession" | "subscribe"
+  | "run"
+  | "resume"
+  | "recoveryCandidate"
+  | "reset"
+  | "newSession"
+  | "subscribe"
 >;
 
 export function createAgentLoopRunner(agent: RunnableAgent): CliAgentRunner {
@@ -31,6 +36,17 @@ export function createAgentSessionRunner(
       return session.run(task, {
         signal: options.signal,
         approvalCallback: options.approvalCallback,
+      });
+    },
+    recoveryCandidate() {
+      return session.recoveryCandidate();
+    },
+    resume(task, options) {
+      return session.resume(task, {
+        signal: options.signal,
+        approvalCallback: options.approvalCallback,
+        sourceRunId: options.sourceRunId,
+        confirmed: options.confirmed,
       });
     },
     reset() {

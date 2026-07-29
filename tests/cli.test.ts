@@ -231,9 +231,14 @@ describe("interactive CLI", () => {
       { type: "line", value: "tools" },
       { type: "line", value: "exit" },
     ]);
+    const runner = createOfflineAgentRunner();
+
+    expect(runner.describeTools?.()).toHaveLength(7);
+    expect(runner.recoveryCandidate).toEqual(expect.any(Function));
+    expect(runner.resume).toEqual(expect.any(Function));
 
     await runInteractiveCli({
-      runner: createOfflineAgentRunner(),
+      runner,
       terminal,
       showBanner: false,
     });
@@ -456,16 +461,16 @@ describe("interactive CLI", () => {
       "[event 0] run started; context_messages=0",
     );
     expect(terminal.writes).toContain(
-      "[event 4] tool requested; id=tool-1-1; name=echo",
+      "[event 5] tool requested; id=tool-1-1; name=echo",
     );
     expect(terminal.writes).toContain(
-      "[event 5] tool succeeded; id=tool-1-1; name=echo",
+      "[event 6] tool succeeded; id=tool-1-1; name=echo",
     );
     expect(terminal.writes).toContain(
-      "[event 8] assistant: streamed offline answer",
+      "[event 9] assistant: streamed offline answer",
     );
     expect(terminal.writes).toContain(
-      "[event 9] run completed; stop_reason=completed; steps=2",
+      "[event 11] run completed; stop_reason=completed; steps=2",
     );
     expect(terminal.writes).toContain(
       "Final answer: streamed offline answer",
@@ -828,6 +833,50 @@ describe("interactive CLI", () => {
     expect(interruptTerminal.writes).toEqual(["Interrupted. Goodbye."]);
   });
 
+  it("requires a new instruction and explicit confirmation for process-local recovery", async () => {
+    const resume = vi.fn(async (_task: string) =>
+      result({ runId: "new-recovery-run", finalAnswer: "recovered" }),
+    );
+    const runner: CliAgentRunner = {
+      run: vi.fn(),
+      recoveryCandidate: () => ({
+        sourceRunId: "cancelled-run",
+        stopReason: "cancelled",
+        createdAt: "2026-07-29T00:00:00.000Z",
+        requiresConfirmation: true,
+        requiresFreshApproval: true,
+        requiresRevalidation: true,
+        stateMayHaveChanged: true,
+        replaysToolCalls: false,
+        persistence: "process_local",
+      }),
+      resume,
+    };
+    const terminal = new FakeTerminal([
+      { type: "line", value: "resume" },
+      { type: "line", value: "Re-read current state and continue safely." },
+      { type: "line", value: "yes" },
+      { type: "line", value: "exit" },
+    ]);
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(resume).toHaveBeenCalledWith(
+      "Re-read current state and continue safely.",
+      expect.objectContaining({
+        sourceRunId: "cancelled-run",
+        confirmed: true,
+        signal: expect.any(AbortSignal),
+        approvalCallback: expect.any(Function),
+      }),
+    );
+    expect(terminal.writes).toContain(
+      "Recovery is process-local, starts a new run, requires fresh approvals and current-state revalidation, and never replays old tool calls. Prior side effects may already exist.",
+    );
+    expect(terminal.writes).toContain("Run ID: new-recovery-run");
+  });
+
   it("aborts the active runner when the terminal interrupts", async () => {
     const terminal = new FakeTerminal([
       { type: "line", value: "Long task" },
@@ -866,6 +915,154 @@ describe("interactive CLI", () => {
     expect(terminal.writes).toContain("Task interrupted.");
     expect(terminal.writes).not.toContain("Status: cancelled");
     expect(terminal.writes.at(-1)).toBe("Goodbye.");
+  });
+
+  it("does not label a non-cancelled settlement as cancelled after Ctrl+C", async () => {
+    const terminal = new FakeTerminal([
+      { type: "line", value: "Race task" },
+      { type: "line", value: "exit" },
+    ]);
+    const runner: CliAgentRunner = {
+      run: vi.fn(
+        async (_task, options): Promise<AgentResult> =>
+          new Promise((resolve) => {
+            options.signal.addEventListener(
+              "abort",
+              () =>
+                resolve(
+                  result({
+                    status: "completed",
+                    stopReason: "completed",
+                    finalAnswer: "settled before cancellation",
+                  }),
+                ),
+              { once: true },
+            );
+          }),
+      ),
+    };
+
+    const running = runInteractiveCli({
+      runner,
+      terminal,
+      showBanner: false,
+    });
+    await vi.waitFor(() => expect(runner.run).toHaveBeenCalledOnce());
+    terminal.interrupt();
+    await running;
+
+    expect(terminal.writes).toContain(
+      "Cancellation was requested, but the runner settled with a non-cancelled result.",
+    );
+    expect(terminal.writes).toContain("Status: completed");
+    expect(terminal.writes).not.toContain("Task interrupted.");
+  });
+
+  it("propagates Ctrl+C through streamed state and an active approval wait", async () => {
+    class ApprovalWaitTerminal implements CliTerminal {
+      readonly interactive = true;
+      readonly writes: string[] = [];
+      readonly prompts: string[] = [];
+      private interruptHandler: (() => void) | undefined;
+      private reads = 0;
+
+      async read(
+        prompt: string,
+        options: { signal?: AbortSignal } = {},
+      ): Promise<CliReadResult> {
+        this.prompts.push(prompt);
+        this.reads += 1;
+        if (this.reads === 1) {
+          return { type: "line", value: "write after approval" };
+        }
+        if (prompt.startsWith("Approve once?")) {
+          return new Promise((_resolve, reject) => {
+            options.signal?.addEventListener(
+              "abort",
+              () => reject(options.signal?.reason),
+              { once: true },
+            );
+          });
+        }
+        return { type: "line", value: "exit" };
+      }
+
+      write(text: string): void {
+        this.writes.push(text);
+      }
+
+      clear(): void {}
+      close(): void {}
+
+      setInterruptHandler(handler: (() => void) | undefined): void {
+        this.interruptHandler = handler;
+      }
+
+      interrupt(): void {
+        this.interruptHandler?.();
+      }
+    }
+
+    const execute = vi.fn(async () => ({ output: "must not run" }));
+    const tool: Tool = {
+      permission: {
+        mode: "ask",
+        reason: "workspace_write",
+        summarize: () => "Write the fixture.",
+      },
+      definition: {
+        name: "write_fixture",
+        description: "Test-only write.",
+        inputSchema: { type: "object" },
+      },
+      executionMode: "serial",
+      execute,
+    };
+    const session = new AgentSession(
+      new AgentLoop(
+        new FakeModel([
+          {
+            content: "Waiting.",
+            toolCalls: [
+              { id: "write-1", name: "write_fixture", input: {} },
+            ],
+          },
+        ]),
+        new ToolRegistry([tool]),
+        new InMemoryTrajectorySink(),
+      ),
+      {
+        sessionIdFactory: () => "approval-cancel-session",
+        runIdFactory: () => "approval-cancel-run",
+      },
+    );
+    const terminal = new ApprovalWaitTerminal();
+    const running = runInteractiveCli({
+      runner: createAgentSessionRunner(session),
+      terminal,
+      showBanner: false,
+    });
+    await vi.waitFor(() =>
+      expect(terminal.prompts).toContain("Approve once? [y/N] "),
+    );
+    terminal.interrupt();
+    await running;
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(terminal.writes).toContain("Interrupt requested.");
+    expect(terminal.writes).toContain("Task interrupted.");
+    expect(terminal.writes.join("\n")).toContain(
+      "task state; state=waiting_approval",
+    );
+    expect(terminal.writes.join("\n")).toContain(
+      "task state; state=cancelling",
+    );
+    expect(terminal.writes.join("\n")).toContain(
+      "task state; state=cancelled",
+    );
+    expect(terminal.writes.join("\n")).toContain(
+      "recovery available",
+    );
   });
 
   it("lets a second interrupt exit when a runner ignores cancellation", async () => {

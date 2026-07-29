@@ -1,5 +1,25 @@
 # Session Handoff
 
+## Action 13 + Action 15 Integration on latest main — 2026-07-29
+
+- Base: latest main `d00748f`; Action 15 is integrated without replacing Action
+  13 CLI/tool runtime interfaces.
+- Preserved behavior: seven safe offline coding tools, bounded
+  terminal-safe `/tools` descriptions, fail-closed concurrency, exact approval
+  gates, honest write-capable workspace-diff evidence, observable cancellation,
+  and confirmed process-local recovery with no old-call replay.
+- Combined Node 20.19.5 verification passed typecheck, 11 files / 218 focused
+  tests, and the final `./init.sh` with 18 files / 273 deterministic offline
+  tests plus the FakeModel demo.
+- Zero-diff checks preserved Action 13 tool/index sources and toolchain tests
+  from `d00748f`, and Action 15 Session/renderer sources and tests from
+  `f6ce20d`.
+- Independent read-only integration review found no remaining P0/P1/P2/P3 and
+  independently passed typecheck, 11 files / 218 focused tests, and staged
+  diff validation.
+- Delivery boundary: one local reviewable integration commit only; no `.env`,
+  network, MiniMax, merge, or push.
+
 ## Action 13 Interactive Safe Coding Toolchain — 2026-07-29
 
 - Base: `dea49b0`; delivery is one local commit on
@@ -28,7 +48,30 @@
   found no remaining P0/P1/P2/P3.
 - Future boundary: Git observation, project verification recipes, Repo Map
   invalidation wiring, snapshot capture, rename/delete/mkdir, layered grants,
-  persistence/resume, live provider, merge, and push remain separate work.
+  persistent/cross-process resume, live provider, merge, and push remain
+  separate work.
+
+## Action 15 Observable Cancellation and Process-local Recovery — 2026-07-29
+
+- Active boundary: provider-neutral task-state events, cooperative cancellation
+  through streaming and approval waits, plus one process-local recovery
+  candidate for a cancelled run.
+- Recovery requires a new user instruction and explicit confirmation. It starts
+  a new run ID from the last complete Session history, gets fresh one-call
+  approvals, and never replays an old tool call.
+- Reset/new clears the candidate. There is no persisted session/checkpoint,
+  executable trajectory, cross-process resume, restored grant, MiniMax call,
+  merge, or push.
+- A non-cooperative in-process model/tool remains honestly active until it
+  settles; the second CLI interrupt exits only the UI and does not prove the
+  resource stopped.
+- Review-driven fixes make `max_steps` an `interrupted`/`run_stopped` terminal
+  state, inject the Core revalidation directive, preserve a candidate when
+  context preflight rejects a recovery instruction, and correct roadmap scope.
+- Independent read-only safety review found no remaining P0/P1/P2.
+- Final evidence: Node 20.19.5 focused typecheck + 6 files / 98 tests;
+  `./init.sh` passed typecheck, 17 files / 267 deterministic offline tests and
+  the FakeModel demo; `git diff --check` passed.
 
 ## Action 12 Integration over Actions 11 and 14 — 2026-07-29
 

@@ -2,10 +2,16 @@ import type { AgentResult } from "../core/types.js";
 import type { AgentEventListener } from "../session/events.js";
 import type { ApprovalCallback } from "../approval/approval.js";
 import type { ToolRuntimeDescription } from "../tools/tool.js";
+import type { SessionRecoveryCandidate } from "../session/agent-session.js";
 
 export interface CliRunOptions {
   signal: AbortSignal;
   approvalCallback?: ApprovalCallback;
+}
+
+export interface CliResumeOptions extends CliRunOptions {
+  sourceRunId: string;
+  confirmed: true;
 }
 
 /**
@@ -14,6 +20,8 @@ export interface CliRunOptions {
  */
 export interface CliAgentRunner {
   run(task: string, options: CliRunOptions): Promise<AgentResult>;
+  recoveryCandidate?(): SessionRecoveryCandidate | undefined;
+  resume?(task: string, options: CliResumeOptions): Promise<AgentResult>;
   reset?(): void | Promise<void>;
   newSession?(): void | Promise<void>;
   subscribe?(listener: AgentEventListener): () => void;
