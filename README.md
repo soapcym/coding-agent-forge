@@ -285,7 +285,9 @@ after confirming which platform issued the key.
 ```text
 src/
 ├── agent/          # Agent control loop
+├── approval/       # Exact-input fail-closed approval callback contract
 ├── cli/            # Interactive input and safe plain/JSON event rendering
+├── context/        # Bounded read-only Repo Map and context selection
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
@@ -431,6 +433,42 @@ metadata, while a successful write host can explicitly invalidate related
 relative paths. It does not persist a cache or automatically alter Action 10
 Session messages, permissions, streaming, tools, or provider selection.
 
+## Fail-closed approval callback and CLI gate
+
+Action 12 adds the first execution-time approval boundary without expanding the
+tool set or enabling a live provider. Every `Tool` must now declare an explicit
+`allow`, `ask`, or `deny` permission mode. The bounded read-only workspace tools,
+exact `pwd`/`ls` command policy, and deterministic echo utility are explicitly
+allowed. `apply_patch`, `search_replace`, and `write_file` are explicitly
+`ask`; a missing callback, non-interactive host, rejection, cancellation,
+timeout, callback failure, stale response, invalid input snapshot, unknown
+tool, or static denial all fail closed before the tool handler runs.
+
+An `ask` callback receives only a credential-redacted, control-character-safe
+summary plus a SHA-256 digest bound to the tool name, lexical workspace, and
+exact normalized JSON-compatible input snapshot. Approval responses must echo
+the global UUID request ID and digest. Sparse arrays, negative zero, symbol
+keys, cycles, and non-JSON values are rejected; null-prototype normalization
+preserves special JSON keys such as `__proto__` without digest ambiguity. The
+registry executes the approved snapshot rather than the caller's mutable
+object, never exposes the callback to the tool handler, and treats every `ask`
+call as serial even if the tool incorrectly claims parallel safety. Tool-internal path, schema,
+protected-file, atomic-write, command, timeout, and cancellation checks still
+run after approval; the UI is not the security boundary.
+
+The Action 10 event stream now includes metadata-only
+`approval_requested`/`approval_resolved` events with run-local tool IDs. The
+interactive CLI offers a one-call `y`/`yes` prompt; every other response
+denies. Both stdin and stdout must be TTYs, and approval reads discard ordinary
+lines buffered before the prompt boundary, so piped or pre-entered text cannot
+become consent. Approval waits are bounded and use the same AbortSignal as the
+Session and tool run.
+
+This scoped Action 12 baseline does not yet implement layered global/project/
+user rules, reusable session grants, grant inspection/revocation, or a
+permanent-deny store. Those broader policy-engine items remain roadmap work and
+must not be inferred from the callback gate.
+
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
@@ -445,7 +483,10 @@ Action 8 adds the first offline edit-protocol ablation framework. Real MiniMax
 ablation remains deferred until explicit user authorization; executable resume
 is not part of this Action 8 scope. Action 9 adds the interactive offline CLI
 baseline. Action 10 adds the shared process-local Session/Event/context/cancel
-Core without implementing Action 11 streaming UI, Action 12 approval, Action 13
-tool-policy expansion, persistent session storage, or executable replay/resume.
+Core. Action 11 adds bounded, failure-isolated terminal event rendering with
+explicit backpressure. Action 12 adds the scoped fail-closed approval callback,
+approval events, and CLI one-call approval gate without layered rules or
+reusable grants. Action 13 tool-policy expansion, persistent session storage,
+executable replay/resume, and live-provider authorization remain deferred.
 Action 14 adds the bounded read-only Repo Map/context-selection core without
 persistent indexing or automatic write-tool wiring.

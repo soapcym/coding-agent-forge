@@ -1,5 +1,29 @@
 # Session Progress Log
 
+## Action 12 Integration over Actions 11 and 14 — 2026-07-29
+
+- Status: done; independent final read-only review found no remaining
+  P0/P1/P2/P3.
+- Replayed the scoped Action 12 approval boundary onto main `27e827b`, preserving
+  Action 11's bounded, failure-isolated AgentEvent renderer, Writable drain
+  backpressure, cancellable cleanup, and Action 14's Repo Map core.
+- Approval lifecycle events now render through the same safe plain/JSON queue.
+  Renderer enqueue/output/flush/close/unsubscribe failures remain
+  presentation-only and cannot approve a tool or replace the AgentLoop result.
+- Review found one P1 in the direct CLI approval prompt: bidi controls and
+  Unicode line separators were not using Action 11's terminal escaping. The
+  prompt now applies that escaping after credential/control sanitization, with
+  explicit U+202E/U+2028/U+2029 regression coverage.
+- Review also found one documentation-consistency P2; the roadmap baseline and
+  architecture tree now accurately include Actions 11, 12, and 14.
+- Final Node 20.19.5 focused integration: 6 files / 106 tests passed, covering
+  approval, CLI, renderer, AgentSession, controlled edits, and Evaluation.
+- Final Node 20.19.5 `./init.sh`: typecheck passed, 17 files / 258 deterministic
+  tests passed, and the offline FakeModel demo completed.
+- Independent reviewer additionally passed typecheck, 6 focused files / 100
+  tests including Repo Map/filesystem, `git diff --check`, and marker scan.
+- No network, MiniMax, merge, or push was used.
+
 ## Action 11 Terminal Event Streaming — 2026-07-28
 
 - Status: done; independent final review found no remaining P0/P1/P2.
@@ -39,6 +63,45 @@
   AgentSession + Action 2 suites passed 3 files / 61 tests.
 - Final `./init.sh`: pass — typecheck, 15 files / 229 deterministic offline
   tests, and the FakeModel demo. `git diff --check` also passed.
+
+## Action 12 Fail-Closed Approval Callback and CLI Gate — 2026-07-28
+
+- Status: scoped baseline implemented; layered policy rules and reusable grants
+  remain explicit future roadmap work.
+- Every tool now declares `allow`, `ask`, or `deny`. Existing controlled writes
+  are `ask`; read-only tools and exact read-only command tuples are explicit
+  `allow`; unknown tools and static deny fail before execution.
+- Approval is one-call and bound to a global UUID plus SHA-256 digest of the
+  tool name, lexical workspace, and exact normalized JSON-compatible input
+  snapshot. Sparse arrays, `-0`, symbol keys, cycles, and non-JSON values are
+  rejected; `__proto__` remains an own key without digest ambiguity. The
+  approved snapshot, not a caller-mutated object, reaches the handler.
+  Approval callbacks/events are stripped from the handler context.
+- Missing callback, non-TTY, denial, cancellation, timeout, callback failure,
+  stale response, invalid input snapshot, and static deny all produce bounded
+  structured tool errors. Every `ask` call forces the existing serial barrier.
+- Approval summaries are 2 KiB bounded, credential-redacted, and escape control
+  characters. AgentEvent exposes only safe request/result metadata with
+  run-local tool IDs; it does not expose raw input, content, digest, provider
+  IDs, or secrets.
+- CLI accepts only explicit `y`/`yes` once. Both input and output must be TTYs;
+  other input denies, non-interactive mode denies, and lines buffered before
+  the approval prompt are discarded rather than treated as consent.
+- Deterministic FakeModel/registry/Session/CLI tests cover allow/ask/deny,
+  mutation after request, stale response, rejection, non-cooperative timeout,
+  cancellation, invalid/circular input, event privacy, serial approvals,
+  non-TTY default deny, and actual FakeModel-to-CLI approval.
+- Generic Evaluation adapters remain fail closed. Only the isolated offline
+  edit-protocol agent injects an exact-response approval callback.
+- Independent first review found three P1 and one P2 blocker: cross-scope
+  response reuse, pre-buffered/pipe approval, ambiguous canonical JSON, and
+  unbounded display fields. All were fixed; second-pass reproduction failed and
+  the reviewer found no remaining P0/P1/P2 blocker.
+- Focused approval + CLI: 2 files / 23 tests passed.
+- Final Node 20.19.5 `./init.sh`: TypeScript passed, 15 files / 227 tests
+  passed, and the offline FakeModel demo completed.
+- `git diff --check`: passed.
+- No `.env`, network, MiniMax, merge, push, or commit was used.
 
 ## Action 10 Shared AgentSession and AgentEvent Core — 2026-07-28
 
@@ -145,9 +208,9 @@
 
 ## Current State
 
-**Last Updated:** 2026-07-28
-**Session ID:** Action 11 terminal event streaming renderer
-**Active Feature:** None — Action 11 is complete locally; commit/push not authorized
+**Last Updated:** 2026-07-29
+**Session ID:** Action 12 integration over current main
+**Active Feature:** None — Action 12 integration is complete on its local branch
 
 ## Completed Actions
 
@@ -164,6 +227,8 @@
 - [x] Action 9: interactive process-local CLI with FakeModel default and cancellable runner boundary
 - [x] Action 10: shared multi-turn AgentSession, safe AgentEvent stream, context boundary, and cancellation protocol
 - [x] Action 11: safe plain/JSON terminal event streaming, bounded backpressure, and failure-isolated cleanup
+- [x] Action 12 baseline: fail-closed one-call approval callback/event and CLI approve/deny gate
+- [x] Action 14: bounded read-only Repo Map and explainable context selection
 
 ## Action 4 Evidence
 
@@ -230,8 +295,8 @@
 
 ## Next Step
 
-1. Review the uncommitted Action 11 boundary.
-2. Keep Action 12 approval, Action 13 tool-policy expansion, provider token
-   streaming, fullscreen TUI, persistent resume, and real MiniMax calls outside
-   this Action.
-3. Do not commit, merge, or push without separate user confirmation.
+1. Review the local Action 12 integration commit based on main `27e827b`.
+2. Do not infer layered rules, reusable session grants, permanent denial,
+   provider token deltas, Action 13 tool-policy expansion, persistent resume, or
+   real MiniMax authorization from this baseline.
+3. Do not merge or push without separate user authorization.

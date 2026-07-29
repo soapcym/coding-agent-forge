@@ -78,18 +78,38 @@ describe("Action 11 terminal event renderer", () => {
         errorCode: "PATH_NOT_FOUND",
       }),
       event({
-        type: "run_completed",
+        type: "approval_requested",
         sequence: 7,
+        step: 1,
+        toolCallId: "tool-call-1-2",
+        toolName: "apply_patch",
+        requestId: "approval-1",
+        summary: "apply one patch",
+        reason: "write operation",
+      }),
+      event({
+        type: "approval_resolved",
+        sequence: 8,
+        step: 1,
+        toolCallId: "tool-call-1-2",
+        toolName: "apply_patch",
+        requestId: "approval-1",
+        decision: "approved",
+        reason: "explicit approval",
+      }),
+      event({
+        type: "run_completed",
+        sequence: 9,
         stopReason: "max_steps",
         steps: 2,
         usage: {},
       }),
       event({
         type: "run_failed",
-        sequence: 8,
+        sequence: 10,
         errorCode: "AGENT_RUN_FAILED",
       }),
-      event({ type: "run_cancelled", sequence: 9, steps: 1 }),
+      event({ type: "run_cancelled", sequence: 11, steps: 1 }),
     ];
 
     expect(events.map((item) => formatAgentEvent(item))).toEqual([
@@ -100,10 +120,37 @@ describe("Action 11 terminal event renderer", () => {
       "[event 4] assistant: Inspecting files.",
       "[event 5] tool requested; id=tool-call-1-1; name=search_code",
       "[event 6] tool failed; id=tool-call-1-1; name=search_code; error_code=PATH_NOT_FOUND",
-      "[event 7] run completed; stop_reason=max_steps; steps=2",
-      "[event 8] run failed; error_code=AGENT_RUN_FAILED",
-      "[event 9] run cancelled; steps=1",
+      "[event 7] approval requested; id=approval-1; tool_id=tool-call-1-2; name=apply_patch; reason=write operation; summary=apply one patch",
+      "[event 8] approval approved; id=approval-1; tool_id=tool-call-1-2; name=apply_patch; reason=explicit approval",
+      "[event 9] run completed; stop_reason=max_steps; steps=2",
+      "[event 10] run failed; error_code=AGENT_RUN_FAILED",
+      "[event 11] run cancelled; steps=1",
     ]);
+  });
+
+  it("neutralizes unsafe approval metadata in plain and JSON output", () => {
+    const unsafe = "write\n\u001b[31mdeny\u202e";
+    const requested = event({
+      type: "approval_requested",
+      sequence: 7,
+      step: 1,
+      toolCallId: "tool-call-1-2",
+      toolName: "apply_patch",
+      requestId: "approval-1",
+      summary: unsafe,
+      reason: unsafe,
+    });
+
+    const plain = formatAgentEvent(requested);
+    expect(plain).not.toContain("\n");
+    expect(plain).not.toContain("\u001b");
+    expect(plain).not.toContain("\u202e");
+    expect(plain).toContain("write\\u{000a}\\u{001b}[31mdeny\\u{202e}");
+
+    const json = formatAgentEvent(requested, "json");
+    const parsed = JSON.parse(json) as { summary: string; reason: string };
+    expect(parsed.summary).toBe(escapeUnsafeTerminalCodePoints(unsafe));
+    expect(parsed.reason).toBe(escapeUnsafeTerminalCodePoints(unsafe));
   });
 
   it("neutralizes ANSI, C0/C1, line separators, and bidi controls in plain and JSON output", () => {

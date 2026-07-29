@@ -1,4 +1,20 @@
 export { AgentLoop } from "./agent/agent-loop.js";
+export {
+  sanitizeApprovalSummary,
+  snapshotApprovalInput,
+} from "./approval/approval.js";
+export type {
+  ApprovalCallback,
+  ApprovalCallbackOptions,
+  ApprovalDecision,
+  ApprovalEvent,
+  ApprovalEventListener,
+  ApprovalInputBinding,
+  ApprovalInputSnapshot,
+  ApprovalRequest,
+  ApprovalResolutionReason,
+  ApprovalResponse,
+} from "./approval/approval.js";
 export type {
   AgentLoopObservation,
   AgentLoopObserver,

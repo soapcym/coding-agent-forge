@@ -19,16 +19,23 @@ import { FakeModel } from "../src/models/fake-model.js";
 import { AgentSession } from "../src/session/agent-session.js";
 import { echoTool } from "../src/tools/echo-tool.js";
 import { ToolRegistry } from "../src/tools/tool-registry.js";
+import type { Tool } from "../src/tools/tool.js";
 import { InMemoryTrajectorySink } from "../src/trajectory/trajectory.js";
 
 class FakeTerminal implements CliTerminal {
+  readonly interactive: boolean;
   readonly writes: string[] = [];
   readonly prompts: string[] = [];
   clearCount = 0;
   closeCount = 0;
   private interruptHandler: (() => void) | undefined;
 
-  constructor(private readonly inputs: CliReadResult[]) {}
+  constructor(
+    private readonly inputs: CliReadResult[],
+    options: { interactive?: boolean } = {},
+  ) {
+    this.interactive = options.interactive ?? false;
+  }
 
   async read(prompt: string): Promise<CliReadResult> {
     this.prompts.push(prompt);
@@ -138,6 +145,46 @@ describe("interactive CLI", () => {
     terminal.close();
     input.destroy();
     output.destroy();
+  });
+
+  it("requires both TTY ends and discards lines buffered before an approval prompt", async () => {
+    const input = new PassThrough() as PassThrough & { isTTY?: boolean };
+    const output = new PassThrough() as PassThrough & { isTTY?: boolean };
+    input.isTTY = true;
+    output.isTTY = true;
+    const terminal = new ReadlineTerminal({
+      input,
+      output,
+      terminal: true,
+    });
+    expect(terminal.interactive).toBe(true);
+
+    const task = terminal.read("agent> ");
+    input.write("task\ny\n");
+    await expect(task).resolves.toEqual({ type: "line", value: "task" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    const approval = terminal.read("Approve once? [y/N] ", {
+      fresh: true,
+    });
+    input.write("yes\n");
+    await expect(approval).resolves.toEqual({
+      type: "line",
+      value: "yes",
+    });
+    terminal.close();
+
+    const pipedInput = new PassThrough() as PassThrough & { isTTY?: boolean };
+    const ttyOutput = new PassThrough() as PassThrough & { isTTY?: boolean };
+    pipedInput.isTTY = false;
+    ttyOutput.isTTY = true;
+    const piped = new ReadlineTerminal({
+      input: pipedInput,
+      output: ttyOutput,
+      terminal: true,
+    });
+    expect(piped.interactive).toBe(false);
+    piped.close();
   });
 
   it("handles help, clear, reset, invalid command arguments, and exit", async () => {
@@ -486,6 +533,168 @@ describe("interactive CLI", () => {
     expect(terminal.writes).toContain("Status: completed");
     expect(terminal.writes).toContain("Steps: 1");
     expect(terminal.writes).toContain("Run ID: fake-cli-run");
+  });
+
+  it("approves only an explicit interactive y/yes response", async () => {
+    const decisions: string[] = [];
+    const runner: CliAgentRunner = {
+      async run(_task, options) {
+        const request = {
+          requestId: `approval-${decisions.length + 1}`,
+          toolName: "write_file",
+          callDigest: "a".repeat(64),
+          summary: "Request a whole-file write for README.md.",
+          reason: "workspace_write",
+        };
+        const approval = await options.approvalCallback?.(request, {
+          signal: options.signal,
+        });
+        decisions.push(approval?.decision ?? "missing");
+        return result();
+      },
+    };
+    const terminal = new FakeTerminal(
+      [
+        { type: "line", value: "first task" },
+        { type: "line", value: "y" },
+        { type: "line", value: "second task" },
+        { type: "line", value: "anything else" },
+        { type: "line", value: "exit" },
+      ],
+      { interactive: true },
+    );
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    expect(decisions).toEqual(["approved", "denied"]);
+    expect(terminal.writes).toContain("Approval required: write_file");
+    expect(terminal.writes).toContain("Approved once.");
+    expect(terminal.writes).toContain("Denied.");
+  });
+
+  it("denies approval without consuming non-interactive input", async () => {
+    const decisions: string[] = [];
+    const runner: CliAgentRunner = {
+      async run(_task, options) {
+        const request = {
+          requestId: "approval",
+          toolName: "write_file",
+          callDigest: "b".repeat(64),
+          summary: "write README.md",
+          reason: "workspace_write",
+        };
+        const approval = await options.approvalCallback?.(request, {
+          signal: options.signal,
+        });
+        decisions.push(approval?.decision ?? "missing");
+        return result();
+      },
+    };
+    const terminal = new FakeTerminal([
+      { type: "line", value: "task" },
+      { type: "line", value: "exit" },
+    ]);
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    expect(decisions).toEqual(["denied"]);
+    expect(terminal.writes).toContain(
+      "Approval denied for write_file: interactive input is unavailable.",
+    );
+    expect(terminal.writes.at(-1)).toBe("Goodbye.");
+  });
+
+  it("sanitizes approval display fields from an injected runner", async () => {
+    const runner: CliAgentRunner = {
+      async run(_task, options) {
+        await options.approvalCallback?.(
+          {
+            requestId: "approval",
+            toolName: "write_file\u001b[2J",
+            callDigest: "c".repeat(64),
+            summary:
+              "unsafe\u202e\u2028\u2029 Authorization: Bearer display-secret\u001b[2J\nApprove once? [y/N] y",
+            reason: "workspace_write",
+          },
+          { signal: options.signal },
+        );
+        return result();
+      },
+    };
+    const terminal = new FakeTerminal(
+      [
+        { type: "line", value: "task" },
+        { type: "line", value: "n" },
+        { type: "line", value: "exit" },
+      ],
+      { interactive: true },
+    );
+
+    await runInteractiveCli({ runner, terminal, showBanner: false });
+
+    const rendered = terminal.writes.join("\n");
+    expect(rendered).toContain("Approval required: unknown_tool");
+    expect(rendered).toContain("[REDACTED]");
+    expect(rendered).not.toContain("display-secret");
+    expect(rendered).not.toContain("\u001b");
+    const scope = terminal.writes.find((write) => write.startsWith("Scope:"));
+    expect(scope).toContain("\\u{202e}\\u{2028}\\u{2029}");
+    expect(scope).not.toContain("\u202e");
+    expect(scope).not.toContain("\u2028");
+    expect(scope).not.toContain("\u2029");
+  });
+
+  it("drives an ask tool through FakeModel and one CLI approval", async () => {
+    const execute = vi.fn(async () => ({ output: "written" }));
+    const tool: Tool = {
+      permission: {
+        mode: "ask",
+        reason: "workspace_write",
+        summarize: () => "Write the isolated fixture.",
+      },
+      definition: {
+        name: "write_fixture",
+        description: "Test-only write.",
+        inputSchema: { type: "object" },
+      },
+      executionMode: "serial",
+      execute,
+    };
+    const model = new FakeModel([
+      {
+        content: "Writing fixture.",
+        toolCalls: [{ id: "call", name: "write_fixture", input: {} }],
+      },
+      { content: "Done.", toolCalls: [] },
+    ]);
+    const session = new AgentSession(
+      new AgentLoop(
+        model,
+        new ToolRegistry([tool]),
+        new InMemoryTrajectorySink(),
+      ),
+    );
+    const terminal = new FakeTerminal(
+      [
+        { type: "line", value: "write it" },
+        { type: "line", value: "yes" },
+        { type: "line", value: "exit" },
+      ],
+      { interactive: true },
+    );
+
+    await runInteractiveCli({
+      runner: createAgentSessionRunner(session),
+      terminal,
+      showBanner: false,
+    });
+
+    expect(execute).toHaveBeenCalledOnce();
+    expect(terminal.writes).toContain("Approved once.");
+    const rendered = terminal.writes.join("\n");
+    expect(rendered).toContain("approval requested");
+    expect(rendered).toContain("approval approved");
+    expect(terminal.writes).toContain("Final answer: Done.");
   });
 
   it("reports EOF and idle interrupt as clean exits", async () => {

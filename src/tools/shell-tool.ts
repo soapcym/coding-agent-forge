@@ -49,6 +49,10 @@ export function createRunCommandTool(
   runtime: ShellRunner = new ShellRuntime(),
 ): Tool {
   return {
+    permission: {
+      mode: "allow",
+      reason: "exact_read_only_command_policy",
+    },
     definition: {
       name: "run_command",
       description:

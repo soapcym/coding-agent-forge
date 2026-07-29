@@ -18,6 +18,7 @@ export function createAgentLoopRunner(agent: RunnableAgent): CliAgentRunner {
       return agent.run(task, {
         signal: options.signal,
         stopOnAbort: true,
+        approvalCallback: options.approvalCallback,
       });
     },
   };
@@ -28,7 +29,10 @@ export function createAgentSessionRunner(
 ): CliAgentRunner {
   return {
     run(task, options) {
-      return session.run(task, { signal: options.signal });
+      return session.run(task, {
+        signal: options.signal,
+        approvalCallback: options.approvalCallback,
+      });
     },
     reset() {
       session.reset();

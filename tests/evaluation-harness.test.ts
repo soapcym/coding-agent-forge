@@ -593,6 +593,10 @@ async function createTemporaryRoot(): Promise<string> {
 }
 
 const testWriteFileTool: Tool = {
+  permission: {
+    mode: "allow",
+    reason: "isolated_evaluation_fixture",
+  },
   definition: {
     name: "write_file",
     description: "Test-only bounded file writer.",

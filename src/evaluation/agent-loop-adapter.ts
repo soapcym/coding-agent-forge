@@ -1,4 +1,5 @@
 import { AgentLoop } from "../agent/agent-loop.js";
+import type { ApprovalCallback } from "../approval/approval.js";
 import type { ModelAdapter } from "../models/model.js";
 import type { Tool } from "../tools/tool.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
@@ -14,6 +15,7 @@ export interface AgentLoopEvaluationAdapterOptions {
   tools: readonly Tool[];
   systemPrompt?: string;
   runIdFactory?: () => string;
+  approvalCallback?: ApprovalCallback;
 }
 
 /**
@@ -66,6 +68,7 @@ export class AgentLoopEvaluationAdapter implements EvaluationAgent {
     const result = await loop.run(input.instruction, {
       signal: input.signal,
       stopOnAbort: true,
+      approvalCallback: this.options.approvalCallback,
     });
     const tokenUsage = aggregateTokenUsage(trajectory.steps);
     const status =

@@ -57,6 +57,24 @@ export type AgentEvent =
       errorCode?: string;
     })
   | (AgentEventBase & {
+      type: "approval_requested";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+      requestId: string;
+      summary: string;
+      reason: string;
+    })
+  | (AgentEventBase & {
+      type: "approval_resolved";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+      requestId: string;
+      decision: "approved" | "denied";
+      reason: string;
+    })
+  | (AgentEventBase & {
       type: "run_completed";
       stopReason: Extract<AgentStopReason, "completed" | "max_steps">;
       steps: number;

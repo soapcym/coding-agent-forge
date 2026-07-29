@@ -18,6 +18,10 @@ function parseEchoInput(input: unknown): EchoInput {
 }
 
 export const echoTool: Tool = {
+  permission: {
+    mode: "allow",
+    reason: "deterministic_read_only_utility",
+  },
   definition: {
     name: "echo",
     description: "Returns the supplied text. Used to verify the tool loop.",

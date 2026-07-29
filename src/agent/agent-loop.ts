@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 
+import type {
+  ApprovalCallback,
+  ApprovalEvent,
+} from "../approval/approval.js";
 import {
   TRAJECTORY_SCHEMA_VERSION,
   type AgentResult,
@@ -40,6 +44,7 @@ export interface AgentLoopOptions {
 
 export interface AgentRunOptions {
   signal?: AbortSignal;
+  approvalCallback?: ApprovalCallback;
   runId?: string;
   /**
    * Prior conversation messages, excluding the loop-owned system prompt and
@@ -85,6 +90,24 @@ export type AgentLoopObservation =
       toolName: string;
       ok: boolean;
       errorCode?: string;
+    }
+  | {
+      type: "approval_requested";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+      requestId: string;
+      summary: string;
+      reason: string;
+    }
+  | {
+      type: "approval_resolved";
+      step: number;
+      toolCallId: string;
+      toolName: string;
+      requestId: string;
+      decision: "approved" | "denied";
+      reason: string;
     };
 
 export interface AgentLoopObserver {
@@ -319,6 +342,13 @@ export class AgentLoop {
         observations = await this.tools.executeCalls(response.toolCalls, {
           cwd: this.cwd,
           signal: options.signal,
+          approvalCallback: options.approvalCallback,
+          approvalEventListener: (event) => {
+            observe(
+              options.observer,
+              projectApprovalObservation(step, event),
+            );
+          },
         });
         for (const [index, observation] of observations.entries()) {
           observe(options.observer, {
@@ -491,6 +521,36 @@ function observe(
 
 function eventToolCallId(step: number, index: number): string {
   return `tool-${step}-${index + 1}`;
+}
+
+function projectApprovalObservation(
+  step: number,
+  event: ApprovalEvent,
+): Extract<
+  AgentLoopObservation,
+  { type: "approval_requested" | "approval_resolved" }
+> {
+  const toolCallId = eventToolCallId(step, event.callIndex);
+  if (event.type === "approval_requested") {
+    return {
+      type: "approval_requested",
+      step,
+      toolCallId,
+      toolName: event.request.toolName,
+      requestId: event.request.requestId,
+      summary: event.request.summary,
+      reason: event.request.reason,
+    };
+  }
+  return {
+    type: "approval_resolved",
+    step,
+    toolCallId,
+    toolName: event.toolName,
+    requestId: event.requestId,
+    decision: event.decision,
+    reason: event.reason,
+  };
 }
 
 function snapshotMessages(messages: Message[]): TrajectoryMessage[] {
