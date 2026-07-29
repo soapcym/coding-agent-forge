@@ -49,6 +49,8 @@ export function createRunCommandTool(
   runtime: ShellRunner = new ShellRuntime(),
 ): Tool {
   return {
+    readOnly: true,
+    executionMode: "parallel",
     permission: {
       mode: "allow",
       reason: "exact_read_only_command_policy",

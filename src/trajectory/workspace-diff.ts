@@ -68,9 +68,9 @@ export class UnconfiguredWorkspaceDiffTracker
 }
 
 /**
- * The current public tool set is read-only. This tracker makes that declared
- * contract explicit without scanning the workspace or persisting file content.
- * A future write-capable integration must inject SnapshotWorkspaceDiffTracker.
+ * A host whose complete registered tool set is read-only may use this tracker
+ * to declare that contract without scanning or persisting file content. A host
+ * that registers any write-capable tool must not use this declaration.
  */
 export class DeclaredReadOnlyWorkspaceDiffTracker
   implements WorkspaceDiffTracker

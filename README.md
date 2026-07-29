@@ -355,10 +355,12 @@ npx --no-install tsx src/cli/main.ts
 ```
 
 The standalone entrypoint always constructs a deterministic repeating
-`FakeModel`; it
-does not read `.env`, inspect ambient credentials, or construct a live provider.
-Built-in commands cover help, clear, exit, and an explicitly process-local
-`reset` (same session ID) and `new` (new session ID). Consecutive ordinary tasks
+`FakeModel`; it does not read `.env`, inspect ambient credentials, or construct
+a live provider. It registers the existing bounded `list_files`, `read_file`,
+`search_code`, exact-policy `run_command`, `apply_patch`, `search_replace`, and
+`write_file` tools through the Action 13 interactive toolchain. Built-in
+commands cover help, the unified `tools` safety description, clear, exit, and
+an explicitly process-local `reset` (same session ID) and `new` (new session ID). Consecutive ordinary tasks
 reuse the prior user/assistant/tool messages and private provider continuation
 state through the existing `AgentLoop`. The compatible `AgentLoop.run(task)`
 entrypoint remains unchanged for non-session callers.
@@ -469,6 +471,31 @@ user rules, reusable session grants, grant inspection/revocation, or a
 permanent-deny store. Those broader policy-engine items remain roadmap work and
 must not be inferred from the callback gate.
 
+## Interactive safe coding toolchain
+
+Action 13 connects the seven existing controlled tools to the offline
+interactive host without adding a new filesystem, command, Git, network, or
+provider capability. `ToolRegistry.descriptions()` is the shared runtime
+description: it clones the model-facing definition and reports the effective
+`readOnly`, `concurrentSafe`, permission mode, and bounded reason. The CLI
+exposes this metadata through `tools` / `/tools` with terminal-safe rendering.
+
+Read-only classification is opt-in. A tool that omits it is treated as
+potentially mutating and cannot run concurrently even if it claims parallel
+execution. Only an explicitly read-only, parallel, `allow` tool is eligible for
+parallel batches. The three editing tools remain non-read-only, `ask`, and
+serial; missing or non-interactive approval still fails before their handlers
+run. `run_command` remains limited to the original direct `pwd`/`ls` tuples and
+does not accept Git, package scripts, paths, arbitrary flags, shell expressions,
+or network commands.
+
+Because the standalone host now exposes write-capable tools, it no longer
+claims a `declared_read_only` workspace diff. Until a bounded snapshot capture
+is supplied by a stronger host, the run reports the existing honest
+`unconfigured` / `unavailable` workspace-diff state. Git observation, validation
+recipes, Repo Map invalidation wiring, rename/delete/mkdir, layered grants, and
+arbitrary shell remain future, separately reviewed work.
+
 ## Scope
 
 Actions 0 and 1 establish the project harness and testable agent loop. Action 2
@@ -486,7 +513,9 @@ baseline. Action 10 adds the shared process-local Session/Event/context/cancel
 Core. Action 11 adds bounded, failure-isolated terminal event rendering with
 explicit backpressure. Action 12 adds the scoped fail-closed approval callback,
 approval events, and CLI one-call approval gate without layered rules or
-reusable grants. Action 13 tool-policy expansion, persistent session storage,
-executable replay/resume, and live-provider authorization remain deferred.
+reusable grants. Action 13 connects the existing controlled coding tools and
+their unified fail-closed runtime description to the offline interactive host;
+Git and validation-recipe expansion remain deferred. Persistent session storage,
+executable replay/resume, and live-provider authorization also remain deferred.
 Action 14 adds the bounded read-only Repo Map/context-selection core without
 persistent indexing or automatic write-tool wiring.

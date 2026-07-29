@@ -109,6 +109,7 @@ export {
   runCommandTool,
   SHELL_TOOL_LIMITS,
 } from "./tools/shell-tool.js";
+export { createInteractiveCodingToolRegistry } from "./tools/coding-toolchain.js";
 export { ToolRegistry } from "./tools/tool-registry.js";
 export {
   buildRepoMap,

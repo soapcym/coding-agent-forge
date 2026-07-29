@@ -79,6 +79,7 @@ interface SearchMatch {
 }
 
 export const listFilesTool: Tool = {
+  readOnly: true,
   executionMode: "parallel",
   permission: {
     mode: "allow",
@@ -197,6 +198,7 @@ export const listFilesTool: Tool = {
 };
 
 export const readFileTool: Tool = {
+  readOnly: true,
   executionMode: "parallel",
   permission: {
     mode: "allow",
@@ -279,6 +281,7 @@ export const readFileTool: Tool = {
 };
 
 export const searchCodeTool: Tool = {
+  readOnly: true,
   executionMode: "parallel",
   permission: {
     mode: "allow",

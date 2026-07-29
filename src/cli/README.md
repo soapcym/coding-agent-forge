@@ -1,4 +1,4 @@
-# Action 10/11/12 multi-turn event-streaming offline CLI
+# Action 10/11/12/13 multi-turn event-streaming offline CLI
 
 Run the default offline REPL with the repository's installed `tsx` binary:
 
@@ -10,6 +10,10 @@ The standalone entrypoint always uses a deterministic repeating `FakeModel`. It 
 read `.env`, inspect environment variables, or construct a live provider.
 Future live mode must be enabled by a host that explicitly injects a
 `CliAgentRunner`; it must not be selected implicitly from ambient credentials.
+The default runner registers only the existing bounded filesystem tools, exact
+read-only `pwd`/`ls` command tool, and controlled edit tools. `tools` / `/tools`
+shows their cloned definitions' effective read-only, concurrency, and approval
+policy; it does not grant permission.
 
 `runInteractiveCli` owns only terminal interaction. `CliTerminal` isolates
 native readline behavior, `CliAgentRunner` isolates execution, and
@@ -50,9 +54,10 @@ before the approval prompt are discarded, so piped or pre-entered input cannot
 become consent. Missing callbacks, EOF, cancellation, timeout, stale responses,
 and callback failures fail closed in `ToolRegistry` before handler execution.
 
-This Action 11 baseline streams whole shared events, not provider token deltas,
+This baseline streams whole shared events, not provider token deltas,
 and does not treat partial display text as a final answer or tool input. Action
-13 tool-policy expansion, layered policy rules, reusable session grants,
+13 does not add Git, validation recipes, arbitrary shell, network, or new write
+operations. Those expansions, layered policy rules, reusable session grants,
 persistent storage, fullscreen terminal control, and executable replay/resume
 remain out of scope.
 

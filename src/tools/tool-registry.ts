@@ -12,7 +12,11 @@ import {
   type ApprovalRequest,
   type ApprovalResolutionReason,
 } from "../approval/approval.js";
-import type { Tool, ToolContext } from "./tool.js";
+import type {
+  Tool,
+  ToolContext,
+  ToolRuntimeDescription,
+} from "./tool.js";
 import { ToolExecutionError } from "./tool-error.js";
 
 const DEFAULT_APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
@@ -41,6 +45,21 @@ export class ToolRegistry {
     return [...this.tools.values()].map((tool) =>
       structuredClone(tool.definition),
     );
+  }
+
+  descriptions(): ToolRuntimeDescription[] {
+    return [...this.tools.values()].map((tool) => ({
+      definition: structuredClone(tool.definition),
+      safety: {
+        readOnly: tool.readOnly === true,
+        concurrentSafe:
+          tool.readOnly === true &&
+          tool.executionMode === "parallel" &&
+          tool.permission.mode === "allow",
+        permission: tool.permission.mode,
+        reason: sanitizeApprovalSummary(tool.permission.reason),
+      },
+    }));
   }
 
   has(name: string): boolean {
@@ -123,6 +142,7 @@ export class ToolRegistry {
       (call) => {
         const tool = this.tools.get(call.name);
         return (
+          tool?.readOnly !== true ||
           tool?.executionMode !== "parallel" ||
           tool.permission.mode !== "allow"
         );
