@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+
 import { readSessionReplay } from "./trajectory/replay.js";
 
 const [, , filePath, runId] = process.argv;

@@ -16,6 +16,7 @@
     "replay": "tsx src/replay-cli.ts",
     "experiment:offline": "tsx src/evaluation/edit-protocol-cli.ts",
     "experiment:live:plan": "tsx src/evaluation/live-edit-protocol-plan.ts",
+    "build:tui-release": "tsc -p tsconfig.release.json && node dist/evaluation/tui-release-package.js",
     "probe:live": "node --env-file-if-exists=.env --import tsx src/live-probe.ts",
     "demo:live": "node --env-file-if-exists=.env --import tsx src/live-demo.ts"
   },
