@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AgentLoop } from "../src/agent/agent-loop.js";
 import type { LiveModelConfig } from "../src/config/live-model-config.js";
@@ -136,5 +136,82 @@ describe("AnthropicCompatibleModel", () => {
       ],
     });
     expect(trajectory.steps).toHaveLength(2);
+  });
+
+  it("keeps SDK logging off when ambient ANTHROPIC_LOG requests debug output", async () => {
+    const previousLogLevel = process.env.ANTHROPIC_LOG;
+    process.env.ANTHROPIC_LOG = "debug";
+    const consoleSpies = [
+      vi.spyOn(console, "debug").mockImplementation(() => undefined),
+      vi.spyOn(console, "info").mockImplementation(() => undefined),
+      vi.spyOn(console, "warn").mockImplementation(() => undefined),
+      vi.spyOn(console, "error").mockImplementation(() => undefined),
+    ];
+    let requestCount = 0;
+    const mockFetch: typeof fetch = async () => {
+      requestCount += 1;
+      const response =
+        requestCount === 1
+          ? {
+              id: "msg-private-thinking",
+              type: "message",
+              role: "assistant",
+              model: "MiniMax-M2.5",
+              content: [
+                {
+                  type: "thinking",
+                  thinking: "private reasoning",
+                  signature: "private signature",
+                },
+                {
+                  type: "tool_use",
+                  id: "tool-private",
+                  name: "echo",
+                  input: { text: "private tool result" },
+                },
+              ],
+              stop_reason: "tool_use",
+              stop_sequence: null,
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }
+          : {
+              id: "msg-final",
+              type: "message",
+              role: "assistant",
+              model: "MiniMax-M2.5",
+              content: [{ type: "text", text: "done" }],
+              stop_reason: "end_turn",
+              stop_sequence: null,
+              usage: { input_tokens: 1, output_tokens: 1 },
+            };
+      return new Response(JSON.stringify(response), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    try {
+      const agent = new AgentLoop(
+        new AnthropicCompatibleModel(config, { fetch: mockFetch }),
+        new ToolRegistry([echoTool]),
+        new InMemoryTrajectorySink(),
+      );
+      const result = await agent.run("private task");
+
+      expect(result.status).toBe("completed");
+      expect(requestCount).toBe(2);
+      for (const spy of consoleSpies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    } finally {
+      for (const spy of consoleSpies) {
+        spy.mockRestore();
+      }
+      if (previousLogLevel === undefined) {
+        delete process.env.ANTHROPIC_LOG;
+      } else {
+        process.env.ANTHROPIC_LOG = previousLogLevel;
+      }
+    }
   });
 });

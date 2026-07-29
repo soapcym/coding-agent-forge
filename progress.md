@@ -1,5 +1,36 @@
 # Session Progress Log
 
+## Action 17 Explicit Live MiniMax Interactive Host — 2026-07-29
+
+- Status: done; independent read-only security review found no remaining
+  P0/P1/P2/P3 after review-driven fixes.
+- Added the separate `npm run tui:live` command. The existing offline
+  `src/cli/main.ts` still constructs only FakeModel and remains offline even
+  when ambient MiniMax credentials exist.
+- Live bootstrap requires interactive stdin and stdout, prints a disclosure
+  covering real requests, possible fees, and transmission of task/context/tool
+  definitions/tool results, then requires a fresh exact `LIVE` confirmation.
+  Configuration is not read and the provider is not constructed before consent.
+- `.env` loading accepts only allowlisted MiniMax fields from one regular UTF-8
+  file opened with `O_NOFOLLOW`. The same fd is read through a hard 64 KiB+1
+  buffer, so symlinks, oversized files, invalid UTF-8, and concurrent growth
+  fail closed. Missing/invalid config and bootstrap errors use fixed messages.
+- The live runner composes the existing seven controlled tools, AgentLoop,
+  AgentSession, safe AgentEvent renderer, exact one-call approvals, cooperative
+  Ctrl+C cancellation, and process-local recovery. It uses a discarding
+  trajectory sink, so provider continuation state and thinking remain only in
+  Session memory.
+- Review found that ambient `ANTHROPIC_LOG=debug` could enable SDK body logs.
+  The shared Anthropic-compatible adapter now pins `logLevel: "off"` with a
+  silent logger; a two-step thinking/tool-result mock verifies zero console
+  output.
+- Node 20.19.5 focused evidence: 7 files / 78 deterministic mock/network-free
+  tests passed. Final `./init.sh` passed typecheck, 20 files / 286 offline
+  tests, and the FakeModel demo. `git diff --check` passed.
+- No real `.env` was read; `tui:live`, `probe:live`, and `demo:live` were not
+  run; no network or MiniMax request occurred. Delivery is one local Action 17
+  commit only, with no merge or push.
+
 ## Action 16 Deterministic Offline TUI Evaluation and Release Gate — 2026-07-29
 
 - Status: done; independent read-only review found no remaining P0/P1/P2/P3.

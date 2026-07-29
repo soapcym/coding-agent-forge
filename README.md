@@ -280,6 +280,40 @@ MiniMax also operates an international endpoint at
 China key against the international endpoint; change `ANTHROPIC_BASE_URL` only
 after confirming which platform issued the key.
 
+### Explicit live interactive host
+
+Action 17 adds a separate live host without changing the offline CLI:
+
+```bash
+npm run tui:live
+```
+
+This command is intentionally interactive-only. Before it reads `.env` or
+constructs the MiniMax adapter, it states that real requests may incur charges
+and that task text, selected conversation context, tool definitions, and tool
+results may leave the machine. It starts only after the user enters the exact
+confirmation word `LIVE`. Missing configuration, either non-TTY endpoint, EOF,
+interrupt, any other confirmation, and bootstrap failure all stop before the
+first model request.
+
+The live host explicitly composes the existing Anthropic-compatible adapter,
+seven-tool interactive registry, `AgentLoop`, `AgentSession`, safe `AgentEvent`
+renderer, one-call approvals, cooperative cancellation, and process-local
+recovery. It does not make ambient credentials select the offline command:
+`src/cli/main.ts` remains deterministic FakeModel-only, while `tui:live` reads
+only the allowlisted MiniMax fields from a regular, bounded UTF-8 `.env` file.
+
+Provider continuation state and thinking blocks remain private in Session
+memory for correct tool-turn continuation. The Action 17 host uses a discarding
+trajectory sink and fixed safe startup errors, so API keys, request headers,
+provider state, and thinking are not written to terminal output, trajectories,
+or logs. The provider adapter fixes SDK logging to `off` with a silent logger,
+so ambient `ANTHROPIC_LOG` cannot enable request/response logging. Model errors
+and tool results are rendered only through the existing
+bounded safe event/result projection. Live smoke testing still requires
+separate explicit execution authorization; the normal test suite uses only
+mock adapters and no network.
+
 ## Current architecture
 
 ```text
