@@ -1,5 +1,35 @@
 # Session Progress Log
 
+## Action 11 Terminal Event Streaming Renderer — 2026-07-28
+
+- Status: done; independent read-only review found no remaining P0/P1/P2
+  after review-driven cleanup, fallback, injection, and backpressure fixes.
+- CLI Session runners expose only the shared safe `AgentEvent` subscription.
+  The renderer does not receive task/request text, providerState, headers, tool
+  inputs/outputs, raw errors, or provider-controlled tool IDs.
+- Added stable colorless plain lines and valid JSON event lines. The baseline
+  is non-fullscreen, independent of terminal dimensions, and uses the same
+  fallback for TTY, non-TTY, resized, narrow, and redirected output.
+- ANSI, C0/C1, LS/PS, and Unicode bidi controls are rendered visibly.
+  Printable Unicode, including emoji ZWJ sequences, remains intact.
+- Event delivery uses a bounded deferred queue and real Writable
+  `false`/`drain` backpressure. Overflow is explicit. A bounded flush timeout
+  abandons presentation without delaying the completed AgentLoop result.
+- `abandon` cancels an active drain wait and removes drain/close/error/abort
+  listeners. Per-run cleanup flushes, unsubscribes, and closes without allowing
+  stale events to cross into the next prompt.
+- Every settled result receives a bounded, credential-redacted,
+  terminal-safe plain or JSON summary, including eventless or failed renderers.
+- Focused renderer/CLI/Session gate: 3 files / 41 tests pass.
+- TypeScript check: pass. Full deterministic suite: 15 files / 229 tests pass.
+- Final `./init.sh`: pass under Node 20.19.5, including check, 229 tests, and
+  offline FakeModel demo. `git diff --check`: pass.
+- No `.env`, network, MiniMax, permission-policy, Session-semantic, commit,
+  merge, or push action was used.
+- Approval waiting/rejection rendering remains deferred until Action 12/13
+  supplies its reviewed event and policy contract; Action 11 does not fabricate
+  approval state.
+
 ## Action 10 Shared AgentSession and AgentEvent Core — 2026-07-28
 
 - Status: done; independent read-only review found no remaining P0/P1/P2
@@ -106,8 +136,8 @@
 ## Current State
 
 **Last Updated:** 2026-07-28
-**Session ID:** Action 8 and Action 9 local main integration
-**Active Feature:** None — Action 10 is complete locally; commit/push not authorized
+**Session ID:** Action 11 terminal event streaming renderer
+**Active Feature:** None — Action 11 is complete locally; commit/push not authorized
 
 ## Completed Actions
 
@@ -123,6 +153,7 @@
 - [x] Action 8: offline edit-protocol matrix, runs, raw/aggregate reports, and live authorization gate
 - [x] Action 9: interactive process-local CLI with FakeModel default and cancellable runner boundary
 - [x] Action 10: shared multi-turn AgentSession, safe AgentEvent stream, context boundary, and cancellation protocol
+- [x] Action 11: safe plain/JSON terminal event streaming, bounded backpressure, and failure-isolated cleanup
 
 ## Action 4 Evidence
 
@@ -189,7 +220,8 @@
 
 ## Next Step
 
-1. Review the uncommitted Action 10 boundary.
-2. Do not implement Action 11 streaming UI, Action 12 approval, Action 13
-   tool-policy expansion, persistent resume, or real MiniMax calls in this Action.
-3. Do not commit or push without separate user confirmation.
+1. Review the uncommitted Action 11 boundary.
+2. Keep Action 12 approval, Action 13 tool-policy expansion, provider token
+   streaming, fullscreen TUI, persistent resume, and real MiniMax calls outside
+   this Action.
+3. Do not commit, merge, or push without separate user confirmation.

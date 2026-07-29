@@ -62,8 +62,47 @@ export class ReadlineTerminal implements CliTerminal {
     });
   }
 
-  write(text: string): void {
-    this.options.output.write(`${text}\n`);
+  write(text: string): boolean {
+    return this.options.output.write(`${text}\n`);
+  }
+
+  async waitForDrain(signal?: AbortSignal): Promise<void> {
+    if (!this.options.output.writableNeedDrain) {
+      return;
+    }
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        this.options.output.off("drain", onDrain);
+        this.options.output.off("close", onClose);
+        this.options.output.off("error", onError);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const onDrain = () => {
+        cleanup();
+        resolve();
+      };
+      const onClose = () => {
+        cleanup();
+        reject(new Error("Terminal output closed before drain."));
+      };
+      const onError = (error: Error) => {
+        cleanup();
+        reject(error);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(
+          signal?.reason instanceof Error
+            ? signal.reason
+            : new Error("Terminal drain wait cancelled."),
+        );
+      };
+      this.options.output.once("drain", onDrain);
+      this.options.output.once("close", onClose);
+      this.options.output.once("error", onError);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   clear(): void {

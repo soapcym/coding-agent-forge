@@ -1,4 +1,4 @@
-# Action 10 multi-turn offline CLI
+# Action 11 event-streaming offline CLI
 
 Run the default offline REPL with the repository's installed `tsx` binary:
 
@@ -16,6 +16,23 @@ native readline behavior, `CliAgentRunner` isolates execution, and
 `AgentSession` owns process-local multi-turn messages, provider continuation
 state, context boundaries, run state, events, reset/new, and cancellation.
 
+An AgentSession-backed runner exposes only the shared safe `AgentEvent`
+subscription. During each task the CLI attaches a bounded
+`BufferedAgentEventRenderer`, drains events outside the Session observer stack,
+then bounded-flushes, unsubscribes, and closes the renderer on completion,
+failure, cancellation, or forced CLI exit. Every settled result also receives a
+bounded, redacted, terminal-safe plain or JSON summary, including compatible
+runners that do not expose events.
+
+The baseline renderer is deliberately non-fullscreen, colorless, and independent
+of terminal width. Plain mode emits one stable readable line per event. JSON
+mode emits one valid JSON object per event for injected automation hosts.
+Control, ANSI, C1, line-separator, and bidi-control code points in display
+strings are rendered visibly instead of being executed by the terminal.
+The queue is bounded; overflow is reported explicitly. Renderer scheduling,
+output, flush, close, and unsubscribe failures cannot replace the AgentLoop
+result.
+
 `reset` clears the current Session while retaining its ID. `new` clears context
 and allocates a new Session ID. Neither command loads or writes a persistent
 session file.
@@ -23,8 +40,10 @@ session file.
 The shared event stream is intentionally metadata-only except for bounded,
 credential-redacted assistant text. It never contains task text, request
 messages, provider thinking/signatures, headers, tool inputs/outputs, or raw
-errors. Action 11 streaming rendering, Action 12 approval, Action 13 tool-policy
-expansion, persistent storage, and executable replay/resume remain out of scope.
+errors. This Action 11 baseline streams whole shared events, not provider token
+deltas, and does not treat partial display text as a final answer or tool input.
+Action 12 approval events, Action 13 tool-policy expansion, persistent storage,
+fullscreen terminal control, and executable replay/resume remain out of scope.
 
 Cancellation is cooperative: the signal reaches the Session, model adapter,
 and tools. A runner that ignores it may remain active after the CLI's second

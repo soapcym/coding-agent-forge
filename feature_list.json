@@ -95,6 +95,14 @@
       "dependencies": ["action-6", "action-9"],
       "status": "done",
       "evidence": "2026-07-28 Action 10: independent read-only review found no remaining P0/P1/P2 blocker after fixes. Node 20.19.5 focused Session/CLI/AgentLoop/replay/shell-cancellation suite passed 5 files / 72 tests; TypeScript passed; full suite and final ./init.sh passed 13 files / 203 deterministic tests plus the offline FakeModel demo; git diff --check passed. AgentSession carries multi-turn messages and opaque providerState, enforces one running task, reset/new, structured-clone byte and whole-turn message boundaries, and transactional failed/cancelled history. AgentEvent uses safe run-local tool IDs, registered/unknown tool names, allowlisted error codes, bounded credential-redacted assistant text, and metadata-only model/tool lifecycle. AbortSignal reaches stop-on-abort models/tools without regressing legacy observable tool cancellation; non-cooperative in-process work remains honestly running until settlement. CLI stays offline FakeModel-only. No .env, network, MiniMax, commit, or push was used."
+    },
+    {
+      "id": "action-11",
+      "name": "Terminal Event Streaming Renderer",
+      "description": "Consume the shared safe AgentEvent stream in the CLI through deterministic plain and JSON renderers with terminal-injection filtering, bounded buffering, failure isolation, and cleanup",
+      "dependencies": ["action-9", "action-10"],
+      "status": "done",
+      "evidence": "2026-07-28 Action 11: independent read-only review found no remaining P0/P1/P2 after fixes. Node 20.19.5 focused renderer/CLI/Session gate passed 3 files / 41 tests; TypeScript passed; full suite passed 15 files / 229 deterministic tests; final ./init.sh passed check, 229 tests, and offline FakeModel demo; git diff --check passed. CLI consumes only the shared safe AgentEvent stream through stable colorless plain and valid JSON lines, a bounded deferred queue, Writable drain backpressure, cancellable abandon/flush/close cleanup, and always-safe result summaries. ANSI, C0/C1, LS/PS, and Unicode bidi controls are made visible. Renderer, subscription, output, timeout, and cleanup failures do not change AgentLoop/Session results. Task/request text, providerState, headers, tool input/output, raw errors, and provider tool IDs do not enter rendering. Approval, tool policy, Session semantics, persistence, network, MiniMax, merge, commit, and push remain unchanged or excluded."
     }
   ]
 }

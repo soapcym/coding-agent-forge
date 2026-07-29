@@ -1,5 +1,30 @@
 # Session Handoff
 
+## Action 11 Terminal Event Renderer — 2026-07-28
+
+- Active boundary: Action 10 safe `AgentEvent` consumption through a
+  presentation-only CLI subscription; no AgentLoop, Session, permission, or
+  tool-policy semantic change.
+- Plain mode is stable, colorless, non-fullscreen, and width-independent. JSON
+  mode emits valid event objects. Both receive a bounded, redacted safe result
+  summary after settled runs.
+- Model text and all event strings neutralize ANSI, C0/C1, LS/PS, and Unicode
+  bidi controls. Task/request text, providerState, headers, tool input/output,
+  raw errors, and provider tool IDs stay outside the renderer.
+- A bounded deferred queue isolates the observer stack. Writable
+  `false`/`drain`, explicit overflow, bounded flush timeout, abandon,
+  unsubscribe, close, and abortable drain-listener cleanup are deterministic.
+- Renderer factory, subscribe, enqueue, scheduler, output, flush, close, and
+  unsubscribe failures cannot replace the AgentLoop/Session result.
+- Action 11 is event-level streaming, not provider token-delta streaming.
+  Approval/rejection UI waits for the Action 12/13 contract and is not faked.
+- Independent read-only review: no remaining P0/P1/P2 after fixes.
+- Verification under Node 20.19.5: focused 3 files / 41 tests, TypeScript, full
+  15 files / 229 tests, final `./init.sh` with offline FakeModel demo, and
+  `git diff --check` pass.
+- Worktree changes remain uncommitted. No merge, push, network, `.env`, or
+  MiniMax action occurred.
+
 ## Action 10 Shared Core — 2026-07-28
 
 - Active boundary: process-local multi-turn `AgentSession`, provider-neutral

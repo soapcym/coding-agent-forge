@@ -1,7 +1,15 @@
 import type { AgentResult } from "../core/types.js";
+import { sanitizeAgentEventText } from "../session/events.js";
+import {
+  BufferedAgentEventRenderer,
+  escapeUnsafeTerminalCodePoints,
+  type CliEventOutputMode,
+  type CliEventRenderer,
+} from "./event-renderer.js";
 import type { CliAgentRunner, CliTerminal } from "./types.js";
 
 const DEFAULT_PROMPT = "agent> ";
+const DEFAULT_RENDERER_FLUSH_TIMEOUT_MS = 100;
 const HELP_TEXT = [
   "Commands:",
   "  help, /help       Show this help.",
@@ -18,6 +26,12 @@ export interface InteractiveCliOptions {
   terminal: CliTerminal;
   prompt?: string;
   showBanner?: boolean;
+  eventOutputMode?: CliEventOutputMode;
+  rendererFlushTimeoutMs?: number;
+  createEventRenderer?: (
+    terminal: Pick<CliTerminal, "write" | "waitForDrain">,
+    mode: CliEventOutputMode,
+  ) => CliEventRenderer;
 }
 
 export async function runInteractiveCli(
@@ -25,6 +39,14 @@ export async function runInteractiveCli(
 ): Promise<void> {
   const prompt = options.prompt ?? DEFAULT_PROMPT;
   const showBanner = options.showBanner ?? true;
+  const rendererFlushTimeoutMs =
+    options.rendererFlushTimeoutMs ?? DEFAULT_RENDERER_FLUSH_TIMEOUT_MS;
+  if (
+    !Number.isSafeInteger(rendererFlushTimeoutMs) ||
+    rendererFlushTimeoutMs < 0
+  ) {
+    throw new Error("rendererFlushTimeoutMs must be a non-negative integer.");
+  }
 
   if (showBanner) {
     options.terminal.write(
@@ -78,6 +100,9 @@ export async function runInteractiveCli(
         task,
         options.runner,
         options.terminal,
+        options.eventOutputMode ?? "plain",
+        options.createEventRenderer,
+        rendererFlushTimeoutMs,
       );
       if (shouldExit) {
         return;
@@ -185,8 +210,36 @@ async function runTask(
   task: string,
   runner: CliAgentRunner,
   terminal: CliTerminal,
+  eventOutputMode: CliEventOutputMode,
+  createEventRenderer:
+    | ((
+        terminal: Pick<CliTerminal, "write" | "waitForDrain">,
+        mode: CliEventOutputMode,
+      ) => CliEventRenderer)
+    | undefined,
+  rendererFlushTimeoutMs: number,
 ): Promise<boolean> {
   const controller = new AbortController();
+  let eventRenderer: CliEventRenderer | undefined;
+  let unsubscribe: (() => void) | undefined;
+  if (runner.subscribe) {
+    try {
+      eventRenderer =
+        createEventRenderer?.(terminal, eventOutputMode) ??
+        new BufferedAgentEventRenderer(terminal, { mode: eventOutputMode });
+      unsubscribe = runner.subscribe((event) => {
+        try {
+          eventRenderer?.enqueue(event);
+        } catch {
+          // Rendering is an observer only; it cannot fail execution.
+        }
+      });
+    } catch {
+      closeRendererDetached(eventRenderer);
+      eventRenderer = undefined;
+      unsubscribe = undefined;
+    }
+  }
   let interrupted = false;
   let forceExit: (() => void) | undefined;
   const forcedExit = new Promise<"forced-exit">((resolve) => {
@@ -212,6 +265,17 @@ async function runTask(
         () => ({ type: "error" as const }),
       );
     const outcome = await Promise.race([runnerOutcome, forcedExit]);
+    const rendererFlushed = await flushRendererWithin(
+      eventRenderer,
+      rendererFlushTimeoutMs,
+    );
+    if (!rendererFlushed) {
+      try {
+        eventRenderer?.abandon?.();
+      } catch {
+        // Presentation abandonment cannot replace the AgentLoop outcome.
+      }
+    }
 
     if (outcome === "forced-exit") {
       // runnerOutcome already has a rejection handler, so a late failure cannot
@@ -230,9 +294,15 @@ async function runTask(
       return false;
     }
 
-    writeAgentResult(outcome.result, terminal);
+    writeAgentResult(outcome.result, terminal, eventOutputMode);
     return false;
   } finally {
+    try {
+      unsubscribe?.();
+    } catch {
+      // Subscription cleanup is presentation-only and cannot fail the run.
+    }
+    closeRendererDetached(eventRenderer);
     terminal.setInterruptHandler(undefined);
   }
 }
@@ -240,12 +310,82 @@ async function runTask(
 export function writeAgentResult(
   result: AgentResult,
   terminal: Pick<CliTerminal, "write">,
+  mode: CliEventOutputMode = "plain",
 ): void {
-  terminal.write(`Final answer: ${result.finalAnswer ?? "(none)"}`);
+  const answer = sanitizeAgentEventText(result.finalAnswer ?? "(none)");
+  const safeAnswer = escapeUnsafeTerminalCodePoints(answer.text);
+  const safeRunId = escapeUnsafeTerminalCodePoints(
+    sanitizeAgentEventText(result.runId).text,
+  );
+  if (mode === "json") {
+    terminal.write(
+      JSON.stringify({
+        type: "result_summary",
+        runId: safeRunId,
+        status: result.status,
+        stopReason: result.stopReason,
+        finalAnswer: safeAnswer,
+        finalAnswerTruncated: answer.truncated,
+        finalAnswerRedacted: answer.redacted,
+        steps: result.steps,
+        error: result.error === undefined ? undefined : "AGENT_REPORTED_FAILURE",
+      }),
+    );
+    return;
+  }
+
+  terminal.write(`Final answer: ${safeAnswer}`);
   terminal.write(`Status: ${result.status}`);
   terminal.write(`Steps: ${result.steps}`);
-  terminal.write(`Run ID: ${result.runId}`);
+  terminal.write(`Run ID: ${safeRunId}`);
   if (result.error !== undefined) {
     terminal.write("Error: Agent reported a failure.");
+  }
+}
+
+async function flushRendererWithin(
+  renderer: CliEventRenderer | undefined,
+  timeoutMs: number,
+): Promise<boolean> {
+  if (!renderer) {
+    return true;
+  }
+
+  let flush: Promise<void>;
+  try {
+    flush = Promise.resolve(renderer.flush());
+  } catch {
+    return false;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+    timer.unref?.();
+  });
+  try {
+    const outcome = await Promise.race([
+      flush.then(
+        () => "flushed" as const,
+        () => "failed" as const,
+      ),
+      timeout,
+    ]);
+    return outcome === "flushed";
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+function closeRendererDetached(renderer: CliEventRenderer | undefined): void {
+  if (!renderer) {
+    return;
+  }
+  try {
+    void Promise.resolve(renderer.close()).catch(() => undefined);
+  } catch {
+    // Renderer cleanup failure cannot replace the AgentLoop outcome.
   }
 }

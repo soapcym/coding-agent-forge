@@ -7,7 +7,10 @@ import { DeclaredReadOnlyWorkspaceDiffTracker } from "../trajectory/workspace-di
 import type { CliAgentRunner } from "./types.js";
 
 type RunnableAgent = Pick<AgentLoop, "run">;
-type RunnableSession = Pick<AgentSession, "run" | "reset" | "newSession">;
+type RunnableSession = Pick<
+  AgentSession,
+  "run" | "reset" | "newSession" | "subscribe"
+>;
 
 export function createAgentLoopRunner(agent: RunnableAgent): CliAgentRunner {
   return {
@@ -32,6 +35,9 @@ export function createAgentSessionRunner(
     },
     newSession() {
       session.newSession();
+    },
+    subscribe(listener) {
+      return session.subscribe(listener);
     },
   };
 }

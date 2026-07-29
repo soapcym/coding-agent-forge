@@ -285,6 +285,7 @@ after confirming which platform issued the key.
 ```text
 src/
 ├── agent/          # Agent control loop
+├── cli/            # Interactive input and safe plain/JSON event rendering
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
@@ -342,7 +343,7 @@ ignored `reports/generated/action-8/` boundary with exclusive writes and size
 caps. See [`evaluation/README.md`](evaluation/README.md) for metric definitions,
 schemas, privacy limits, and the fail-closed live-plan boundary.
 
-## Shared AgentSession and interactive offline CLI
+## Shared AgentSession and streaming offline CLI
 
 Action 10 upgrades the Action 9 REPL through a shared, process-local
 `AgentSession`:
@@ -377,6 +378,16 @@ byte-bounded and common credential forms are redacted. This event boundary is
 separate from Action 6 trajectories, whose ignored local response records may
 still retain sensitive provider state.
 
+Action 11 consumes that safe stream through a bounded presentation-only queue.
+The baseline renderer is non-fullscreen and colorless, so plain output is stable
+across TTY, non-TTY, redirected, narrow, and resized terminals without reading
+terminal dimensions. JSON mode provides one valid object per event for injected
+automation hosts. Terminal control, ANSI, C1, line-separator, and bidi-control
+code points are made visible rather than executed. Overflow is explicit, and
+renderer enqueue/output/flush/close or unsubscribe failures cannot change the
+AgentLoop result. The renderer does not receive task text, tool input/output,
+provider state, request headers, or raw errors.
+
 Ctrl+C while idle exits cleanly. During a task, the first Ctrl+C aborts the
 Session, model adapter, and tool runtime through one `AbortSignal`; a second
 interrupt exits the CLI if the runner does not settle. Cooperative adapters
@@ -402,5 +413,7 @@ Action 8 adds the first offline edit-protocol ablation framework. Real MiniMax
 ablation remains deferred until explicit user authorization; executable resume
 is not part of this Action 8 scope. Action 9 adds the interactive offline CLI
 baseline. Action 10 adds the shared process-local Session/Event/context/cancel
-Core without implementing Action 11 streaming UI, Action 12 approval, Action 13
-tool-policy expansion, persistent session storage, or executable replay/resume.
+Core. Action 11 adds event-level terminal streaming through the shared safe
+AgentEvent contract. Provider token deltas, Action 12 approval, Action 13
+tool-policy expansion, persistent session storage, and executable replay/resume
+remain outside this boundary.
