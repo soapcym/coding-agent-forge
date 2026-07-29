@@ -1,5 +1,36 @@
 # Session Handoff
 
+## Action 17 Explicit Live MiniMax Host — 2026-07-29
+
+- Active boundary: `npm run tui:live` is the only explicit live interactive
+  entrypoint. The default CLI remains FakeModel-only and never selects a
+  provider from ambient environment variables.
+- Startup order is fail closed: both TTY endpoints, disclosure, fresh exact
+  `LIVE` confirmation, bounded `.env` read, provider construction, then user
+  task submission. Any earlier failure exits non-zero without a model request.
+- The disclosure states that real requests may cost money and task/context/tool
+  definitions/tool results may leave the machine. Existing write tools still
+  require exact one-call approval.
+- `.env` is opened with `O_NOFOLLOW`, restricted to a regular UTF-8 file and
+  hard-bounded to 64 KiB through one fd. Only the six MiniMax configuration
+  fields are loaded; unrelated environment values are ignored.
+- The host reuses the seven controlled tools, AgentLoop, AgentSession,
+  metadata-safe events, approval gate, cooperative cancellation, and
+  process-local recovery. Live trajectories are discarded; providerState and
+  thinking remain process-local for provider continuation.
+- The Anthropic-compatible adapter fixes SDK logging to off and supplies a
+  silent logger, preventing ambient `ANTHROPIC_LOG` from logging tasks,
+  tool results, or provider responses.
+- Final evidence: Node 20.19.5 focused 7 files / 78 tests; `./init.sh` passed
+  typecheck, 20 files / 286 deterministic offline tests, and FakeModel demo;
+  `git diff --check` passed; independent review found no remaining
+  P0/P1/P2/P3.
+- No real `.env`, network, MiniMax, or live smoke was used. To perform a future
+  live smoke, first report the exact command, prompt/tool scope, expected
+  requests/tokens/cost, and wait for explicit user execution authorization.
+- Delivery boundary: local Action 17 commit only; do not merge or push without
+  separate authorization.
+
 ## Action 16 Offline TUI Release Candidate — 2026-07-29
 
 - Active boundary: deterministic offline evaluation/release gate only. It

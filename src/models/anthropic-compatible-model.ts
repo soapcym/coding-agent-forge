@@ -22,6 +22,13 @@ interface AnthropicProviderState {
   content: ContentBlockParam[];
 }
 
+const SILENT_PROVIDER_LOGGER = {
+  error: () => undefined,
+  warn: () => undefined,
+  info: () => undefined,
+  debug: () => undefined,
+};
+
 export interface AnthropicCompatibleModelOptions {
   fetch?: typeof globalThis.fetch;
 }
@@ -147,6 +154,8 @@ export class AnthropicCompatibleModel implements ModelAdapter {
       baseURL: config.baseUrl,
       timeout: config.timeoutMs,
       maxRetries: 0,
+      logLevel: "off",
+      logger: SILENT_PROVIDER_LOGGER,
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   }

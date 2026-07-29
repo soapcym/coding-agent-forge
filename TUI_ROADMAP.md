@@ -2,9 +2,9 @@
 
 ## 当前基线与使用方式
 
-当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）、现有安全 Coding 工具链的交互入口（Action 13 基础版）以及只读 Repo Map/context selection（Action 14）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）、现有安全 Coding 工具链的交互入口（Action 13 基础版）、只读 Repo Map/context selection（Action 14）以及显式 live MiniMax host（Action 17）。真实 MiniMax 消融和 Action 17 live smoke 尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
 
-本文描述 Action 9–16 的已完成基线与后续计划；只有明确标为完成的验收项才代表当前实现。实施时仍应遵循：
+本文描述 Action 9–17 的已完成基线与后续计划；只有明确标为完成的验收项才代表当前实现。实施时仍应遵循：
 
 - 一次只激活一个 Action，并在 `feature_list.json` 中记录状态。
 - 默认使用 FakeModel、fixture 和本地离线测试；真实模型调用必须单独授权。
@@ -489,12 +489,57 @@
 
 ---
 
+## Action 17：显式真实 MiniMax Interactive Host
+
+**状态：** 已完成显式 live host；真实 MiniMax smoke 仍需单独执行授权
+
+**一句目标：** 用独立、显式、fail-closed 的 `npm run tui:live` 入口把
+MiniMax adapter 注入现有 TUI/AgentSession/tool/approval/cancel/event Core，
+同时保持离线 CLI 永不因环境变量自动切换 provider。
+
+### 已实现范围
+
+- `tui:live` 与离线 `src/cli/main.ts` 分离；后者继续只构造 FakeModel。
+- 双端 TTY 校验通过后，先披露真实请求、可能费用，以及任务、上下文、
+  工具定义和工具结果可能外发，再要求精确输入 `LIVE`。
+- 只有确认后才读取工作区 `.env`；只接受 allowlist 内 MiniMax 字段，
+  文件必须是有界、常规 UTF-8 文件，符号链接拒绝。
+- 复用现有七工具 registry、AgentLoop、AgentSession、安全 AgentEvent
+  renderer、逐调用审批、Ctrl+C、取消恢复与新 run/fresh approval 语义。
+- live host 使用丢弃型 trajectory sink；providerState/thinking 仅保留在
+  进程内 Session continuation，不进入终端、trajectory 或日志。
+- provider adapter 固定 SDK `logLevel: off` 和 silent logger，ambient
+  `ANTHROPIC_LOG` 不能启用请求/响应 body 日志。
+- 配置、TTY、确认和 bootstrap 失败均使用固定消息 fail closed，且不会
+  退回离线模型、调用 probe 或发起第一条模型请求。
+- 自动验证仅使用 mock ModelAdapter 和本地 fixture；默认不调用 MiniMax。
+
+### 明确非目标与安全边界
+
+- 不自动执行 `probe:live`、`demo:live` 或 live smoke。
+- 不新增工具、任意 shell、Git 提交/推送、网络工具或自动审批。
+- 不提供 provider token delta streaming、强制终止非协作进程、持久
+  session、可执行 trajectory 或跨进程恢复。
+- 模型调用本身仍会把任务/上下文/工具定义/工具结果发送给配置的
+  MiniMax endpoint；这是启动披露的一部分，不是脱敏保证。
+
+### 验收标准
+
+- [x] 显式命令与离线入口隔离，环境变量不会切换默认 CLI。
+- [x] 非 TTY、配置缺失、EOF/中断/拒绝和 bootstrap 错误均在调用前拒绝。
+- [x] mock 测试覆盖七工具注入、写审批、Session/Event、Ctrl+C 与安全输出。
+- [x] API key、headers、providerState、thinking 不进入终端/trajectory/log。
+- [x] Node 20 focused、最终 `./init.sh`、独立只读安全审查全部通过。
+- [x] Action 状态/evidence 已更新；本地提交、不合入、不推送。
+
+---
+
 ## 推荐实施顺序与阶段检查点
 
 推荐顺序：
 
 ```text
-9 → 10 → 12 → 13 → 11 → 14 → 15 → 16
+9 → 10 → 12 → 13 → 11 → 14 → 15 → 16 → 17
 ```
 
 这一顺序先建立可交互入口和 session 状态，再在扩大工具能力、丰富 UI 之前完成权限边界；随后补充 Repo Map、任务恢复，最后统一评测和发布。
@@ -554,3 +599,10 @@
 - 4A/4B 和 context/resume 消融口径一致。
 - 真实 MiniMax 用例明确记录为未授权、未运行。
 - 只形成可审查的发布候选；commit、push、tag 和发布仍等待用户明确授权。
+
+### Action 17 结束检查点：live host 显式且 fail closed
+
+- 离线 CLI 不读取 `.env`，只有 `tui:live` 能进入 live bootstrap。
+- TTY、披露确认和配置读取按顺序发生；任何失败均不构造 provider 或调用模型。
+- live runner 复用 Session/Event/approval/cancel/tool Core，不记录 provider continuation trajectory。
+- 自动门禁保持 mock/network-free；任何真实 smoke 另行等待明确执行授权。

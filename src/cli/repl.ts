@@ -483,9 +483,10 @@ async function runTask(
 
     if (outcome === "forced-exit") {
       // runnerOutcome already has a rejection handler, so a late failure cannot
-      // become an unhandled rejection. The runner may still own resources; a
-      // future live host must provide a stronger process/provider cancellation
-      // contract before enabling live mode.
+      // become an unhandled rejection. A second interrupt exits only the UI;
+      // the Action 17 live host relies on the provider/tool cooperating with
+      // the first AbortSignal, so a non-cooperative runner may still own
+      // resources after this process-local boundary returns.
       return true;
     }
 
