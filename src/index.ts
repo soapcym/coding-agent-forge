@@ -83,6 +83,23 @@ export {
   SHELL_TOOL_LIMITS,
 } from "./tools/shell-tool.js";
 export { ToolRegistry } from "./tools/tool-registry.js";
+export {
+  buildRepoMap,
+  selectRepoContext,
+  RepoMapCache,
+  REPO_MAP_LIMITS,
+  REPO_MAP_SCHEMA_VERSION,
+  type BuildRepoMapOptions,
+  type RepoContextSelection,
+  type RepoContextLimits,
+  type RepoMap,
+  type RepoMapBuildResult,
+  type RepoMapDirectoryNode,
+  type RepoMapFileNode,
+  type RepoMapLimits,
+  type RepoMapNode,
+  type RepoMapSummary,
+} from "./context/repo-map.js";
 export type * from "./tools/tool.js";
 export {
   InMemoryTrajectorySink,

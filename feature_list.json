@@ -95,6 +95,14 @@
       "dependencies": ["action-6", "action-9"],
       "status": "done",
       "evidence": "2026-07-28 Action 10: independent read-only review found no remaining P0/P1/P2 blocker after fixes. Node 20.19.5 focused Session/CLI/AgentLoop/replay/shell-cancellation suite passed 5 files / 72 tests; TypeScript passed; full suite and final ./init.sh passed 13 files / 203 deterministic tests plus the offline FakeModel demo; git diff --check passed. AgentSession carries multi-turn messages and opaque providerState, enforces one running task, reset/new, structured-clone byte and whole-turn message boundaries, and transactional failed/cancelled history. AgentEvent uses safe run-local tool IDs, registered/unknown tool names, allowlisted error codes, bounded credential-redacted assistant text, and metadata-only model/tool lifecycle. AbortSignal reaches stop-on-abort models/tools without regressing legacy observable tool cancellation; non-cooperative in-process work remains honestly running until settlement. CLI stays offline FakeModel-only. No .env, network, MiniMax, commit, or push was used."
+    },
+    {
+      "id": "action-14",
+      "name": "Bounded Read-only Context and Repo Map",
+      "description": "Add a deterministic versioned workspace Repo Map, explainable metadata-only context selection, explicit in-memory invalidation, and observable fallback summaries without changing permissions, streaming, or provider behavior",
+      "dependencies": ["action-2", "action-10"],
+      "status": "done",
+      "evidence": "2026-07-28 Action 14 read-only core: independent final safety review found no remaining P0/P1/P2 after fixes for bounded fd/directory reads, layered fail-closed ignore handling, protected-path parity, limit-aware cache reuse, immutable cache returns, complete selection byte budgets, and capability-honest fallback. Node 20.19.5 typecheck passed; Repo Map + AgentSession + Action 2 focused suites passed 3 files / 61 tests; final ./init.sh passed 15 files / 229 deterministic offline tests plus the FakeModel demo; git diff --check passed. The versioned map is deterministic, metadata-only, workspace-contained, hard-bounded, explicitly invalidatable, and degradable to registered read tools. Persistent indexing and automatic write-host wiring remain deferred. No permission/streaming/provider path, network, MiniMax, merge, or push was used."
     }
   ]
 }
