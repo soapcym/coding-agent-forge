@@ -586,7 +586,9 @@ describe("controlled apply_patch tool", () => {
       { cwd: workspace, runIdFactory: () => "patch-recovery-run" },
     );
 
-    const result = await agent.run("Update one.txt safely.");
+    const result = await agent.run("Update one.txt safely.", {
+      approvalCallback: approveForIsolatedTest,
+    });
 
     expect(result.status).toBe("completed");
     expect(result.messages[3]).toMatchObject({
@@ -604,6 +606,10 @@ describe("controlled apply_patch tool", () => {
   it("uses a serial barrier for any batch containing apply_patch", async () => {
     const events: string[] = [];
     const delayedRead: Tool = {
+      permission: {
+        mode: "allow",
+        reason: "deterministic_test_tool",
+      },
       definition: { name: "delayed_read", description: "", inputSchema: {} },
       executionMode: "parallel",
       async execute() {
@@ -614,6 +620,10 @@ describe("controlled apply_patch tool", () => {
       },
     };
     const trackedWrite: Tool = {
+      permission: {
+        mode: "allow",
+        reason: "isolated_ordering_test",
+      },
       definition: { name: "tracked_write", description: "", inputSchema: {} },
       executionMode: "serial",
       async execute() {
@@ -672,7 +682,10 @@ describe("controlled apply_patch tool", () => {
         name: "apply_patch",
         input: { patch },
       },
-      { cwd: workspace },
+      {
+        cwd: workspace,
+        approvalCallback: approveForIsolatedTest,
+      },
     );
   }
 
@@ -682,3 +695,14 @@ describe("controlled apply_patch tool", () => {
     );
   }
 });
+
+async function approveForIsolatedTest(request: {
+  requestId: string;
+  callDigest: string;
+}) {
+  return {
+    requestId: request.requestId,
+    callDigest: request.callDigest,
+    decision: "approved" as const,
+  };
+}

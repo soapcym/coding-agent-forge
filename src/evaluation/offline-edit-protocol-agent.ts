@@ -141,6 +141,11 @@ export function createOfflineEditProtocolAgent(input: {
       tools: [...readOnlyFilesystemTools, editTool],
       systemPrompt: EDIT_PROTOCOL_SYSTEM_PROMPT,
       runIdFactory: () => input.runId,
+      approvalCallback: async (request) => ({
+        requestId: request.requestId,
+        callDigest: request.callDigest,
+        decision: "approved",
+      }),
     },
   );
 }

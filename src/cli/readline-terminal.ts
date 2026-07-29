@@ -9,23 +9,33 @@ import type { Readable, Writable } from "node:stream";
 import type { CliReadResult, CliTerminal } from "./types.js";
 
 export interface ReadlineTerminalOptions {
-  input: Readable;
+  input: Readable & { isTTY?: boolean };
   output: Writable & { isTTY?: boolean };
   terminal?: boolean;
 }
 
 export class ReadlineTerminal implements CliTerminal {
+  readonly interactive: boolean;
   private readonly readline: Interface;
   private readonly queued: CliReadResult[] = [];
-  private readonly waiters: Array<(value: CliReadResult) => void> = [];
+  private readonly waiters: Array<{
+    resolve(value: CliReadResult): void;
+    reject(reason: unknown): void;
+    signal?: AbortSignal;
+    onAbort?: () => void;
+  }> = [];
   private interruptHandler: (() => void) | undefined;
   private closed = false;
 
   constructor(private readonly options: ReadlineTerminalOptions) {
+    this.interactive =
+      (options.terminal ?? true) &&
+      Boolean(options.input.isTTY) &&
+      Boolean(options.output.isTTY);
     this.readline = createInterface({
       input: options.input,
       output: options.output,
-      terminal: options.terminal ?? Boolean(options.output.isTTY),
+      terminal: this.interactive,
       historySize: 0,
       removeHistoryDuplicates: true,
     });
@@ -46,19 +56,47 @@ export class ReadlineTerminal implements CliTerminal {
     });
   }
 
-  async read(prompt: string): Promise<CliReadResult> {
+  async read(
+    prompt: string,
+    options: { signal?: AbortSignal; fresh?: boolean } = {},
+  ): Promise<CliReadResult> {
+    options.signal?.throwIfAborted();
     if (this.closed && this.queued.length === 0) {
       return { type: "eof" };
     }
 
+    if (options.fresh) {
+      for (let index = this.queued.length - 1; index >= 0; index -= 1) {
+        if (this.queued[index]?.type === "line") {
+          this.queued.splice(index, 1);
+        }
+      }
+    }
     this.options.output.write(prompt);
     const queued = this.queued.shift();
     if (queued) {
       return queued;
     }
 
-    return new Promise((resolve) => {
-      this.waiters.push(resolve);
+    return new Promise((resolve, reject) => {
+      const waiter: (typeof this.waiters)[number] = {
+        resolve,
+        reject,
+        signal: options.signal,
+      };
+      if (options.signal) {
+        waiter.onAbort = () => {
+          const index = this.waiters.indexOf(waiter);
+          if (index >= 0) {
+            this.waiters.splice(index, 1);
+          }
+          reject(options.signal?.reason);
+        };
+        options.signal.addEventListener("abort", waiter.onAbort, {
+          once: true,
+        });
+      }
+      this.waiters.push(waiter);
     });
   }
 
@@ -125,7 +163,10 @@ export class ReadlineTerminal implements CliTerminal {
   private enqueue(value: CliReadResult): void {
     const waiter = this.waiters.shift();
     if (waiter) {
-      waiter(value);
+      if (waiter.signal && waiter.onAbort) {
+        waiter.signal.removeEventListener("abort", waiter.onAbort);
+      }
+      waiter.resolve(value);
     } else {
       this.queued.push(value);
     }

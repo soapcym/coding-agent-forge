@@ -10,6 +10,7 @@ import type {
   AgentResult,
   Message,
 } from "../core/types.js";
+import type { ApprovalCallback } from "../approval/approval.js";
 import {
   sanitizeAgentEventText,
   type AgentEvent,
@@ -81,6 +82,14 @@ const SAFE_TOOL_ERROR_CODES = new Set([
   "FILESYSTEM_ERROR",
   "UNKNOWN_TOOL",
   "TOOL_EXECUTION_ERROR",
+  "PERMISSION_DENIED",
+  "APPROVAL_REQUIRED",
+  "APPROVAL_DENIED",
+  "APPROVAL_CANCELLED",
+  "APPROVAL_TIMEOUT",
+  "APPROVAL_FAILED",
+  "APPROVAL_STALE",
+  "APPROVAL_INPUT_INVALID",
 ]);
 
 export class ContextBudgetExceededError extends Error {
@@ -176,7 +185,10 @@ export class AgentSession {
 
   async run(
     task: string,
-    options: { signal?: AbortSignal } = {},
+    options: {
+      signal?: AbortSignal;
+      approvalCallback?: ApprovalCallback;
+    } = {},
   ): Promise<AgentResult> {
     this.assertIdle("start another run");
     if (task.trim().length === 0) {
@@ -239,6 +251,7 @@ export class AgentSession {
         runId,
         contextMessages: context.retained,
         observer,
+        approvalCallback: options.approvalCallback,
       });
 
       if (
@@ -308,6 +321,27 @@ export class AgentSession {
           ...observation,
           toolCallId: safeIdentifier(observation.toolCallId, "tool-call"),
           toolName: safeIdentifier(observation.toolName, "unknown_tool"),
+        });
+        return;
+      case "approval_requested": {
+        const sanitized = sanitizeAgentEventText(observation.summary);
+        this.emit(runId, {
+          ...observation,
+          toolCallId: safeIdentifier(observation.toolCallId, "tool-call"),
+          toolName: safeIdentifier(observation.toolName, "unknown_tool"),
+          requestId: safeIdentifier(observation.requestId, "approval"),
+          summary: sanitized.text,
+          reason: safeIdentifier(observation.reason, "approval_required"),
+        });
+        return;
+      }
+      case "approval_resolved":
+        this.emit(runId, {
+          ...observation,
+          toolCallId: safeIdentifier(observation.toolCallId, "tool-call"),
+          toolName: safeIdentifier(observation.toolName, "unknown_tool"),
+          requestId: safeIdentifier(observation.requestId, "approval"),
+          reason: safeIdentifier(observation.reason, "approval_failed"),
         });
         return;
       default:

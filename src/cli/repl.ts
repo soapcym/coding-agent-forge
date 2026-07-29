@@ -6,6 +6,11 @@ import {
   type CliEventOutputMode,
   type CliEventRenderer,
 } from "./event-renderer.js";
+import type {
+  ApprovalCallback,
+  ApprovalRequest,
+} from "../approval/approval.js";
+import { sanitizeApprovalSummary } from "../approval/approval.js";
 import type { CliAgentRunner, CliTerminal } from "./types.js";
 
 const DEFAULT_PROMPT = "agent> ";
@@ -259,7 +264,12 @@ async function runTask(
 
   try {
     const runnerOutcome = Promise.resolve()
-      .then(() => runner.run(task, { signal: controller.signal }))
+      .then(() =>
+        runner.run(task, {
+          signal: controller.signal,
+          approvalCallback: createCliApprovalCallback(terminal),
+        }),
+      )
       .then(
         (result) => ({ type: "result" as const, result }),
         () => ({ type: "error" as const }),
@@ -305,6 +315,53 @@ async function runTask(
     closeRendererDetached(eventRenderer);
     terminal.setInterruptHandler(undefined);
   }
+}
+
+function createCliApprovalCallback(
+  terminal: CliTerminal,
+): ApprovalCallback {
+  return async (
+    request: ApprovalRequest,
+    options,
+  ) => {
+    if (terminal.interactive !== true) {
+      const toolName = safeApprovalToolName(request.toolName);
+      terminal.write(
+        `Approval denied for ${toolName}: interactive input is unavailable.`,
+      );
+      return {
+        requestId: request.requestId,
+        callDigest: request.callDigest,
+        decision: "denied",
+      };
+    }
+
+    const toolName = safeApprovalToolName(request.toolName);
+    const summary = escapeUnsafeTerminalCodePoints(
+      sanitizeApprovalSummary(request.summary),
+    );
+    terminal.write(`Approval required: ${toolName}`);
+    terminal.write(`Scope: ${summary}`);
+    const input = await terminal.read("Approve once? [y/N] ", {
+      signal: options.signal,
+      fresh: true,
+    });
+    const approved =
+      input.type === "line" &&
+      /^(?:y|yes)$/iu.test(input.value.trim());
+    terminal.write(approved ? "Approved once." : "Denied.");
+    return {
+      requestId: request.requestId,
+      callDigest: request.callDigest,
+      decision: approved ? "approved" : "denied",
+    };
+  };
+}
+
+function safeApprovalToolName(value: string): string {
+  return /^[A-Za-z0-9._-]{1,128}$/u.test(value)
+    ? value
+    : "unknown_tool";
 }
 
 export function writeAgentResult(

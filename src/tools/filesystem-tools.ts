@@ -80,6 +80,10 @@ interface SearchMatch {
 
 export const listFilesTool: Tool = {
   executionMode: "parallel",
+  permission: {
+    mode: "allow",
+    reason: "bounded_read_only_workspace_tool",
+  },
   definition: {
     name: "list_files",
     description:
@@ -194,6 +198,10 @@ export const listFilesTool: Tool = {
 
 export const readFileTool: Tool = {
   executionMode: "parallel",
+  permission: {
+    mode: "allow",
+    reason: "bounded_read_only_workspace_tool",
+  },
   definition: {
     name: "read_file",
     description:
@@ -272,6 +280,10 @@ export const readFileTool: Tool = {
 
 export const searchCodeTool: Tool = {
   executionMode: "parallel",
+  permission: {
+    mode: "allow",
+    reason: "bounded_read_only_workspace_tool",
+  },
   definition: {
     name: "search_code",
     description:

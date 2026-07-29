@@ -620,7 +620,9 @@ describe("Action 4B controlled edit tools", () => {
       new InMemoryTrajectorySink(),
       { cwd: workspace, runIdFactory: () => "action-4b-run" },
     );
-    const result = await agent.run("Replace the exact text.");
+    const result = await agent.run("Replace the exact text.", {
+      approvalCallback: approveForIsolatedTest,
+    });
 
     expect(result.status).toBe("completed");
     expect(JSON.parse(result.messages[3]?.content ?? "")).toMatchObject({
@@ -657,10 +659,24 @@ describe("Action 4B controlled edit tools", () => {
   async function execute(tool: Tool, input: unknown) {
     return new ToolRegistry([tool]).execute(
       { id: "edit-call", name: tool.definition.name, input },
-      { cwd: workspace },
+      {
+        cwd: workspace,
+        approvalCallback: approveForIsolatedTest,
+      },
     );
   }
 });
+
+async function approveForIsolatedTest(request: {
+  requestId: string;
+  callDigest: string;
+}) {
+  return {
+    requestId: request.requestId,
+    callDigest: request.callDigest,
+    decision: "approved" as const,
+  };
+}
 
 function trackedSerialTool(
   name: string,
@@ -668,6 +684,10 @@ function trackedSerialTool(
   events: string[],
 ): Tool {
   return {
+    permission: {
+      mode: "allow",
+      reason: "isolated_ordering_test",
+    },
     definition: { name, description: "", inputSchema: {} },
     executionMode: "serial",
     async execute() {

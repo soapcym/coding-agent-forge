@@ -112,6 +112,11 @@ export function createApplyPatchTool(
   const fs = { ...defaultFilesystem, ...filesystem };
 
   return {
+    permission: {
+      mode: "ask",
+      reason: "workspace_write",
+      summarize: () => "Apply a bounded patch to existing workspace files.",
+    },
     definition: {
       name: "apply_patch",
       description:

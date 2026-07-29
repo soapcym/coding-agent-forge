@@ -93,6 +93,11 @@ export function createSearchReplaceTool(
 ): Tool {
   const fs = { ...defaultFilesystem, ...filesystem };
   return {
+    permission: {
+      mode: "ask",
+      reason: "workspace_write",
+      summarize: (input) => summarizeEditRequest("search/replace", input),
+    },
     definition: {
       name: "search_replace",
       description:
@@ -173,6 +178,11 @@ export function createWriteFileTool(
 ): Tool {
   const fs = { ...defaultFilesystem, ...filesystem };
   return {
+    permission: {
+      mode: "ask",
+      reason: "workspace_write",
+      summarize: (input) => summarizeEditRequest("whole-file write", input),
+    },
     definition: {
       name: "write_file",
       description:
@@ -220,6 +230,16 @@ export function createWriteFileTool(
 export const searchReplaceTool = createSearchReplaceTool();
 export const writeFileTool = createWriteFileTool();
 export const controlledEditTools = [searchReplaceTool, writeFileTool];
+
+function summarizeEditRequest(operation: string, input: unknown): string {
+  if (typeof input !== "object" || input === null) {
+    return `Request a ${operation} with invalid input.`;
+  }
+  const record = input as Record<string, unknown>;
+  const path = typeof record.path === "string" ? record.path : "(invalid path)";
+  const mode = typeof record.mode === "string" ? ` in ${record.mode} mode` : "";
+  return `Request a ${operation}${mode} for ${path}.`;
+}
 
 function parseSearchReplaceInput(input: unknown): {
   path: string;

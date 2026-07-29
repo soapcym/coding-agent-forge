@@ -1,4 +1,4 @@
-# Action 11 event-streaming offline CLI
+# Action 10/11/12 multi-turn event-streaming offline CLI
 
 Run the default offline REPL with the repository's installed `tsx` binary:
 
@@ -38,12 +38,23 @@ and allocates a new Session ID. Neither command loads or writes a persistent
 session file.
 
 The shared event stream is intentionally metadata-only except for bounded,
-credential-redacted assistant text. It never contains task text, request
-messages, provider thinking/signatures, headers, tool inputs/outputs, or raw
-errors. This Action 11 baseline streams whole shared events, not provider token
-deltas, and does not treat partial display text as a final answer or tool input.
-Action 12 approval events, Action 13 tool-policy expansion, persistent storage,
-fullscreen terminal control, and executable replay/resume remain out of scope.
+credential-redacted assistant text and a bounded approval summary. It never
+contains task text, request messages, provider thinking/signatures, headers,
+tool inputs/outputs, or raw errors.
+
+Tools marked `ask` use the injected approval callback. In an interactive TTY,
+the CLI shows a credential-redacted, control-character-safe summary and accepts
+only `y` or `yes` as one-call approval. Any other response denies. Both stdin
+and stdout must be TTYs; otherwise the host denies immediately. Lines buffered
+before the approval prompt are discarded, so piped or pre-entered input cannot
+become consent. Missing callbacks, EOF, cancellation, timeout, stale responses,
+and callback failures fail closed in `ToolRegistry` before handler execution.
+
+This Action 11 baseline streams whole shared events, not provider token deltas,
+and does not treat partial display text as a final answer or tool input. Action
+13 tool-policy expansion, layered policy rules, reusable session grants,
+persistent storage, fullscreen terminal control, and executable replay/resume
+remain out of scope.
 
 Cancellation is cooperative: the signal reaches the Session, model adapter,
 and tools. A runner that ignores it may remain active after the CLI's second

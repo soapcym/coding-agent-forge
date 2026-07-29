@@ -1,5 +1,25 @@
 # Session Handoff
 
+## Action 12 Integration over Actions 11 and 14 — 2026-07-29
+
+- Base: current main `27e827b`; delivery is one local Action 12 integration
+  commit on `codex/action12-main-integration`, with no merge or push.
+- Preserve Action 11's bounded safe AgentEvent renderer, explicit Writable drain
+  backpressure, cancellable cleanup, and failure isolation. Approval request and
+  resolution events use that same plain/JSON rendering path.
+- Preserve Action 12's fail-closed `allow`/`ask`/`deny` registry boundary,
+  exact-input digest, serialized asks, fresh TTY consent, cancellation/timeout,
+  and metadata-only event contract.
+- Preserve Action 14's read-only Repo Map and context-selection behavior.
+- Review-driven fix: the direct CLI approval prompt now applies Action 11's
+  terminal escaping after approval-summary sanitization, including bidi and
+  Unicode line separators.
+- Final Node 20.19.5 focused integration passed 6 files / 106 tests. Final
+  `./init.sh` passed typecheck, 17 files / 258 deterministic tests, and the
+  offline FakeModel demo; `git diff --check` passed.
+- Independent read-only review passed a separate 6-file / 100-test focused gate
+  including Repo Map/filesystem and found no remaining P0/P1/P2/P3.
+
 ## Action 14 Read-only Repo Map Core — 2026-07-28
 
 - Active boundary: deterministic, versioned, process-local Repo Map and
@@ -25,6 +45,34 @@
   and the offline FakeModel demo; `git diff --check` passed.
 - Delivery boundary: leave one local reviewable Action 14 commit; do not merge
   or push.
+
+## Action 12 Scoped Approval Boundary — 2026-07-28
+
+- Active boundary: explicit per-tool `allow`/`ask`/`deny`, exact-input one-call
+  approval callback, metadata-only approval events, and CLI approve/deny.
+- Existing `apply_patch`, `search_replace`, and `write_file` are `ask`. Missing
+  callback and non-TTY hosts deny. CLI accepts only explicit `y`/`yes` once.
+- Each request carries a global UUID, safe bounded summary, and SHA-256 digest
+  bound to tool name, lexical workspace, and normalized input. Responses must
+  match request ID and digest; the registry executes its cloned snapshot so
+  later caller mutation cannot expand approval. Ambiguous non-JSON shapes fail.
+- Approval callbacks and event listeners never enter the tool handler context.
+  Internal path/protected-file/schema/atomic-write checks remain authoritative.
+- All `ask` calls serialize even if a tool declares parallel execution.
+  Cancellation and a five-minute default timeout settle non-cooperative
+  callbacks fail closed.
+- CLI interaction requires both stdin/stdout TTY and discards lines buffered
+  before the approval prompt. Injected display fields receive a second
+  credential/control-character sanitization pass.
+- Generic Evaluation adapters do not auto-approve. The isolated deterministic
+  Action 8 edit-protocol adapter owns its explicit fixture-only approval.
+- Deferred: global/project/user rule precedence, session grants, grant
+  inspection/revocation, permanent deny storage, provider token deltas, Action
+  13 tool expansion, persistence/resume, live providers, MiniMax, merge, and
+  push.
+- Independent second-pass review: no remaining P0/P1/P2. Final Node 20.19.5
+  `./init.sh` passed typecheck, 15 files / 227 tests, and offline FakeModel
+  demo; approval + CLI focused tests passed 23/23; `git diff --check` passed.
 
 ## Action 10 Shared Core — 2026-07-28
 

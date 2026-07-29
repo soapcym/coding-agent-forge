@@ -2,9 +2,9 @@
 
 ## 当前基线与使用方式
 
-当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）以及进程内共享 AgentSession/AgentEvent Core（Action 10）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）以及只读 Repo Map/context selection（Action 14）。真实 MiniMax 消融尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
 
-本文只描述 Action 9–16 的计划，不表示这些未来能力已经实现。实施时仍应遵循：
+本文描述 Action 9–16 的已完成基线与后续计划；只有明确标为完成的验收项才代表当前实现。实施时仍应遵循：
 
 - 一次只激活一个 Action，并在 `feature_list.json` 中记录状态。
 - 默认使用 FakeModel、fixture 和本地离线测试；真实模型调用必须单独授权。
@@ -16,7 +16,7 @@
 
 ## Action 9：交互式 CLI 基础
 
-**状态：** 已完成基础版；Session/Event 已由 Action 10 扩展，审批和流式体验仍由后续 Action 承接
+**状态：** 已完成基础版；Session/Event 由 Action 10 扩展，Action 11 已承接有界事件流呈现，基础审批门由 Action 12 承接
 
 **一句目标：** 建立一个可测试的交互式命令行入口，让用户能够连续提交任务、查看结果并安全退出，同时保持现有 AgentLoop 显式可见。
 
@@ -132,7 +132,7 @@
 
 ## Action 11：终端呈现与流式体验
 
-**状态：** 已完成基于 Action 10 AgentEvent 的非全屏基础版；审批呈现等待 Action 12/13 的正式事件契约
+**状态：** 已完成基于 Action 10 AgentEvent 的非全屏基础版；Action 12 审批生命周期已接入同一有界 renderer
 
 **一句目标：** 在不改变 AgentLoop、安全策略和证据语义的前提下，消费共享安全事件流，为模型、工具和终态提供稳定、可降级的终端呈现。
 
@@ -140,7 +140,7 @@
 
 - Action 9 的 CLI 输入循环。
 - Action 10 的 session 状态。
-- Action 12 的审批事件模型是后续审批呈现依赖，本 Action 不提前定义权限语义。
+- Action 12 定义权限语义与审批事件；Action 11 只负责有界、安全呈现。
 - Action 13 的扩展工具结果是后续适配点；当前只消费 Action 10 的安全工具 metadata。
 
 ### 范围内实现清单
@@ -169,7 +169,7 @@
 - [x] 基础 renderer 不读取宽度、不启用颜色或 raw/fullscreen 状态，resize、窄终端、非 TTY 与重定向使用同一降级路径。
 - [x] ANSI、C0/C1、行分隔符和 bidi control 注入不能改变终端结构。
 - [x] 当前共享事件中的模型、工具调用/结果、错误、取消和终态可区分。
-- [ ] 等待审批与拒绝的真实呈现等待 Action 12/13 事件契约；本 Action 不伪造审批状态。
+- [x] Action 12 的真实审批请求与批准/拒绝事件使用同一 plain/JSON 有界呈现路径。
 - [x] renderer 入队、调度、输出、flush、close 或退订失败不会改变 AgentLoop 结果或权限。
 - [x] 基础 renderer 不修改终端模式，并在每次 run 后 flush、退订和 close。
 
@@ -193,7 +193,7 @@
 
 ## Action 12：权限与审批
 
-**状态：** 计划中
+**状态：** 基础审批门已完成；分层规则与 session grant 仍计划中
 
 **一句目标：** 在扩展更多 Coding 工具之前建立 fail-closed、可解释、可审计的权限与审批管线，让每个有副作用的调用都经过明确策略。
 
@@ -225,12 +225,12 @@
 
 ### 验收标准
 
-- [ ] 未知工具/参数默认拒绝，所有写工具至少进入明确策略。
+- [x] 未知工具/无效审批输入默认拒绝，所有现有写工具进入明确 `ask` 策略。
 - [ ] 规则优先级、冲突解释和 grant 生命周期均可测试。
 - [ ] protected path/命令无法被 session grant 绕过。
-- [ ] 非 TTY、超时、取消和关闭 session 时不会遗留待审批调用。
-- [ ] 审批后参数若发生变化，必须重新评估。
-- [ ] 同批调用包含写操作时仍保持现有串行屏障。
+- [ ] 非 TTY、超时和取消已 fail closed；显式 session close API 仍属未来生命周期范围。
+- [x] 审批绑定输入摘要；外部参数变化不会改变获批后执行的快照。
+- [x] 同批调用包含 `ask`/写操作时仍保持现有串行屏障。
 
 ### 建议测试类型
 

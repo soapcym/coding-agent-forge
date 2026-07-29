@@ -1,8 +1,10 @@
 import type { AgentResult } from "../core/types.js";
 import type { AgentEventListener } from "../session/events.js";
+import type { ApprovalCallback } from "../approval/approval.js";
 
 export interface CliRunOptions {
   signal: AbortSignal;
+  approvalCallback?: ApprovalCallback;
 }
 
 /**
@@ -26,7 +28,11 @@ export type CliReadResult =
  * by a future GUI adapter without importing readline.
  */
 export interface CliTerminal {
-  read(prompt: string): Promise<CliReadResult>;
+  readonly interactive?: boolean;
+  read(
+    prompt: string,
+    options?: { signal?: AbortSignal; fresh?: boolean },
+  ): Promise<CliReadResult>;
   write(text: string): boolean | void;
   waitForDrain?(signal?: AbortSignal): Promise<void>;
   clear(): void;

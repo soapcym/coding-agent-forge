@@ -614,6 +614,10 @@ describe("AgentSession", () => {
   it("propagates tool cancellation through the existing tool boundary", async () => {
     let toolStarted = false;
     const cancellableTool: Tool = {
+      permission: {
+        mode: "allow",
+        reason: "deterministic_test_tool",
+      },
       definition: {
         name: "wait",
         description: "Wait for cancellation.",

@@ -84,6 +84,23 @@ export function formatAgentEvent(
           ? `; error_code=${escapeUnsafeTerminalCodePoints(event.errorCode)}`
           : "")
       );
+    case "approval_requested":
+      return (
+        `${prefix} approval requested; ` +
+        `id=${escapeUnsafeTerminalCodePoints(event.requestId)}; ` +
+        `tool_id=${escapeUnsafeTerminalCodePoints(event.toolCallId)}; ` +
+        `name=${escapeUnsafeTerminalCodePoints(event.toolName)}; ` +
+        `reason=${escapeUnsafeTerminalCodePoints(event.reason)}; ` +
+        `summary=${escapeUnsafeTerminalCodePoints(event.summary)}`
+      );
+    case "approval_resolved":
+      return (
+        `${prefix} approval ${event.decision}; ` +
+        `id=${escapeUnsafeTerminalCodePoints(event.requestId)}; ` +
+        `tool_id=${escapeUnsafeTerminalCodePoints(event.toolCallId)}; ` +
+        `name=${escapeUnsafeTerminalCodePoints(event.toolName)}; ` +
+        `reason=${escapeUnsafeTerminalCodePoints(event.reason)}`
+      );
     case "run_completed":
       return (
         `${prefix} run completed; stop_reason=${event.stopReason}; ` +

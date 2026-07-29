@@ -111,6 +111,14 @@
       "dependencies": ["action-2", "action-10"],
       "status": "done",
       "evidence": "2026-07-28 Action 14 read-only core: independent final safety review found no remaining P0/P1/P2 after fixes for bounded fd/directory reads, layered fail-closed ignore handling, protected-path parity, limit-aware cache reuse, immutable cache returns, complete selection byte budgets, and capability-honest fallback. Node 20.19.5 typecheck passed; Repo Map + AgentSession + Action 2 focused suites passed 3 files / 61 tests; final ./init.sh passed 15 files / 229 deterministic offline tests plus the FakeModel demo; git diff --check passed. The versioned map is deterministic, metadata-only, workspace-contained, hard-bounded, explicitly invalidatable, and degradable to registered read tools. Persistent indexing and automatic write-host wiring remain deferred. No permission/streaming/provider path, network, MiniMax, merge, or push was used."
+    },
+    {
+      "id": "action-12",
+      "name": "Fail-Closed Approval Callback and CLI Gate",
+      "description": "Add explicit per-tool allow/ask/deny declarations, exact-input one-call approval callbacks, safe approval events, and interactive/non-interactive CLI decisions without layered grants or tool-policy expansion",
+      "dependencies": ["action-9", "action-10"],
+      "status": "done",
+      "evidence": "2026-07-29 Action 12 integration on main 27e827b: every Tool declares allow/ask/deny; existing write tools ask and all ask calls serialize. Missing callback, non-TTY, denial, cancellation, timeout, callback failure, stale response, invalid snapshot, unknown tool, and static deny fail before handler execution. Approval uses a global UUID and binds tool name, lexical workspace, and normalized JSON-compatible input into the SHA-256 digest; ambiguous sparse/-0/symbol/cyclic inputs are rejected and the approved snapshot is isolated from caller mutation. Callback/event/CLI display fields are bounded, credential-redacted, terminal-safe, and not exposed to handlers. Both stdin/stdout must be TTYs and pre-prompt buffered lines cannot approve. AgentSession emits metadata-only approval lifecycle events; Action 11 renders them through its existing bounded queue and Writable drain backpressure without changing AgentLoop outcomes. Offline Evaluation approval is restricted to its isolated deterministic edit-protocol adapter. Node 20.19.5 focused integration passed 6 files / 106 tests; final ./init.sh passed typecheck, 17 files / 258 deterministic tests, and the offline FakeModel demo; git diff --check passed. Independent read-only review, including a separate 6-file / 100-test gate, found no remaining P0/P1/P2/P3 after fixing direct-prompt bidi/line-separator escaping and documentation consistency. Layered rules/grants remain future scope. No network, MiniMax, merge, or push."
     }
   ]
 }
