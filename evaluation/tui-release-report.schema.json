@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/coding-agent/tui-release-report.schema.json",
+  "title": "Action 16 TUI Release Gate Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "evaluationId",
+    "generatedAt",
+    "mode",
+    "ui",
+    "budget",
+    "ablation",
+    "release",
+    "realModel",
+    "grader",
+    "passed"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "evaluationId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,128}$"
+    },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "mode": { "const": "deterministic_offline" },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "scenarios"],
+      "properties": {
+        "kind": { "const": "terminal" },
+        "scenarios": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/scenario" }
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limits", "passed"],
+      "properties": {
+        "limits": { "$ref": "#/$defs/budgetLimits" },
+        "passed": { "type": "boolean" }
+      }
+    },
+    "ablation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fair", "cells", "exclusions"],
+      "properties": {
+        "fair": { "type": "boolean" },
+        "cells": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "items": { "$ref": "#/$defs/ablationCell" }
+        },
+        "exclusions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ablationExclusion" }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodeVersion",
+        "entryCommand",
+        "packageLicense",
+        "packageSmokePassed",
+        "checksumSha256"
+      ],
+      "properties": {
+        "nodeVersion": { "const": "20.19.5" },
+        "entryCommand": { "const": "coding-agent-tui" },
+        "packageLicense": { "const": "UNLICENSED" },
+        "packageSmokePassed": { "type": "boolean" },
+        "checksumSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "realModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "authorization",
+        "status",
+        "networkRequests",
+        "costUsd"
+      ],
+      "properties": {
+        "provider": { "const": "MiniMax" },
+        "authorization": { "const": "not_authorized" },
+        "status": { "const": "not_run" },
+        "networkRequests": { "const": 0 },
+        "costUsd": { "const": 0 }
+      }
+    },
+    "grader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rulesExposed", "checks"],
+      "properties": {
+        "rulesExposed": { "const": false },
+        "checks": {
+          "type": "array",
+          "minItems": 9,
+          "items": { "$ref": "#/$defs/check" }
+        }
+      }
+    },
+    "passed": { "type": "boolean" }
+  },
+  "$defs": {
+    "nonNegativeInteger": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "positiveInteger": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "budgetLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxInteractionSteps",
+        "maxEvents",
+        "maxOutputBytes",
+        "maxDurationMs"
+      ],
+      "properties": {
+        "maxInteractionSteps": { "$ref": "#/$defs/positiveInteger" },
+        "maxEvents": { "$ref": "#/$defs/positiveInteger" },
+        "maxOutputBytes": { "$ref": "#/$defs/positiveInteger" },
+        "maxDurationMs": { "$ref": "#/$defs/positiveInteger" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "passed",
+        "interactionSteps",
+        "eventCount",
+        "outputBytes",
+        "durationMs"
+      ],
+      "properties": {
+        "id": {
+          "enum": [
+            "session_stream",
+            "approval_and_controlled_tool",
+            "approval_denied_non_tty",
+            "cancellation_and_recovery",
+            "runner_failure",
+            "structured_json"
+          ]
+        },
+        "passed": { "type": "boolean" },
+        "interactionSteps": { "$ref": "#/$defs/nonNegativeInteger" },
+        "eventCount": { "$ref": "#/$defs/nonNegativeInteger" },
+        "outputBytes": { "$ref": "#/$defs/nonNegativeInteger" },
+        "durationMs": { "$ref": "#/$defs/nonNegativeInteger" }
+      }
+    },
+    "ablationCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "axis",
+        "variant",
+        "taskSetFingerprint",
+        "budgetFingerprint",
+        "modelFingerprint",
+        "status"
+      ],
+      "properties": {
+        "axis": {
+          "enum": ["edit_protocol", "context", "repo_map", "resume"]
+        },
+        "variant": { "type": "string", "minLength": 1 },
+        "taskSetFingerprint": { "$ref": "#/$defs/sha256" },
+        "budgetFingerprint": { "$ref": "#/$defs/sha256" },
+        "modelFingerprint": { "$ref": "#/$defs/sha256" },
+        "status": {
+          "enum": ["passed", "failed", "not_applicable"]
+        }
+      }
+    },
+    "ablationExclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "axis",
+        "variant",
+        "taskId",
+        "applicability",
+        "includedInPair"
+      ],
+      "properties": {
+        "axis": { "const": "edit_protocol" },
+        "variant": { "type": "string", "minLength": 1 },
+        "taskId": { "const": "add-health-document" },
+        "applicability": {
+          "enum": ["not_applicable", "profile_only"]
+        },
+        "includedInPair": { "const": false }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "passed", "reason"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "passed": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}
