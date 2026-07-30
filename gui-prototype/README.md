@@ -81,6 +81,10 @@ process; the renderer never supplies or receives the directory path.
   is never treated as task correctness.
 - Approval cards are display-only. G2 still has no renderer allow action; G4
   owns real GUI approval decisions.
+- G4 renderer presentation prework lives separately in `src/gui-approval`.
+  It is not part of this browser bundle or its generated assets: current Host
+  approvals remain deny-only until a separately reviewed Approval Core v2
+  transport supplies exact binding, expiry, policy, and grant projections.
 - G3 diff is bound to a Host file-preview baseline. It is not a Git diff,
   trajectory proof, task-correctness proof, or workspace-wide snapshot.
 - G1B cancel is cooperative through the existing `AbortSignal` Core path. A

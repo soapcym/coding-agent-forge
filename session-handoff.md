@@ -34,6 +34,37 @@
 - Deferred: renderer approval cards/accessibility/spoof tests, layered rule
   precedence, permanent deny, persistent grants, and live-provider validation.
 
+## GUI G4 Renderer-only Approval UX — 2026-07-30
+
+- Active branch: `codex/gui-g4-approval-renderer`, based on local `main`
+  `6f4221d`. Implementation, gates, and independent read-only safety review
+  pass with no remaining P0/P1/P2/P3. Do not merge or push.
+- `src/gui-approval` is intentionally outside the current browser build root.
+  It contains only types, a schema-v1 display adapter and monotonic state
+  reducer, inert `UiNode` cards, deterministic FakeModel fixtures, and its
+  integration contract. Existing generated GUI assets remain untouched.
+- Approval Core v2 placeholders are explicit for parameter digest, expiry,
+  grant scope, structured risk, and decision transport. Schema-v1 free-form
+  approval summaries are not displayed by the G4 card. All pending controls are
+  disabled and have no action attribute.
+- Integration interface: a future strict Host/Core decoder maps only a safe
+  projection into `ApprovalCardModel`; `applyApprovalCardProjection` binds the
+  opaque approval/tool-call/session/run identity and prevents an available
+  digest or available expiry/grant/policy/source/gate presentation from
+  changing or becoming unavailable. `renderApprovalCard` remains
+  presentation-only. Enabling decisions is a separate reviewed Host/Core task.
+- Verification: Node 20.19.5 focused G4 1 file / 9 tests; combined GUI 6 files /
+  63 tests; final `./init.sh` 25 files / 338 deterministic offline tests plus
+  FakeModel demo; diff hygiene, JSON parse, capability scan, and forbidden-file
+  zero-diff checks pass.
+- Review history: one P2 and two P3 presentation findings were fixed
+  (metadata binding, missing bidi marks, silent resolution conflicts); the
+  independent re-review found no remaining P0/P1/P2/P3.
+- Residual boundary: no live allow/deny/cancel/session grant, no renderer
+  filesystem location or raw tool data, no provider state, no persistence,
+  no Node/Electron/network privilege, no command/write authority, and no change
+  to Core/Host/transport/generated assets.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Active branch: `codex/gui-g2-g3-integration-eval`; base/local `main` remains

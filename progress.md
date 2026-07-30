@@ -36,6 +36,56 @@
   layered global/project/user rule precedence, permanent deny, persistent
   grants, Electron, external network, and live provider validation.
 
+## GUI Roadmap G4 Renderer-only Approval UX — 2026-07-30
+
+- Status: complete on isolated branch `codex/gui-g4-approval-renderer`, based
+  on local `main` `6f4221d`; independent read-only safety review has no
+  remaining P0/P1/P2/P3. No merge or push.
+- Added a source-only `src/gui-approval` layer split into types, state adapter,
+  card view, deterministic FakeModel fixtures, and an integration README.
+  Explicit Core-owned states are pending, approved, denied, expired, and
+  revoked.
+- The current schema-v1 adapter binds opaque approval/tool-call/session/run IDs
+  and tool label, but withholds the free-form approval summary. Missing
+  parameter digest, expiry, grant scope, structured risk, and GUI response
+  command are explicit Approval Core v2 unavailable fields.
+- State application is monotonic and bounded. A v1 placeholder may be upgraded
+  with an available digest; a later digest downgrade/change, identity/tool
+  conflict, presentation metadata downgrade/change, orphaned resolution, or
+  terminal rollback preserves the prior card and records a bounded issue.
+- Cards are system-distinguished `UiNode` trees. Pending fixture controls are
+  disabled and carry no action attribute. Policy denial has no override;
+  approved is explicitly not proof of tool execution. Labels make control,
+  bidi, and line-separator characters visible, redact common credential forms,
+  and enforce a UTF-8 byte limit before existing `textContent` mounting.
+- The layer is deliberately outside the current GUI build root. No change was
+  made to `core-contract.ts`, `core-state.ts`, `local-core-host.ts`, transport,
+  command semantics, current renderer styles, or generated assets. Full tests
+  include the existing source-manifest parity gate, which passed.
+- Verification on Node 20.19.5:
+  - focused G4: 1 file / 9 tests;
+  - G4 + G1B/G2/G3 GUI regression: 6 files / 63 tests;
+  - final `./init.sh`: typecheck, 25 files / 338 deterministic tests, offline
+    FakeModel demo;
+  - `git diff --check`, `feature_list.json` parse, forbidden renderer capability
+    scan, and exact zero diff for forbidden Core/Host/transport/generated
+    targets passed.
+- Independent review found one P2 and two P3 presentation-integrity gaps:
+  expiry/grant/policy/source/gate metadata could change under the same binding,
+  three bidi marks were not visible, and orphaned/conflicting v1 resolutions
+  were silent. The reducer now enforces explicit monotonic presentation rules,
+  escapes U+061C/U+200E/U+200F, and records bounded resolution issues. A second
+  read-only pass reproduced typecheck and 9/9 focused tests and found no
+  remaining P0/P1/P2/P3 or capability bypass.
+- Environment notes: the detached worktree initially used Node 18 and lacked
+  dependencies. Node 20.19.5 was selected; locked npm dependencies were
+  installed from the configured registry after sandbox DNS failure. The
+  existing loopback Host test reports `listen EPERM` only inside the restricted
+  sandbox and passes in the authorized local environment.
+- Deferred integration: a reviewed Approval Core v2/Host decoder and decision
+  command must validate exact request/session/run/digest/expiry/policy/grant
+  binding before any allow/deny/cancel/session-grant control is enabled.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Status: complete on isolated branch
