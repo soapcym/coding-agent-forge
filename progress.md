@@ -1,5 +1,33 @@
 # Session Progress Log
 
+## GUI G5 Browser-safe Replay Contract — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-replay-safe-contract`,
+  based on local `main` `522d11d`; implementation commit `8ee7b74`.
+- Extracted Host catalog projection types into Node-free
+  `src/gui-replay/replay-contract.ts`. Catalog/list and replay/open JSON have
+  independent 64-KiB/512-KiB caps, exact fields, closed values, bounded arrays/
+  strings/counts and canonical timestamps.
+- Decoder binds list to the exact expected project and open to the exact
+  project/session/checkpoint/digest selection. It rejects unknown authority
+  fields, response substitution, rollback ordering, duplicates, malformed/
+  oversized responses, semantic history/recovery inconsistency, future
+  evidence timestamps and every enabled execution/delete/export capability.
+- Unknown schema versions fail before interpreting current-v1 fields. Errors
+  are controlled and do not echo raw values. The digest remains stale-response
+  binding only and does not replace future current-project-grant validation.
+- Review added run/context chronology and recovery equivalence, then corrected
+  an over-strict context-truncation/`estimatedBytes` rule by matching the
+  authoritative checkpoint validator exactly. Final review found no remaining
+  P0/P1/P2/P3.
+- Node 20.19.5 focused check plus 3 files / 40 tests pass. Full `./init.sh`
+  passes typecheck, 34 files / 445 deterministic offline tests and FakeModel
+  demo; GUI build has zero asset diff. Independent checkpoint/store/catalog/
+  contract/presentation gate passes 5 files / 62 tests.
+- Browser-capability/diff/shared-runtime/protected-roadmap and harness 100/100
+  gates pass. There is still no fetch, endpoint, local Host injection, browser
+  view/state, Session writer, resume/delete/export, Electron or live provider.
+
 ## GUI G5 Host-only Checkpoint Replay Catalog — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g5-host-replay-catalog`,

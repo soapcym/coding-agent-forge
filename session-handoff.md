@@ -1,5 +1,25 @@
 # Session Handoff
 
+## GUI G5 Browser-safe Replay Contract — 2026-07-31
+
+- Branch `codex/gui-g5-replay-safe-contract` starts from local main `522d11d`;
+  implementation commit `8ee7b74` adds the Node-free strict contract/decoder,
+  its tamper tests, and extracts existing Host catalog projection types.
+- Required invariants: version-first fail closed; 64-KiB catalog/512-KiB replay
+  cap; exact fields and literals; exact current project/binding; newest-first
+  unique sessions; checkpoint-aligned limits; history/recovery/chronology
+  semantics; no raw error echo.
+- Real Host catalog JSON round-trips through the decoder. Verification passes:
+  focused 3 files / 40; full `./init.sh` 34 files / 445 plus FakeModel demo;
+  GUI build zero asset diff; independent five-file safety gate 62 tests;
+  diff/browser/scope/protected-file and harness 100/100. No P0/P1/P2/P3.
+- Safe local integration requires main still `522d11d` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Next transport work must use fixed same-origin endpoints, exact request
+  generation and this decoder, and still revalidate the Host project grant.
+  No endpoint, fetch, Host injection or browser wiring exists yet.
+
 ## GUI G5 Host-only Checkpoint Replay Catalog — 2026-07-31
 
 - Branch `codex/gui-g5-host-replay-catalog` starts from local main `87eeb39`;

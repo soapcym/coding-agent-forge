@@ -568,8 +568,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
-完成，Host-only checkpoint list/open catalog 也已完成。以上里程碑均尚未接入
-Session、local Core runtime、transport、browser app 或任何 live runtime。
+完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
+contract 也已完成。以上里程碑均尚未接入 Session、local Core runtime、
+transport、browser app 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -671,6 +672,23 @@ Session、local Core runtime、transport、browser app 或任何 live runtime。
   33 files / 434 deterministic offline tests 与 FakeModel demo；GUI build 无
   asset diff；独立 store/catalog/Approval Core gate 通过 4 files / 68 tests。
   复核最终无剩余 P0/P1/P2/P3。
+
+### Browser-safe replay contract 证据与边界
+
+- 将 catalog/list 与 replay/open projection 抽到 Node-free schema-v1 contract；
+  JSON 分别有 64 KiB/512 KiB cap，所有对象 exact-field，字符串/数组/计数沿用
+  checkpoint hard limits，timestamp 要求 canonical。
+- list 必须匹配 current expected project，session 最新项必须 newest-first 且不
+  重复；open 必须匹配完整 project/session/checkpoint/digest。未知 version 在
+  current-v1 字段解释前失败，未知 authority 字段与 raw value 不进入 error。
+- renderer 侧重新校验 history/issues、blocked recovery equivalence、run/context
+  chronology、所有 capability=false；Host catalog 真实输出必须通过该 decoder。
+- 该 contract 无 Node/Buffer、fetch、endpoint、storage 或 browser state/view；
+  digest 仍只是 stale response binding，未来 Host current project grant 不能省略。
+- Node 20.19.5 focused gate 通过 3 files / 40 tests；`./init.sh` 通过 typecheck、
+  34 files / 445 deterministic offline tests 与 FakeModel demo；GUI build 无
+  asset diff；独立五文件 safety gate 通过 62 tests。复核最终无剩余
+  P0/P1/P2/P3。
 
 ### 前置依赖
 
