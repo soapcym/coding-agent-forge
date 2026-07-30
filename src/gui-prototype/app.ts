@@ -90,6 +90,15 @@ function setSessionApprovalState(
   approvalsBySession.set(sessionId, approvalState);
 }
 
+function advanceApprovalRefreshGeneration(sessionId: string): number {
+  const current =
+    approvalRefreshGenerationBySession.get(sessionId) ?? 0;
+  const next =
+    current >= Number.MAX_SAFE_INTEGER ? 0 : current + 1;
+  approvalRefreshGenerationBySession.set(sessionId, next);
+  return next;
+}
+
 function pruneApprovalStates(): void {
   const retainedSessionIds = new Set(
     state.projects.flatMap((project) =>
@@ -114,12 +123,8 @@ async function refreshSelectedApprovalState(): Promise<void> {
   if (!project || !session) {
     return;
   }
-  const generation =
-    (approvalRefreshGenerationBySession.get(session.sessionId) ?? 0) +
-    1;
-  approvalRefreshGenerationBySession.set(
+  const generation = advanceApprovalRefreshGeneration(
     session.sessionId,
-    generation,
   );
   const current =
     approvalsBySession.get(session.sessionId) ??
@@ -158,6 +163,9 @@ async function refreshSelectedApprovalStateSafely(): Promise<void> {
   const project = selectedCoreProject(state);
   const session = project ? selectedCoreSession(project) : undefined;
   if (!session) {
+    return;
+  }
+  if (approvalsBySession.get(session.sessionId)?.busy === true) {
     return;
   }
   try {
@@ -269,6 +277,7 @@ async function runApprovalAction(
   sessionId: string,
   action: () => Promise<void>,
 ): Promise<void> {
+  advanceApprovalRefreshGeneration(sessionId);
   const current =
     approvalsBySession.get(sessionId) ??
     createApprovalRendererState();
@@ -296,6 +305,16 @@ async function runApprovalAction(
       sessionId,
       setApprovalError(latest, message),
     );
+  } finally {
+    const latest =
+      approvalsBySession.get(sessionId) ??
+      createApprovalRendererState();
+    if (latest.busy) {
+      setSessionApprovalState(
+        sessionId,
+        setApprovalBusy(latest, false),
+      );
+    }
   }
   render();
 }

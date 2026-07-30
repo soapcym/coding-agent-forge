@@ -37,6 +37,12 @@ function selectedApprovalState() {
 function setSessionApprovalState(sessionId, approvalState) {
     approvalsBySession.set(sessionId, approvalState);
 }
+function advanceApprovalRefreshGeneration(sessionId) {
+    const current = approvalRefreshGenerationBySession.get(sessionId) ?? 0;
+    const next = current >= Number.MAX_SAFE_INTEGER ? 0 : current + 1;
+    approvalRefreshGenerationBySession.set(sessionId, next);
+    return next;
+}
 function pruneApprovalStates() {
     const retainedSessionIds = new Set(state.projects.flatMap((project) => project.sessionStates.map((session) => session.sessionId)));
     for (const sessionId of approvalsBySession.keys()) {
@@ -56,9 +62,7 @@ async function refreshSelectedApprovalState() {
     if (!project || !session) {
         return;
     }
-    const generation = (approvalRefreshGenerationBySession.get(session.sessionId) ?? 0) +
-        1;
-    approvalRefreshGenerationBySession.set(session.sessionId, generation);
+    const generation = advanceApprovalRefreshGeneration(session.sessionId);
     const current = approvalsBySession.get(session.sessionId) ??
         createApprovalRendererState();
     let projection;
@@ -86,6 +90,9 @@ async function refreshSelectedApprovalStateSafely() {
     const project = selectedCoreProject(state);
     const session = project ? selectedCoreSession(project) : undefined;
     if (!session) {
+        return;
+    }
+    if (approvalsBySession.get(session.sessionId)?.busy === true) {
         return;
     }
     try {
@@ -169,6 +176,7 @@ async function runInspectorAction(projectId, action) {
     render();
 }
 async function runApprovalAction(sessionId, action) {
+    advanceApprovalRefreshGeneration(sessionId);
     const current = approvalsBySession.get(sessionId) ??
         createApprovalRendererState();
     setSessionApprovalState(sessionId, setApprovalBusy(current, true));
@@ -189,6 +197,13 @@ async function runApprovalAction(sessionId, action) {
         const latest = approvalsBySession.get(sessionId) ??
             createApprovalRendererState();
         setSessionApprovalState(sessionId, setApprovalError(latest, message));
+    }
+    finally {
+        const latest = approvalsBySession.get(sessionId) ??
+            createApprovalRendererState();
+        if (latest.busy) {
+            setSessionApprovalState(sessionId, setApprovalBusy(latest, false));
+        }
     }
     render();
 }

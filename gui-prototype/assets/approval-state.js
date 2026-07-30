@@ -79,7 +79,7 @@ export function applyApprovalGuiStateProjection(state, projection) {
     let next = {
         ...state,
         grants: projection.grants.map(guiGrantModel),
-        busy: false,
+        busy: state.busy,
         lastObservedAt: projection.observedAt,
         error: undefined,
     };

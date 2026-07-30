@@ -125,25 +125,14 @@ describe("GUI G4 deterministic browser approval concurrency", () => {
     },
   );
 
-  it("fails a duplicate action closed when a concurrent pending inspect clears busy", async () => {
-    const firstResponse = deferred<"success" | "stale">();
-    const secondResponse = deferred<"success" | "stale">();
-    const responses = [firstResponse, secondResponse];
+  it("suppresses a duplicate action when a concurrent pending inspect preserves busy", async () => {
+    const firstResponse = deferred<void>();
     const fetchMock = vi.fn(
       async (_url: string, init?: RequestInit): Promise<Response> => {
         const body = requestBody(init);
         expect(body.command).toBe("gui_allow_approval");
-        const next = responses.shift();
-        if (!next) {
-          throw new Error("Unexpected duplicate decision request.");
-        }
-        return (await next.promise) === "success"
-          ? resolutionResponse(body, "allow_once")
-          : errorResponse(
-              body.requestId,
-              "APPROVAL_STALE",
-              "The duplicate approval decision is stale.",
-            );
+        await firstResponse.promise;
+        return resolutionResponse(body, "allow_once");
       },
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -154,20 +143,68 @@ describe("GUI G4 deterministic browser approval concurrency", () => {
     const firstAction = browser.click("approval-allow-once");
     expect(browser.state.busy).toBe(true);
     browser.applyProjection(guiState("2026-07-30T00:01:30.000Z"));
-    expect(browser.state.busy).toBe(false);
-    expect(browser.html()).toContain('data-action="approval-allow-once"');
+    expect(browser.state.busy).toBe(true);
+    expect(browser.html()).not.toContain('data-action="approval-allow-once"');
 
-    const duplicateAction = browser.click("approval-allow-once");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(
+      browser.click("approval-allow-once"),
+    ).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    firstResponse.resolve("success");
+    firstResponse.resolve();
     await expect(firstAction).resolves.toBe(true);
-    secondResponse.resolve("stale");
-    await expect(duplicateAction).resolves.toBe(false);
 
     expect(browser.state.cards[0]?.state).toBe("approved");
-    expect(browser.state.error).toContain("APPROVAL_STALE");
+    expect(browser.state.error).toBeUndefined();
     expect(browser.html()).not.toContain("approval-actions");
+    expectNoExecutionCompletionClaim(browser.html());
+  });
+
+  it("invalidates an older inspect when a decision begins and suppresses new refreshes", async () => {
+    const inspectResponse = deferred<ApprovalGuiState>();
+    const allowResponse = deferred<void>();
+    const commands: string[] = [];
+    const fetchMock = vi.fn(
+      async (_url: string, init?: RequestInit): Promise<Response> => {
+        const body = requestBody(init);
+        commands.push(String(body.command));
+        if (body.command === "inspect_gui_approval_state") {
+          return successResponse(body.requestId, {
+            kind: "gui_approval_state",
+            state: await inspectResponse.promise,
+          });
+        }
+        expect(body.command).toBe("gui_allow_approval");
+        await allowResponse.promise;
+        return resolutionResponse(body, "allow_once");
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const browser = new ApprovalBrowserHarness();
+    browser.applyProjection(guiState("2026-07-30T00:01:00.000Z"));
+    const olderRefresh = browser.refresh();
+    const action = browser.click("approval-allow-once");
+
+    await expect(browser.refresh()).resolves.toBe("suppressed");
+    inspectResponse.resolve(guiState("2026-07-30T00:01:30.000Z"));
+    await expect(olderRefresh).resolves.toBe("superseded");
+    expect(browser.state.busy).toBe(true);
+    expect(browser.html()).not.toContain(
+      'data-action="approval-allow-once"',
+    );
+    await expect(
+      browser.click("approval-allow-once"),
+    ).resolves.toBe(false);
+
+    allowResponse.resolve();
+    await expect(action).resolves.toBe(true);
+    expect(commands).toEqual([
+      "inspect_gui_approval_state",
+      "gui_allow_approval",
+    ]);
+    expect(browser.state.cards[0]?.state).toBe("approved");
+    expect(browser.state.busy).toBe(false);
     expectNoExecutionCompletionClaim(browser.html());
   });
 
@@ -275,7 +312,10 @@ class ApprovalBrowserHarness {
     this.state = applyApprovalGuiStateProjection(this.state, projection);
   }
 
-  async refresh(): Promise<"applied" | "superseded"> {
+  async refresh(): Promise<"applied" | "superseded" | "suppressed"> {
+    if (this.state.busy) {
+      return "suppressed";
+    }
     const generation = ++this.refreshGeneration;
     const current = this.state;
     const projection = await this.transport.inspect(project);
@@ -297,6 +337,7 @@ class ApprovalBrowserHarness {
     if (!binding) {
       return false;
     }
+    this.refreshGeneration += 1;
     this.state = setApprovalBusy(this.state, true);
     try {
       const result = await resolveAction(
@@ -319,6 +360,10 @@ class ApprovalBrowserHarness {
           : "Approval Core action failed.",
       );
       return false;
+    } finally {
+      if (this.state.busy) {
+        this.state = setApprovalBusy(this.state, false);
+      }
     }
   }
 
@@ -429,23 +474,6 @@ function successResponse(
     requestId: String(requestId),
     ok: true,
     data,
-  };
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function errorResponse(
-  requestId: unknown,
-  code: "APPROVAL_STALE",
-  message: string,
-): Response {
-  const body: ApprovalCoreResponse = {
-    schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
-    requestId: String(requestId),
-    ok: false,
-    error: { code, message },
   };
   return new Response(JSON.stringify(body), {
     status: 200,
