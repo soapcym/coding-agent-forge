@@ -831,7 +831,7 @@ describe("G1B Local GUI Core Host", () => {
         return { output: "ok" };
       },
     };
-    const [wrapped] = createGrantValidatedReadOnlyTools(
+    const wrapped = createGrantValidatedReadOnlyTools(
       [tool],
       async () => {
         if (!valid) {
@@ -839,16 +839,23 @@ describe("G1B Local GUI Core Host", () => {
         }
       },
     );
-    if (!wrapped) {
-      throw new Error("Missing wrapped tool.");
-    }
+    const registry = new ToolRegistry(wrapped);
     await expect(
-      wrapped.execute({}, { cwd: process.cwd() }),
-    ).resolves.toEqual({ output: "ok" });
+      registry.execute(
+        { id: "first-read", name: "safe_read", input: {} },
+        { cwd: process.cwd() },
+      ),
+    ).resolves.toMatchObject({ ok: true, output: "ok" });
     valid = false;
     await expect(
-      wrapped.execute({}, { cwd: process.cwd() }),
-    ).rejects.toMatchObject({ code: "TOOL_EXECUTION_ERROR" });
+      registry.execute(
+        { id: "second-read", name: "safe_read", input: {} },
+        { cwd: process.cwd() },
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      errorCode: "TOOL_EXECUTION_ERROR",
+    });
     expect(executions).toBe(1);
   });
 

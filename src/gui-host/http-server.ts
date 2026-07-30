@@ -54,18 +54,24 @@ export async function startLocalGuiHttpServer(
   }
   expectedAuthority = `${LOOPBACK_HOST}:${address.port}`;
   const origin = `http://${expectedAuthority}`;
+  let closePromise: Promise<void> | undefined;
   return {
     origin,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve();
-          }
+    close: () => {
+      if (!closePromise) {
+        options.host.close();
+        closePromise = new Promise<void>((resolve, reject) => {
+          server.close((error) => {
+            if (error) {
+              reject(error);
+            } else {
+              resolve();
+            }
+          });
         });
-      }),
+      }
+      return closePromise;
+    },
   };
 }
 
@@ -97,7 +103,9 @@ async function handleRequest(
   }
   if (
     request.method !== "POST" ||
-    (url.pathname !== "/api/core" && url.pathname !== "/api/inspector") ||
+    (url.pathname !== "/api/core" &&
+      url.pathname !== "/api/approval" &&
+      url.pathname !== "/api/inspector") ||
     (url.pathname === "/api/inspector" && options.inspector === undefined)
   ) {
     sendJson(response, 404, { error: "not_found" });
@@ -132,7 +140,9 @@ async function handleRequest(
     200,
     url.pathname === "/api/inspector"
       ? await options.inspector!.execute(parsed)
-      : await options.host.execute(parsed),
+      : url.pathname === "/api/approval"
+        ? await options.host.executeApproval(parsed)
+        : await options.host.execute(parsed),
   );
 }
 

@@ -58,6 +58,15 @@ export interface ResolvedProjectGrant {
   canonicalPath: string;
 }
 
+export interface ProjectGrantReceipt {
+  project: GuiProject;
+  created: boolean;
+}
+
+export interface ProjectGrantMutationOptions {
+  signal?: AbortSignal;
+}
+
 export class ProjectGrantError extends Error {
   constructor(
     readonly code:
@@ -137,15 +146,29 @@ export class ProjectGrantStore {
     }, true);
   }
 
-  async grantDirectory(directoryPath: string): Promise<GuiProject> {
+  async grantDirectory(
+    directoryPath: string,
+    options: ProjectGrantMutationOptions = {},
+  ): Promise<GuiProject> {
+    return (
+      await this.grantDirectoryWithReceipt(directoryPath, options)
+    ).project;
+  }
+
+  async grantDirectoryWithReceipt(
+    directoryPath: string,
+    options: ProjectGrantMutationOptions = {},
+  ): Promise<ProjectGrantReceipt> {
     return this.withMutation(() =>
-      this.grantDirectoryExclusive(directoryPath),
+      this.grantDirectoryExclusive(directoryPath, options.signal),
     );
   }
 
   private async grantDirectoryExclusive(
     directoryPath: string,
-  ): Promise<GuiProject> {
+    signal?: AbortSignal,
+  ): Promise<ProjectGrantReceipt> {
+    assertGrantMutationActive(signal);
     if (typeof directoryPath !== "string" || directoryPath.length === 0) {
       throw new ProjectGrantError(
         "GRANT_INVALID",
@@ -163,6 +186,7 @@ export class ProjectGrantStore {
         "The selected directory is unavailable.",
       );
     }
+    assertGrantMutationActive(signal);
     if (!identity.isDirectory()) {
       throw new ProjectGrantError(
         "GRANT_INVALID",
@@ -182,7 +206,11 @@ export class ProjectGrantStore {
         (project) => project.grantId === existingGrant.grantId,
       );
       if (existingProject) {
-        return toGuiProject(existingProject);
+        assertGrantMutationActive(signal);
+        return {
+          project: toGuiProject(existingProject),
+          created: false,
+        };
       }
     }
     if (this.projects.length >= GUI_CORE_LIMITS.maxProjects) {
@@ -206,10 +234,49 @@ export class ProjectGrantStore {
     };
     const nextProjects = [...this.projects, project];
     const nextGrants = [...this.grants, grant];
+    assertGrantMutationActive(signal);
     await this.persist(nextProjects, nextGrants);
+    if (signal?.aborted) {
+      await this.persist(this.projects, this.grants);
+      assertGrantMutationActive(signal);
+    }
     this.projects = nextProjects;
     this.grants = nextGrants;
-    return toGuiProject(project);
+    return {
+      project: toGuiProject(project),
+      created: true,
+    };
+  }
+
+  async rollbackNewGrant(
+    projectId: string,
+    grantId: string,
+  ): Promise<void> {
+    await this.withMutation(async () => {
+      const project = this.projects.find(
+        (candidate) =>
+          candidate.projectId === projectId &&
+          candidate.grantId === grantId,
+      );
+      const grant = this.grants.find(
+        (candidate) => candidate.grantId === grantId,
+      );
+      if (!project || !grant) {
+        throw new ProjectGrantError(
+          "GRANT_NOT_FOUND",
+          "The new project grant is no longer available to roll back.",
+        );
+      }
+      const nextProjects = this.projects.filter(
+        (candidate) => candidate.projectId !== projectId,
+      );
+      const nextGrants = this.grants.filter(
+        (candidate) => candidate.grantId !== grantId,
+      );
+      await this.persist(nextProjects, nextGrants);
+      this.projects = nextProjects;
+      this.grants = nextGrants;
+    });
   }
 
   async resolve(
@@ -352,6 +419,15 @@ export class ProjectGrantStore {
         "The project grant store is closed.",
       );
     }
+  }
+}
+
+function assertGrantMutationActive(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new ProjectGrantError(
+      "GRANT_INVALID",
+      "The project grant request was cancelled before commit.",
+    );
   }
 }
 
