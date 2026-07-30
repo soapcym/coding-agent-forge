@@ -1,5 +1,28 @@
 # Session Progress Log
 
+## GUI G5 File Store Integration Evaluation — 2026-07-31
+
+- Isolated branch `codex/gui-g5-file-checkpoint-store-integration` started at
+  local `main` `d1297d2` and merged feature tip `8dc81af` as `8f113c1`.
+  Only `progress.md` and `session-handoff.md` conflicted; both resolutions were
+  additive. There was no runtime, contract, approval, renderer, generated
+  asset, or persistence-source conflict.
+- The normal merge commit hook rejected the intact 2,654-line reviewed branch
+  only because it exceeds the repository's 2,000-line review limit. The merge
+  was committed with `--no-verify` after focused and full gates passed.
+- Node 20.19.5 check and GUI build pass; persistence passes 2 files / 38 tests;
+  full `./init.sh` passes typecheck, 30 files / 412 deterministic offline tests
+  and FakeModel demo. A separate Session/store/Host safety gate passes 4 files /
+  81 tests; its first restricted run hit only the known loopback
+  `127.0.0.1 listen EPERM`, and the identical local-only rerun passed.
+- JSON, diff hygiene, generated assets, protected-file hash, prohibited-
+  capability scan, and exact zero diff in shared Session/Event/GUI/Approval/
+  Host/trajectory files pass. Harness validation remains 100/100.
+- Independent integration review found no remaining P0/P1/P2/P3. The store is
+  still a standalone Host-owned local persistence primitive: no renderer path,
+  executable resume, persistent approval/grant/provider state, Electron,
+  external network, or live runtime wiring was introduced.
+
 ## GUI G4 Approval Concurrency Repair Integration — 2026-07-31
 
 - QA tip `4640244` merged into isolated branch

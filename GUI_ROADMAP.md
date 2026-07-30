@@ -566,8 +566,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 **状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
-2026-07-31 在隔离分支完成。二者均尚未接入 Session、Host runtime、transport、
-renderer 或任何 live runtime。
+2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证。二者均尚未接入
+Session、Host runtime、transport、renderer 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
