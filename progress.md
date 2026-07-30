@@ -1,5 +1,38 @@
 # Session Progress Log
 
+## GUI G5 Read-only Replay Browser Wiring — 2026-07-31
+
+- Status: complete on isolated branch
+  `codex/gui-g5-replay-browser-wiring`, based on local `main` `0228da6`;
+  implementation commits `f357a07` and `c7a8572`.
+- Added replay state outside `CoreGuiState`. It retains opened evidence only
+  for the selected project; a project/grant switch or list refresh discards
+  sensitive content. Project, grant and generation tokens reject out-of-order
+  or cross-scope results.
+- DOM carries only an opaque checkpoint ID. Open reconstructs the complete
+  project/session/checkpoint/digest binding from the current strictly decoded
+  in-memory catalog. Forged/stale DOM values cannot supply digest, grant, path
+  or other authority.
+- Reads are explicit: the renderer does not auto-list, and open requires a
+  sensitive-content confirmation. Content mounts through `textContent`;
+  recovery remains visibly blocked and there are no resume, delete, export,
+  approval, send, model, tool or workspace action controls.
+- GUI build now has an explicit allowlist for browser-safe replay contract,
+  transport, state and view. The Node/persistence checkpoint view is excluded.
+  Generated assets contain no Node, persistence, provider, browser-storage or
+  Electron capability and keep the fixed same-origin endpoint.
+- Focused browser/prototype verification passes 2 files / 20 tests; combined
+  replay gate passes 5 files / 41. Final `./init.sh` passes Node 20.19.5
+  typecheck, 37 files / 465 deterministic offline tests and FakeModel demo.
+  Independent replay/Host/Approval regression passes 10 files / 105 tests.
+- Build/manifest/diff/exact-endpoint/shared-runtime/forbidden-capability/
+  protected-roadmap gates and harness 100/100 pass. Independent review found
+  no remaining P0/P1/P2/P3.
+- Default `main.ts` still injects no catalog and Session/Event Core writes no
+  checkpoint. Executable resume, delete/export, settings persistence,
+  Electron, external network, live provider, remote changes and push remain
+  absent.
+
 ## GUI G5 Host-owned Checkpoint Replay Endpoint — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g5-replay-host-endpoint`,

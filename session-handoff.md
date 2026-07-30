@@ -1,5 +1,26 @@
 # Session Handoff
 
+## GUI G5 Read-only Replay Browser Wiring — 2026-07-31
+
+- Branch `codex/gui-g5-replay-browser-wiring` starts from local main `0228da6`;
+  commits `f357a07` and `c7a8572` add the separate state/view, app actions,
+  browser-safe build allowlist and deterministic generated assets.
+- Required invariant: user-triggered list/open only; at most selected-project
+  replay content in memory; project/grant/generation-bound completions; full
+  binding rebuilt from strict catalog state rather than DOM; refresh/scope
+  switch clears sensitive content; text-only read-only view with blocked
+  recovery and no resume/delete/export/execution authority.
+- Verification passes: browser/prototype 2 files / 20; combined replay 5 /
+  41; full `./init.sh` 37 files / 465 plus FakeModel demo; independent ten-file
+  replay/Host/Approval safety gate 105; GUI build/manifest, capability, scope,
+  protected-roadmap and harness 100/100. No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `0228da6` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Default runtime still has no catalog injection or Session checkpoint writer.
+  Executable resume, delete/export, persisted settings, Electron, external
+  network and live provider remain absent.
+
 ## GUI G5 Host-owned Checkpoint Replay Endpoint — 2026-07-31
 
 - Branch `codex/gui-g5-replay-host-endpoint` starts from local main `36c0737`;

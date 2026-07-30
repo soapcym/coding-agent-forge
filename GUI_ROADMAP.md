@@ -570,8 +570,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 只读 replay presentation 与 renderer-only display preference contract 同日
 完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
 contract、constrained same-origin transport source、optional Host-owned local
-Core endpoint 也已完成。以上里程碑仍未接入 Session checkpoint writer、
-browser app 或任何 live runtime。
+Core endpoint 与 read-only browser list/open wiring 也已完成。以上里程碑仍未
+接入 Session checkpoint writer、default runtime catalog 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -726,8 +726,34 @@ browser app 或任何 live runtime。
   Approval/store/replay 7 files / 92 tests 均通过。受限 sandbox 首次因本地
   loopback listen `EPERM` 失败，同一纯本地门禁解除限制后通过；最终无剩余
   P0/P1/P2/P3。
-- browser app 仍未 import replay transport；Session/Event Core 未写 checkpoint。
-  executable resume、delete/export、Electron、外网与 live provider 继续缺席。
+- 该 endpoint 里程碑完成时 browser app 尚未 import replay transport；后续接线
+  见下一节。Session/Event Core 未写 checkpoint，executable resume、delete/
+  export、Electron、外网与 live provider 继续缺席。
+
+### Read-only replay browser wiring 证据与边界
+
+- replay state 与 `CoreGuiState` 分离，只在 renderer 内存保留当前选中 project
+  的一份 replay evidence；project/grant 切换与 catalog refresh 立即丢弃已打开
+  的敏感内容，不为每个项目建立第二份 session 数据库。
+- list/open completion 必须匹配 exact project/grant/generation。DOM 只携带一个
+  opaque checkpoint ID；完整 project/session/checkpoint/digest binding 从当前
+  strict-decoded catalog 内存重建，伪造/过期 DOM 值不能提供 digest、grant、path
+  或 endpoint。
+- renderer 默认不读取。list 由用户明确触发；open 前明确提示可能包含敏感任务
+  文本。内容走 `UiNode.text`/`textContent`，按钮 focus 可恢复；opened view 没有
+  resume/delete/export/approval/send/model/tool/workspace action，recovery 固定显示
+  blocked/fresh-only。
+- GUI build 只 allowlist browser-safe replay contract、transport、state 与 view；
+  旧 Node/persistence checkpoint view 不进入 bundle。生成 assets 无 Node、
+  persistence、provider、browser storage、Electron 或外部 URL capability。
+- focused browser/prototype 2 files / 20、combined replay 5 files / 41、
+  `./init.sh` 37 files / 465 deterministic offline tests 与 FakeModel demo、
+  independent replay/Host/Approval 10 files / 105 tests 均通过。GUI build/
+  manifest、固定 endpoint、scope/capability/diff 与 harness 100/100 通过；最终
+  无剩余 P0/P1/P2/P3。
+- default `main.ts` 仍未注入 catalog，Session/Event Core 仍未写 checkpoint；
+  executable resume、delete/export、settings persistence、Electron、外网与 live
+  provider 继续缺席。
 
 ### 前置依赖
 
