@@ -1,6 +1,17 @@
-import type { GuiEventEnvelope, GuiTaskState } from "./core-contract.js";
-import type { CoreGuiState, CoreProjectState } from "./core-state.js";
-import { selectedCoreProject } from "./core-state.js";
+import type {
+  GuiEventEnvelope,
+  GuiTaskState,
+} from "./core-contract.js";
+import type {
+  CoreGuiState,
+  CoreProjectState,
+  CoreSessionState,
+  GuiStreamState,
+} from "./core-state.js";
+import {
+  selectedCoreProject,
+  selectedCoreSession,
+} from "./core-state.js";
 import type { UiNode } from "./view.js";
 
 function node(
@@ -18,6 +29,14 @@ const taskLabels: Record<GuiTaskState, string> = {
   failed: "失败",
   cancelled: "已取消",
   interrupted: "已中断",
+};
+
+const streamLabels: Record<GuiStreamState, string> = {
+  live: "事件已同步",
+  reconnecting: "正在重连",
+  gap: "事件缺口",
+  partial: "部分历史",
+  disconnected: "Core 已断开",
 };
 
 export function buildCoreGuiView(state: CoreGuiState): UiNode {
@@ -71,7 +90,7 @@ function projectsPanel(state: CoreGuiState): UiNode {
                   }),
                   node("span", {
                     attrs: { class: "project-status" },
-                    text: "已授权目录",
+                    text: `${project.sessionStates.length} 个本地 session · 已授权`,
                   }),
                 ],
               }),
@@ -93,7 +112,7 @@ function projectsPanel(state: CoreGuiState): UiNode {
         text:
           state.connection === "connected"
             ? "FakeModel 本地 Core Host · live provider 已关闭"
-            : "Core Host 连接异常，未调用模型或工具。",
+            : "Core Host 连接异常；未自动批准、重试或恢复。",
       }),
     ],
   });
@@ -127,80 +146,16 @@ function chatPanel(
   project: CoreProjectState,
   state: CoreGuiState,
 ): UiNode {
+  const session = selectedCoreSession(project);
   const active =
-    project.session?.status === "running" ||
-    project.session?.taskState === "waiting_approval" ||
-    project.session?.taskState === "cancelling";
-  const timeline =
-    project.events.length === 0
-      ? [
-          node("div", {
-            attrs: { class: "empty-state" },
-            children: [
-              node("h3", { text: "还没有 Core event" }),
-              node("p", {
-                text: project.session
-                  ? "输入任务以运行离线 FakeModel。"
-                  : "先创建当前项目的 session。",
-              }),
-            ],
-          }),
-        ]
-      : project.events.map(eventCard);
+    session?.status === "running" ||
+    session?.taskState === "waiting_approval" ||
+    session?.taskState === "cancelling";
   return node("main", {
     attrs: { class: "chat-panel" },
     children: [
-      node("header", {
-        attrs: { class: "chat-header" },
-        children: [
-          node("div", {
-            children: [
-              node("p", { attrs: { class: "eyebrow" }, text: "CHAT" }),
-              node("h2", { text: project.displayName }),
-              node("p", {
-                attrs: { class: "session-label" },
-                text: project.session
-                  ? "Core session 已建立"
-                  : "尚未创建 session",
-              }),
-            ],
-          }),
-          node("div", {
-            attrs: { class: "header-actions" },
-            children: [
-              node("span", {
-                attrs: {
-                  class: `run-state state-${project.session?.taskState ?? "idle"}`,
-                  role: "status",
-                },
-                text: project.session?.taskState
-                  ? taskLabels[project.session.taskState]
-                  : "空闲",
-              }),
-              node("button", {
-                attrs: {
-                  type: "button",
-                  class: "secondary-button",
-                  "data-action": "request-new-session",
-                  "data-focus-key": "new-session",
-                  ...(active ? { disabled: "" } : {}),
-                },
-                text: "新建会话",
-              }),
-              node("button", {
-                attrs: {
-                  type: "button",
-                  class: "secondary-button",
-                  "data-action": "request-reset-session",
-                  "data-focus-key": "reset-session",
-                  ...(!project.session || active ? { disabled: "" } : {}),
-                },
-                text: "重置",
-              }),
-            ],
-          }),
-        ],
-      }),
+      chatHeader(project, session, Boolean(active)),
+      sessionStrip(project),
       ...(project.notice || state.hostError
         ? [
             node("p", {
@@ -213,18 +168,638 @@ function chatPanel(
             }),
           ]
         : []),
+      session
+        ? timelinePanel(session)
+        : node("section", {
+            attrs: { class: "timeline" },
+            children: [
+              node("div", {
+                attrs: { class: "empty-state" },
+                children: [
+                  node("h3", { text: "还没有 Core session" }),
+                  node("p", {
+                    text: "新建会话后才能提交离线 FakeModel 任务。",
+                  }),
+                ],
+              }),
+            ],
+          }),
+      composer(project, Boolean(active)),
+    ],
+  });
+}
+
+function chatHeader(
+  project: CoreProjectState,
+  session: CoreSessionState | undefined,
+  active: boolean,
+): UiNode {
+  return node("header", {
+    attrs: { class: "chat-header" },
+    children: [
+      node("div", {
+        children: [
+          node("p", { attrs: { class: "eyebrow" }, text: "CHAT + EVENTS" }),
+          node("h2", { text: project.displayName }),
+          node("p", {
+            attrs: { class: "session-label" },
+            text: session
+              ? `当前 session · ${shortId(session.sessionId)} · ${streamLabels[session.streamState]}`
+              : "尚未创建 session",
+          }),
+        ],
+      }),
+      node("div", {
+        attrs: { class: "header-actions" },
+        children: [
+          node("span", {
+            attrs: {
+              class: `run-state state-${session?.taskState ?? "idle"}`,
+              role: "status",
+            },
+            text: session?.taskState
+              ? taskLabels[session.taskState]
+              : "空闲",
+          }),
+          node("button", {
+            attrs: {
+              type: "button",
+              class: "secondary-button",
+              "data-action": "request-new-session",
+              "data-focus-key": "new-session",
+              ...(active ? { disabled: "" } : {}),
+            },
+            text: "新建会话",
+          }),
+          node("button", {
+            attrs: {
+              type: "button",
+              class: "secondary-button",
+              "data-action": "request-reset-session",
+              "data-focus-key": "reset-session",
+              ...(!session || active ? { disabled: "" } : {}),
+            },
+            text: "重置",
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function sessionStrip(project: CoreProjectState): UiNode {
+  return node("section", {
+    attrs: {
+      class: "session-strip",
+      "aria-label": "Sessions",
+    },
+    children: project.sessionStates.map((session, index) =>
+      node("button", {
+        attrs: {
+          type: "button",
+          class:
+            session.sessionId === project.selectedSessionId
+              ? "session-button is-current"
+              : "session-button",
+          "data-action": "select-session",
+          "data-session-id": session.sessionId,
+          "aria-pressed":
+            session.sessionId === project.selectedSessionId
+              ? "true"
+              : "false",
+        },
+        children: [
+          node("span", { text: `会话 ${index + 1}` }),
+          node("span", {
+            attrs: { class: "session-button-meta" },
+            text: `${session.status === "running"
+              ? session.taskState ?? "running"
+              : session.lastRun?.stopReason ?? "empty"} · ${
+              session.lastActivityAt?.slice(11, 19) ?? "no activity"
+            }`,
+          }),
+        ],
+      }),
+    ),
+  });
+}
+
+function timelinePanel(session: CoreSessionState): UiNode {
+  const visible =
+    session.viewMode === "history"
+      ? session.events.slice(0, session.renderLimit)
+      : session.events.slice(-session.renderLimit);
+  const chatCards = chatCardsFor(visible);
+  const context = contextSummary(session.events);
+  return node("div", {
+    attrs: { class: "timeline-scroll" },
+    children: [
+      streamBanner(session),
       node("section", {
         attrs: {
-          class: "timeline",
-          "aria-label": "Core event timeline",
+          class: "chat-feed",
+          "aria-label": "Chat and tool activity",
           role: "log",
           "aria-live": "polite",
         },
-        children: timeline,
+        children:
+          chatCards.length > 0
+            ? chatCards
+            : [
+                node("div", {
+                  attrs: { class: "empty-state" },
+                  children: [
+                    node("h3", { text: "还没有 Core event" }),
+                    node("p", { text: "输入任务以运行离线 FakeModel。" }),
+                  ],
+                }),
+              ],
       }),
-      composer(project, active),
+      context,
+      node("section", {
+        attrs: {
+          class: "event-timeline",
+          "aria-label": "Ordered Core event timeline",
+        },
+        children: [
+          node("h3", { text: "Event Timeline" }),
+          ...visible.map(timelineRow),
+        ],
+      }),
+      timelineControls(session),
     ],
   });
+}
+
+function streamBanner(session: CoreSessionState): UiNode {
+  return node("section", {
+    attrs: {
+      class: `stream-banner stream-${session.streamState}`,
+      role: "status",
+    },
+    children: [
+      node("p", {
+        text: `${streamLabels[session.streamState]} · cursor ${session.firstSequence}…${session.lastSequence}`,
+      }),
+      ...session.streamNotices.slice(-2).map((notice) =>
+        node("p", { attrs: { class: "event-meta" }, text: notice }),
+      ),
+      ...(session.streamState === "gap" ||
+      session.streamState === "disconnected" ||
+      session.viewMode === "history"
+        ? [
+            node("button", {
+              attrs: {
+                type: "button",
+                class: "secondary-button",
+                "data-action": "resync-events",
+              },
+              text:
+                session.viewMode === "history"
+                  ? "返回最新 Core 事件"
+                  : "从 Core 重新同步",
+            }),
+          ]
+        : []),
+    ],
+  });
+}
+
+function timelineControls(session: CoreSessionState): UiNode {
+  const hasHiddenInMemory =
+    session.events.length > session.renderLimit;
+  return node("div", {
+    attrs: { class: "timeline-controls" },
+    children: [
+      ...(session.hasOlder
+        ? [
+            node("button", {
+              attrs: {
+                type: "button",
+                class: "secondary-button",
+                "data-action": "load-older-events",
+              },
+              text: "按需加载更早事件",
+            }),
+          ]
+        : []),
+      ...(hasHiddenInMemory
+        ? [
+            node("button", {
+              attrs: {
+                type: "button",
+                class: "secondary-button",
+                "data-action": "show-more-events",
+              },
+              text: "显示更多已加载事件",
+            }),
+          ]
+        : []),
+      node("p", {
+        attrs: { class: "event-meta" },
+        text: `renderer 内存 ${session.events.length}/500；当前 DOM 窗口 ${Math.min(session.events.length, session.renderLimit)} · ${session.viewMode === "history" ? "历史浏览（增量 poll 已暂停）" : "实时窗口"}。`,
+      }),
+    ],
+  });
+}
+
+function chatCardsFor(events: GuiEventEnvelope[]): UiNode[] {
+  const toolActivities = buildToolActivities(events);
+  const cards: UiNode[] = [];
+  for (const event of events) {
+    switch (event.type) {
+      case "user_message":
+        cards.push(
+          node("article", {
+            attrs: cardAttrs(event, "user"),
+            children: [
+              node("h3", {
+                text: event.retryOfRunId ? "You · retry" : "You",
+              }),
+              node("p", { text: event.text }),
+              ...(event.retryOfRunId
+                ? [
+                    node("p", {
+                      attrs: { class: "event-meta" },
+                      text: `新 run；来源 ${shortId(event.retryOfRunId)}。旧 tool call 未重放。`,
+                    }),
+                  ]
+                : []),
+            ],
+          }),
+        );
+        break;
+      case "assistant_text":
+        cards.push(
+          node("article", {
+            attrs: cardAttrs(event, "assistant"),
+            children: [
+              node("h3", { text: "Agent" }),
+              node("p", { text: event.text }),
+              ...(event.truncated || event.redacted
+                ? [
+                    node("p", {
+                      attrs: { class: "event-meta" },
+                      text: "内容已由 Core 限界或脱敏",
+                    }),
+                  ]
+                : []),
+            ],
+          }),
+        );
+        break;
+      case "tool_requested": {
+        const activity = toolActivities.get(
+          `${event.runId}:${event.toolCallId}`,
+        );
+        if (activity) {
+          cards.push(toolCard(event, activity));
+        }
+        break;
+      }
+      case "approval_requested":
+        cards.push(approvalCard(event));
+        break;
+      case "context_boundary":
+        cards.push(
+          systemCard(
+            event,
+            `Context 已裁剪：丢弃 ${event.droppedTurns} turns / ${event.droppedMessages} messages，保留 ${event.retainedMessages}。`,
+          ),
+        );
+        break;
+      case "recovery_available":
+        cards.push(recoveryCard(event));
+        break;
+      case "run_completed":
+      case "run_stopped":
+      case "run_failed":
+      case "run_cancelled":
+        cards.push(terminalCard(event));
+        break;
+      default:
+        break;
+    }
+  }
+  return cards;
+}
+
+interface ToolActivity {
+  toolName: string;
+  status: "pending" | "running" | "completed" | "failed" | "denied";
+  summary: string;
+  durationMs?: number;
+}
+
+function buildToolActivities(
+  events: GuiEventEnvelope[],
+): Map<string, ToolActivity> {
+  const activities = new Map<string, ToolActivity>();
+  for (const event of events) {
+    if (event.type === "tool_requested") {
+      activities.set(`${event.runId}:${event.toolCallId}`, {
+        toolName: event.toolName,
+        status: "running",
+        summary: event.summary ?? "工具已请求。",
+      });
+    } else if (event.type === "approval_requested") {
+      const key = `${event.runId}:${event.toolCallId}`;
+      const current = activities.get(key);
+      activities.set(key, {
+        toolName: event.toolName,
+        status: "pending",
+        summary: event.summary,
+        ...(current?.durationMs !== undefined
+          ? { durationMs: current.durationMs }
+          : {}),
+      });
+    } else if (
+      event.type === "approval_resolved" &&
+      event.decision === "denied"
+    ) {
+      const key = `${event.runId}:${event.toolCallId}`;
+      const current = activities.get(key);
+      activities.set(key, {
+        toolName: event.toolName,
+        status: "denied",
+        summary: "Core 拒绝审批；工具未执行。",
+        ...(current?.durationMs !== undefined
+          ? { durationMs: current.durationMs }
+          : {}),
+      });
+    } else if (event.type === "tool_result") {
+      const denied =
+        event.errorCode === "APPROVAL_DENIED" ||
+        event.errorCode === "PERMISSION_DENIED";
+      activities.set(`${event.runId}:${event.toolCallId}`, {
+        toolName: event.toolName,
+        status: event.ok
+          ? "completed"
+          : denied
+            ? "denied"
+            : "failed",
+        summary:
+          event.summary ??
+          (event.ok ? "工具已完成。" : event.errorCode ?? "TOOL_ERROR"),
+        ...(event.durationMs !== undefined
+          ? { durationMs: event.durationMs }
+          : {}),
+      });
+    }
+  }
+  return activities;
+}
+
+function toolCard(
+  event: Extract<GuiEventEnvelope, { type: "tool_requested" }>,
+  activity: ToolActivity,
+): UiNode {
+  return node("article", {
+    attrs: cardAttrs(event, "tool"),
+    children: [
+      node("h3", { text: `Tool · ${activity.toolName}` }),
+      node("p", {
+        text: `${activity.status} · ${activity.summary}`,
+      }),
+      node("p", {
+        attrs: { class: "event-meta" },
+        text:
+          activity.durationMs === undefined
+            ? "耗时等待 Core 终态"
+            : `耗时 ${activity.durationMs} ms · 完整 tool output 未跨 renderer 边界`,
+      }),
+    ],
+  });
+}
+
+function approvalCard(
+  event: Extract<GuiEventEnvelope, { type: "approval_requested" }>,
+): UiNode {
+  return node("article", {
+    attrs: cardAttrs(event, "approval"),
+    children: [
+      node("h3", { text: "Approval · waiting" }),
+      node("p", { text: event.summary }),
+      node("p", {
+        attrs: { class: "event-meta" },
+        text: "G2 只展示等待卡片；真实 allow/deny 延后到 G4，当前 Host 默认拒绝。",
+      }),
+    ],
+  });
+}
+
+function recoveryCard(
+  event: Extract<GuiEventEnvelope, { type: "recovery_available" }>,
+): UiNode {
+  return node("article", {
+    attrs: cardAttrs(event, "status"),
+    children: [
+      node("h3", { text: "Core recovery candidate" }),
+      node("p", {
+        text: "状态可能已变化；确认后只创建新 run，并重新校验工作区与权限。",
+      }),
+      node("button", {
+        attrs: {
+          type: "button",
+          class: "secondary-button",
+          "data-action": "retry-run",
+          "data-source-run-id": event.sourceRunId,
+        },
+        text: "确认并创建新 run",
+      }),
+    ],
+  });
+}
+
+function terminalCard(
+  event: Extract<
+    GuiEventEnvelope,
+    {
+      type:
+        | "run_completed"
+        | "run_stopped"
+        | "run_failed"
+        | "run_cancelled";
+    }
+  >,
+): UiNode {
+  const retryable = event.type !== "run_completed";
+  const errorCode =
+    event.type === "run_failed"
+      ? event.errorCode
+      : event.type === "run_stopped"
+        ? "MAX_STEPS"
+        : event.type === "run_cancelled"
+          ? "RUN_CANCELLED"
+          : undefined;
+  const stopReason =
+    event.type === "run_completed"
+      ? "completed"
+      : event.type === "run_stopped"
+        ? "max_steps"
+        : event.type === "run_failed"
+          ? "failed"
+          : "cancelled";
+  const evidence =
+    "evidence" in event ? event.evidence : undefined;
+  return node("article", {
+    attrs: {
+      ...cardAttrs(
+        event,
+        errorCode ? "error" : "status",
+      ),
+      ...(errorCode ? { role: "alert" } : {}),
+    },
+    children: [
+      node("h3", { text: errorCode ? "Error + Evidence" : "Run finished" }),
+      node("p", {
+        text: errorCode
+          ? `${errorCode} · stop reason ${stopReason}`
+          : "completed · 终态不代表任务正确",
+      }),
+      node("p", {
+        attrs: { class: "event-meta" },
+        text: evidence
+          ? `run ref ${shortId(evidence.runRef)} · trajectory ${evidence.trajectoryStatus} · diff ${evidence.workspaceDiffStatus} · evidence ${evidence.evidenceIncomplete ? "incomplete" : "complete"}`
+          : `run ref ${shortId(event.runId)} · evidence incomplete`,
+      }),
+      ...(retryable
+        ? [
+            node("button", {
+              attrs: {
+                type: "button",
+                class: "secondary-button",
+                "data-action": "retry-run",
+                "data-source-run-id": event.runId,
+              },
+              text: "安全重试为新 run",
+            }),
+          ]
+        : []),
+    ],
+  });
+}
+
+function contextSummary(events: GuiEventEnvelope[]): UiNode {
+  const latestModel = [...events]
+    .reverse()
+    .find(
+      (
+        event,
+      ): event is Extract<
+        GuiEventEnvelope,
+        { type: "model_responded" }
+      > => event.type === "model_responded",
+    );
+  const latestBoundary = [...events]
+    .reverse()
+    .find(
+      (
+        event,
+      ): event is Extract<
+        GuiEventEnvelope,
+        { type: "context_boundary" }
+      > => event.type === "context_boundary",
+    );
+  return node("section", {
+    attrs: { class: "context-summary" },
+    children: [
+      node("h3", { text: "Context + Evidence boundary" }),
+      node("p", {
+        text: latestModel
+          ? `最近 step tokens：input ${latestModel.inputTokens ?? "unknown"} / output ${latestModel.outputTokens ?? "unknown"}`
+          : "尚无 token usage。",
+      }),
+      node("p", {
+        attrs: { class: "event-meta" },
+        text: latestBoundary
+          ? `Core context boundary：${latestBoundary.reason}；已裁剪 ${latestBoundary.droppedMessages} messages。`
+          : "未观察到 Core context 压缩/截断事件。",
+      }),
+    ],
+  });
+}
+
+function timelineRow(event: GuiEventEnvelope): UiNode {
+  return node("article", {
+    attrs: {
+      class: "timeline-row",
+      "data-event-type": event.type,
+      "data-sequence": String(event.sequence),
+    },
+    children: [
+      node("span", {
+        attrs: { class: "timeline-sequence" },
+        text: `#${event.sequence}`,
+      }),
+      node("span", { text: timelineLabel(event) }),
+      node("span", {
+        attrs: { class: "event-meta" },
+        text: shortId(event.runId),
+      }),
+    ],
+  });
+}
+
+function timelineLabel(event: GuiEventEnvelope): string {
+  switch (event.type) {
+    case "user_message":
+      return event.retryOfRunId ? "user_message · retry" : "user_message";
+    case "run_started":
+      return event.retryFromRunId ? "run_started · new retry run" : "run_started";
+    case "task_state_changed":
+      return `task_state · ${event.state}`;
+    case "model_requested":
+      return `model_requested · step ${event.step}`;
+    case "model_responded":
+      return `model_responded · step ${event.step}`;
+    case "assistant_text":
+      return "assistant_text";
+    case "tool_requested":
+      return `tool_requested · ${event.toolName}`;
+    case "tool_result":
+      return `tool_result · ${event.ok ? "completed" : "failed"}`;
+    case "approval_requested":
+      return "approval_requested";
+    case "approval_resolved":
+      return `approval_resolved · ${event.decision}`;
+    case "context_boundary":
+      return `context_boundary · ${event.reason}`;
+    case "recovery_available":
+      return "recovery_available · confirmation required";
+    case "run_completed":
+      return "run_finished · completed";
+    case "run_stopped":
+      return "run_finished · max_steps";
+    case "run_failed":
+      return `run_finished · failed · ${event.errorCode}`;
+    case "run_cancelled":
+      return "run_finished · cancelled";
+  }
+}
+
+function systemCard(
+  event: GuiEventEnvelope,
+  text: string,
+): UiNode {
+  return node("article", {
+    attrs: cardAttrs(event, "status"),
+    children: [
+      node("h3", { text: "System notice" }),
+      node("p", { text }),
+    ],
+  });
+}
+
+function cardAttrs(
+  event: GuiEventEnvelope,
+  kind: "user" | "assistant" | "tool" | "approval" | "error" | "status",
+) {
+  return {
+    class: `event-card event-${kind}`,
+    "data-event-type": event.type,
+    "data-sequence": String(event.sequence),
+  };
 }
 
 function composer(project: CoreProjectState, active: boolean): UiNode {
@@ -236,7 +811,7 @@ function composer(project: CoreProjectState, active: boolean): UiNode {
         children: [
           node("label", {
             attrs: { for: "task-input" },
-            text: "任务输入",
+            text: "当前 UI 草稿",
           }),
           node("textarea", {
             attrs: {
@@ -255,7 +830,10 @@ function composer(project: CoreProjectState, active: boolean): UiNode {
             attrs: { class: "composer-actions" },
             children: [
               node("p", {
-                text: "任务只提交给当前 grant 对应的 Core session。",
+                text:
+                  project.draft.length > 0
+                    ? "未提交草稿；只有收到 Core user_message event 后才进入聊天事实。"
+                    : "草稿为空；历史消息只来自 Core event。",
               }),
               node("div", {
                 attrs: { class: "button-row" },
@@ -296,126 +874,8 @@ function composer(project: CoreProjectState, active: boolean): UiNode {
   });
 }
 
-function eventCard(event: GuiEventEnvelope): UiNode {
-  const common = {
-    class: `event-card event-${event.type}`,
-    "data-event-type": event.type,
-    "data-sequence": String(event.sequence),
-  };
-  switch (event.type) {
-    case "user_message":
-      return node("article", {
-        attrs: common,
-        children: [node("h3", { text: "You" }), node("p", { text: event.text })],
-      });
-    case "assistant_text":
-      return node("article", {
-        attrs: common,
-        children: [
-          node("h3", { text: "Agent" }),
-          node("p", { text: event.text }),
-          ...(event.truncated || event.redacted
-            ? [
-                node("p", {
-                  attrs: { class: "event-meta" },
-                  text: "内容已由 Core 限界或脱敏",
-                }),
-              ]
-            : []),
-        ],
-      });
-    case "tool_requested":
-    case "tool_result":
-      return node("article", {
-        attrs: common,
-        children: [
-          node("h3", { text: "Tool" }),
-          node("p", {
-            text:
-              event.type === "tool_requested"
-                ? `${event.toolName} 已请求`
-                : `${event.toolName} ${event.ok ? "完成" : "失败"}`,
-          }),
-        ],
-      });
-    case "approval_requested":
-      return node("article", {
-        attrs: common,
-        children: [
-          node("h3", { text: "审批请求" }),
-          node("p", { text: event.summary }),
-          node("p", {
-            attrs: { class: "event-meta" },
-            text: "G1B 默认拒绝，不提供允许按钮",
-          }),
-        ],
-      });
-    case "run_completed":
-    case "run_stopped":
-    case "run_failed":
-    case "run_cancelled":
-      return node("article", {
-        attrs: {
-          ...common,
-          ...(event.type === "run_failed" ? { role: "alert" } : {}),
-        },
-        children: [
-          node("h3", { text: "终态" }),
-          node("p", { text: terminalLabel(event) }),
-        ],
-      });
-    default:
-      return node("article", {
-        attrs: common,
-        children: [
-          node("h3", { text: "Core event" }),
-          node("p", { text: eventLabel(event) }),
-        ],
-      });
-  }
-}
-
-function terminalLabel(
-  event: Extract<
-    GuiEventEnvelope,
-    {
-      type:
-        | "run_completed"
-        | "run_stopped"
-        | "run_failed"
-        | "run_cancelled";
-    }
-  >,
-): string {
-  switch (event.type) {
-    case "run_completed":
-      return "completed";
-    case "run_stopped":
-      return "max_steps";
-    case "run_failed":
-      return event.errorCode;
-    case "run_cancelled":
-      return "cancelled";
-  }
-}
-
-function eventLabel(event: GuiEventEnvelope): string {
-  switch (event.type) {
-    case "run_started":
-      return "run_started";
-    case "task_state_changed":
-      return taskLabels[event.state];
-    case "model_requested":
-      return `模型请求 · step ${event.step}`;
-    case "model_responded":
-      return `模型响应 · step ${event.step}`;
-    case "approval_resolved":
-      return `审批已${event.decision === "approved" ? "允许" : "拒绝"}`;
-    case "context_boundary":
-      return "上下文边界已调整";
-    case "recovery_available":
-      return "Core 提供了需确认的恢复候选";
-    default:
-      return event.type;
-  }
+function shortId(value: string): string {
+  return value.length <= 18
+    ? value
+    : `${value.slice(0, 8)}…${value.slice(-6)}`;
 }

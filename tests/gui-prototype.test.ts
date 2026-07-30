@@ -352,5 +352,8 @@ describe("G1A GUI fixture renderer", () => {
     );
     expect(browserBundle).not.toContain("canonicalPath");
     expect(browserBundle).not.toContain("grant-vault-v1.json");
+    expect(browserBundle).not.toMatch(
+      /(?:localStorage|sessionStorage|indexedDB|rawOutput|providerState)/u,
+    );
   });
 });

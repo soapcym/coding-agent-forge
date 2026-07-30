@@ -1,5 +1,36 @@
 # Session Progress Log
 
+## GUI Roadmap G2 Session, Chat, and Event Timeline — 2026-07-30
+
+- Status: complete on `codex/gui-g2-session-timeline`; independent read-only
+  security review found no remaining P0/P1/P2/P3 after review-driven fixes.
+- Additive schema-v1 commands now select retained sessions, page/sync events,
+  and retry a retained terminal source run. Unknown/extra fields, mismatched
+  targets, forged path/tool-call payloads, stale sessions, missing runs, and
+  completed-run retries fail closed.
+- The Host retains bounded process-local session/run/event state, revalidates
+  the project grant on every operation and wrapped tool execution, derives only
+  metadata-safe tool summaries, and marks trajectory/diff evidence as not
+  exposed/incomplete.
+- Retry accepts only `sourceRunId`, retrieves the Host-owned original task,
+  allocates a different Core run ID, injects re-read/revalidation/no-replay
+  requirements, and obtains fresh approval handling. The renderer cannot submit
+  or replay old tool calls or approval grants.
+- The renderer separates local draft text from Core-confirmed user events,
+  isolates multiple sessions, surfaces duplicate/gap/reconnect/partial history,
+  keeps 500 events in memory with a 120-event default DOM window, and shows
+  chat/tool/error/evidence/recovery cards beside the ordered event timeline.
+- Review-driven fixes made event pages internally contiguous and metadata
+  honest, require older-page adjacency, move a full 500-event window backward
+  instead of discarding the requested page, pause live polling while browsing
+  history, and attribute asynchronous poll failures to their originating
+  project/session.
+- Final evidence: Node 20.19.5 typecheck/GUI build pass; focused GUI gate passes
+  3 files / 40 tests; final `./init.sh` passes 22 files / 315 deterministic
+  offline tests plus the FakeModel demo; `git diff --check`, decoder attack
+  probes, and renderer forbidden-capability scan pass. No `.env`, network,
+  MiniMax, Electron, merge, or push was used.
+
 ## GUI Roadmap G1B Local Core Integration Contract and Host — 2026-07-29
 
 - Status: merged into `main`; source integration preserves the Action 17 live

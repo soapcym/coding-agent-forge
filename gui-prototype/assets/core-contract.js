@@ -1,10 +1,11 @@
 /**
- * G1B renderer/Core-host wire contract.
+ * G1B/G2 renderer/Core-host wire contract.
  *
  * The renderer receives opaque identifiers and bounded display data only. A
  * filesystem path is intentionally absent from every renderer request and
- * response. Unknown versions, commands, event types, and extra fields fail
- * closed at the decoder boundary.
+ * response. G2 adds only bounded session/timeline/retry metadata to schema v1;
+ * unknown versions, commands, event types, and extra fields fail closed at the
+ * decoder boundary.
  */
 export const GUI_CORE_SCHEMA_VERSION = 1;
 export const GUI_CORE_LIMITS = {
@@ -15,6 +16,7 @@ export const GUI_CORE_LIMITS = {
     maxEventTextBytes: 32 * 1024,
     maxEventsPerPoll: 200,
     maxProjects: 50,
+    maxSessionsPerProject: 20,
 };
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -76,6 +78,19 @@ export function decodeGuiCoreCommand(raw) {
                 return raw;
             }
             break;
+        case "select_session":
+            if (hasExactKeys(raw, [
+                ...base,
+                "projectId",
+                "grantId",
+                "sessionId",
+            ]) &&
+                isIdentifier(raw.projectId) &&
+                isIdentifier(raw.grantId) &&
+                isIdentifier(raw.sessionId)) {
+                return raw;
+            }
+            break;
         case "reset_session":
             if (hasExactKeys(raw, [
                 ...base,
@@ -121,6 +136,23 @@ export function decodeGuiCoreCommand(raw) {
                 return raw;
             }
             break;
+        case "retry_task":
+            if (hasExactKeys(raw, [
+                ...base,
+                "projectId",
+                "grantId",
+                "sessionId",
+                "sourceRunId",
+                "confirmed",
+            ]) &&
+                isIdentifier(raw.projectId) &&
+                isIdentifier(raw.grantId) &&
+                isIdentifier(raw.sessionId) &&
+                isIdentifier(raw.sourceRunId) &&
+                raw.confirmed === true) {
+                return raw;
+            }
+            break;
         case "poll_events":
             if (hasExactKeys(raw, [
                 ...base,
@@ -134,6 +166,16 @@ export function decodeGuiCoreCommand(raw) {
                 isIdentifier(raw.sessionId) &&
                 Number.isSafeInteger(raw.afterSequence) &&
                 raw.afterSequence >= -1) {
+                return raw;
+            }
+            break;
+        case "sync_events":
+            if (hasExactKeys(raw, [...base, "projectId", "grantId", "sessionId"], ["beforeSequence"]) &&
+                isIdentifier(raw.projectId) &&
+                isIdentifier(raw.grantId) &&
+                isIdentifier(raw.sessionId) &&
+                (raw.beforeSequence === undefined ||
+                    isNonNegativeInteger(raw.beforeSequence))) {
                 return raw;
             }
             break;
@@ -179,6 +221,8 @@ const GUI_CORE_ERROR_CODES = [
     "DIRECTORY_PICKER_UNAVAILABLE",
     "SESSION_NOT_FOUND",
     "SESSION_BUSY",
+    "RUN_NOT_FOUND",
+    "RETRY_NOT_ALLOWED",
     "STALE_RUN",
     "RESET_CONFIRMATION_REQUIRED",
     "EVENT_GAP",
@@ -212,6 +256,13 @@ function validateResponseData(data) {
                 throw new Error("Invalid GUI session response.");
             }
             return;
+        case "session_selected":
+            if (!hasExactKeys(data, ["kind", "projectId", "sessionId"]) ||
+                !isIdentifier(data.projectId) ||
+                !isIdentifier(data.sessionId)) {
+                throw new Error("Invalid GUI session selection response.");
+            }
+            return;
         case "session_reset":
             if (!hasExactKeys(data, [
                 "kind",
@@ -241,6 +292,28 @@ function validateResponseData(data) {
                 throw new Error("Invalid GUI run response.");
             }
             return;
+        case "task_retried":
+            if (!hasExactKeys(data, [
+                "kind",
+                "projectId",
+                "sessionId",
+                "sourceRunId",
+                "runId",
+                "replaysToolCalls",
+                "requiresRevalidation",
+                "requiresFreshApproval",
+            ]) ||
+                !isIdentifier(data.projectId) ||
+                !isIdentifier(data.sessionId) ||
+                !isIdentifier(data.sourceRunId) ||
+                !isIdentifier(data.runId) ||
+                data.sourceRunId === data.runId ||
+                data.replaysToolCalls !== false ||
+                data.requiresRevalidation !== true ||
+                data.requiresFreshApproval !== true) {
+                throw new Error("Invalid GUI retry response.");
+            }
+            return;
         case "events":
             if (!hasExactKeys(data, [
                 "kind",
@@ -254,15 +327,24 @@ function validateResponseData(data) {
                 data.events.length > GUI_CORE_LIMITS.maxEventsPerPoll) {
                 throw new Error("Invalid GUI events response.");
             }
-            let previousSequence = -1;
-            for (const event of data.events) {
-                const decoded = decodeGuiEvent(event);
-                if (decoded.sessionId !== data.sessionId ||
-                    decoded.sequence <= previousSequence) {
-                    throw new Error("Invalid GUI event stream ordering.");
-                }
-                previousSequence = decoded.sequence;
+            validateOrderedEvents(data.events, data.sessionId);
+            return;
+        case "event_page":
+            if (!hasExactKeys(data, [
+                "kind",
+                "projectId",
+                "sessionId",
+                "events",
+                "page",
+            ]) ||
+                !isIdentifier(data.projectId) ||
+                !isIdentifier(data.sessionId) ||
+                !Array.isArray(data.events) ||
+                data.events.length > GUI_CORE_LIMITS.maxEventsPerPoll ||
+                !isEventPage(data.page, data.events)) {
+                throw new Error("Invalid GUI event page response.");
             }
+            validateOrderedEvents(data.events, data.sessionId);
             return;
         default:
             throw new Error("Unknown GUI Core response kind.");
@@ -281,9 +363,87 @@ function isProject(value) {
         isBoundedString(value.displayName, GUI_CORE_LIMITS.maxDisplayNameLength) &&
         value.authorization === "granted");
 }
+function validateOrderedEvents(events, sessionId) {
+    let previousSequence = -1;
+    for (const event of events) {
+        const decoded = decodeGuiEvent(event);
+        if (decoded.sessionId !== sessionId ||
+            decoded.sequence <= previousSequence) {
+            throw new Error("Invalid GUI event stream ordering.");
+        }
+        previousSequence = decoded.sequence;
+    }
+}
+function isEventPage(value, events) {
+    if (!isRecord(value) ||
+        !hasExactKeys(value, [
+            "retainedFirstSequence",
+            "latestSequence",
+            "hasOlder",
+            "historyComplete",
+        ]) ||
+        !Number.isSafeInteger(value.retainedFirstSequence) ||
+        value.retainedFirstSequence < -1 ||
+        !Number.isSafeInteger(value.latestSequence) ||
+        value.latestSequence < -1 ||
+        typeof value.hasOlder !== "boolean" ||
+        typeof value.historyComplete !== "boolean") {
+        return false;
+    }
+    const retainedFirstSequence = value.retainedFirstSequence;
+    const latestSequence = value.latestSequence;
+    if ((retainedFirstSequence === -1) !== (latestSequence === -1) ||
+        retainedFirstSequence > latestSequence ||
+        value.historyComplete !== (retainedFirstSequence <= 0)) {
+        return false;
+    }
+    if (retainedFirstSequence === -1 &&
+        (events.length !== 0 || value.hasOlder !== false)) {
+        return false;
+    }
+    if (retainedFirstSequence >= 0 && events.length === 0) {
+        return false;
+    }
+    const firstEvent = events[0];
+    const lastEvent = events.at(-1);
+    if (isRecord(firstEvent) &&
+        isNonNegativeInteger(firstEvent.sequence)) {
+        const hasRetainedOlder = firstEvent.sequence > retainedFirstSequence;
+        if (value.hasOlder !== hasRetainedOlder) {
+            return false;
+        }
+    }
+    else if (value.hasOlder === true) {
+        return false;
+    }
+    for (let index = 1; index < events.length; index += 1) {
+        const previous = events[index - 1];
+        const current = events[index];
+        if (!isRecord(previous) ||
+            !isRecord(current) ||
+            !isNonNegativeInteger(previous.sequence) ||
+            !isNonNegativeInteger(current.sequence) ||
+            current.sequence !== previous.sequence + 1) {
+            return false;
+        }
+    }
+    return (events.length === 0 ||
+        (isRecord(firstEvent) &&
+            isRecord(lastEvent) &&
+            isNonNegativeInteger(firstEvent.sequence) &&
+            isNonNegativeInteger(lastEvent.sequence) &&
+            firstEvent.sequence >= retainedFirstSequence &&
+            lastEvent.sequence <= latestSequence));
+}
 function isSession(value) {
     if (!isRecord(value) ||
-        !hasExactKeys(value, ["sessionId", "status"], ["taskState", "currentRunId"]) ||
+        !hasExactKeys(value, ["sessionId", "status"], [
+            "taskState",
+            "currentRunId",
+            "createdAt",
+            "lastActivityAt",
+            "lastRun",
+        ]) ||
         !isIdentifier(value.sessionId) ||
         (value.status !== "idle" && value.status !== "running") ||
         (value.taskState !== undefined &&
@@ -297,7 +457,11 @@ function isSession(value) {
                 "interrupted",
             ].includes(value.taskState)) ||
         (value.currentRunId !== undefined &&
-            !isIdentifier(value.currentRunId))) {
+            !isIdentifier(value.currentRunId)) ||
+        (value.createdAt !== undefined && !isIsoTimestamp(value.createdAt)) ||
+        (value.lastActivityAt !== undefined &&
+            !isIsoTimestamp(value.lastActivityAt)) ||
+        (value.lastRun !== undefined && !isRunSummary(value.lastRun))) {
         return false;
     }
     const taskState = value.taskState;
@@ -307,6 +471,46 @@ function isSession(value) {
     return value.status === "running"
         ? active && value.currentRunId !== undefined
         : !active;
+}
+function isIsoTimestamp(value) {
+    return (isBoundedString(value, 64) &&
+        !Number.isNaN(Date.parse(value)));
+}
+function isEvidenceSummary(value) {
+    return (isRecord(value) &&
+        hasExactKeys(value, [
+            "runRef",
+            "trajectoryStatus",
+            "workspaceDiffStatus",
+            "evidenceIncomplete",
+        ]) &&
+        isIdentifier(value.runRef) &&
+        value.trajectoryStatus === "not_exposed" &&
+        value.workspaceDiffStatus === "not_exposed" &&
+        typeof value.evidenceIncomplete === "boolean");
+}
+function isRunSummary(value) {
+    if (!(isRecord(value) &&
+        hasExactKeys(value, ["runId", "state", "stopReason", "evidence"], ["errorCode", "sourceRunId"]) &&
+        isIdentifier(value.runId) &&
+        ["completed", "failed", "cancelled", "interrupted"].includes(value.state) &&
+        ["completed", "max_steps", "failed", "cancelled"].includes(value.stopReason) &&
+        (value.errorCode === undefined ||
+            isBoundedString(value.errorCode, 128)) &&
+        (value.sourceRunId === undefined ||
+            isIdentifier(value.sourceRunId)) &&
+        isEvidenceSummary(value.evidence))) {
+        return false;
+    }
+    const state = value.state;
+    const stopReason = value.stopReason;
+    return (((state === "completed" && stopReason === "completed") ||
+        (state === "interrupted" && stopReason === "max_steps") ||
+        (state === "failed" && stopReason === "failed") ||
+        (state === "cancelled" && stopReason === "cancelled")) &&
+        (value.errorCode === undefined || state === "failed") &&
+        value.evidence.runRef === value.runId &&
+        value.sourceRunId !== value.runId);
 }
 function isSnapshot(value) {
     if (!isRecord(value) ||
@@ -327,7 +531,7 @@ function isSnapshot(value) {
                 "displayName",
                 "authorization",
                 "selected",
-            ], ["session"]) ||
+            ], ["session", "sessions", "selectedSessionId"]) ||
             !isProject({
                 projectId: project.projectId,
                 grantId: project.grantId,
@@ -336,6 +540,23 @@ function isSnapshot(value) {
             }) ||
             typeof project.selected !== "boolean" ||
             (project.session !== undefined && !isSession(project.session)) ||
+            (project.sessions !== undefined &&
+                (!Array.isArray(project.sessions) ||
+                    project.sessions.length > GUI_CORE_LIMITS.maxSessionsPerProject ||
+                    project.sessions.some((session) => !isSession(session)))) ||
+            (project.selectedSessionId !== undefined &&
+                !isIdentifier(project.selectedSessionId)) ||
+            (project.selectedSessionId !== undefined &&
+                (!Array.isArray(project.sessions) ||
+                    !project.sessions.some((session) => isRecord(session) &&
+                        session.sessionId === project.selectedSessionId))) ||
+            (project.session !== undefined &&
+                project.selectedSessionId !== undefined &&
+                project.session.sessionId !== project.selectedSessionId) ||
+            (Array.isArray(project.sessions) &&
+                new Set(project.sessions
+                    .filter(isRecord)
+                    .map((session) => session.sessionId)).size !== project.sessions.length) ||
             ids.has(project.projectId)) {
             return false;
         }
@@ -372,7 +593,15 @@ export function decodeGuiEvent(raw) {
         "timestamp",
         "type",
     ];
-    const identifiers = ["toolCallId", "toolName", "requestId"];
+    const identifiers = [
+        "toolCallId",
+        "toolName",
+        "requestId",
+        "retryOfRunId",
+        "retryFromRunId",
+        "sourceRunId",
+        "recoveryFromRunId",
+    ];
     const numeric = [
         "contextMessageCount",
         "step",
@@ -386,6 +615,7 @@ export function decodeGuiEvent(raw) {
         "estimatedBytes",
         "inputTokens",
         "outputTokens",
+        "durationMs",
     ];
     const booleans = [
         "ok",
@@ -430,10 +660,13 @@ export function decodeGuiEvent(raw) {
         }
     }
     const fieldsByType = {
-        user_message: { required: ["text"] },
+        user_message: {
+            required: ["text"],
+            optional: ["retryOfRunId"],
+        },
         run_started: {
             required: ["contextMessageCount"],
-            optional: ["recoveryFromRunId"],
+            optional: ["recoveryFromRunId", "retryFromRunId"],
         },
         task_state_changed: {
             required: ["state", "reason"],
@@ -470,10 +703,11 @@ export function decodeGuiEvent(raw) {
         },
         tool_requested: {
             required: ["step", "toolCallId", "toolName"],
+            optional: ["summary"],
         },
         tool_result: {
             required: ["step", "toolCallId", "toolName", "ok"],
-            optional: ["errorCode"],
+            optional: ["errorCode", "durationMs", "summary"],
         },
         approval_requested: { required: [
                 "step",
@@ -496,6 +730,7 @@ export function decodeGuiEvent(raw) {
             optional: [
                 "inputTokens",
                 "outputTokens",
+                "evidence",
             ],
         },
         run_stopped: {
@@ -503,10 +738,17 @@ export function decodeGuiEvent(raw) {
             optional: [
                 "inputTokens",
                 "outputTokens",
+                "evidence",
             ],
         },
-        run_failed: { required: ["errorCode"] },
-        run_cancelled: { required: ["steps"] },
+        run_failed: {
+            required: ["errorCode"],
+            optional: ["stopReason", "evidence"],
+        },
+        run_cancelled: {
+            required: ["steps"],
+            optional: ["stopReason", "evidence"],
+        },
     };
     const fields = fieldsByType[raw.type];
     if (!fields ||
@@ -532,8 +774,15 @@ export function decodeGuiEvent(raw) {
         (raw.type === "run_completed" && raw.stopReason !== "completed") ||
         (raw.type === "run_stopped" && raw.stopReason !== "max_steps") ||
         (raw.type === "run_failed" &&
-            raw.errorCode !== "AGENT_RUN_FAILED" &&
-            raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED") ||
+            (raw.errorCode !== "AGENT_RUN_FAILED" &&
+                raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED")) ||
+        (raw.type === "run_failed" &&
+            raw.stopReason !== undefined &&
+            raw.stopReason !== "failed") ||
+        (raw.type === "run_cancelled" &&
+            raw.stopReason !== undefined &&
+            raw.stopReason !== "cancelled") ||
+        (raw.evidence !== undefined && !isEvidenceSummary(raw.evidence)) ||
         (raw.type === "recovery_available" &&
             (raw.stopReason !== "cancelled" ||
                 raw.requiresConfirmation !== true ||

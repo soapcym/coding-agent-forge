@@ -1,10 +1,11 @@
 /**
- * G1B renderer/Core-host wire contract.
+ * G1B/G2 renderer/Core-host wire contract.
  *
  * The renderer receives opaque identifiers and bounded display data only. A
  * filesystem path is intentionally absent from every renderer request and
- * response. Unknown versions, commands, event types, and extra fields fail
- * closed at the decoder boundary.
+ * response. G2 adds only bounded session/timeline/retry metadata to schema v1;
+ * unknown versions, commands, event types, and extra fields fail closed at the
+ * decoder boundary.
  */
 export const GUI_CORE_SCHEMA_VERSION = 1 as const;
 
@@ -16,6 +17,7 @@ export const GUI_CORE_LIMITS = {
   maxEventTextBytes: 32 * 1024,
   maxEventsPerPoll: 200,
   maxProjects: 50,
+  maxSessionsPerProject: 20,
 } as const;
 
 export type GuiCoreErrorCode =
@@ -30,6 +32,8 @@ export type GuiCoreErrorCode =
   | "DIRECTORY_PICKER_UNAVAILABLE"
   | "SESSION_NOT_FOUND"
   | "SESSION_BUSY"
+  | "RUN_NOT_FOUND"
+  | "RETRY_NOT_ALLOWED"
   | "STALE_RUN"
   | "RESET_CONFIRMATION_REQUIRED"
   | "EVENT_GAP"
@@ -58,11 +62,38 @@ export interface GuiSession {
   status: GuiSessionStatus;
   taskState?: GuiTaskState;
   currentRunId?: string;
+  createdAt?: string;
+  lastActivityAt?: string;
+  lastRun?: GuiRunSummary;
+}
+
+export type GuiRunStopReason =
+  | "completed"
+  | "max_steps"
+  | "failed"
+  | "cancelled";
+
+export interface GuiEvidenceSummary {
+  runRef: string;
+  trajectoryStatus: "not_exposed";
+  workspaceDiffStatus: "not_exposed";
+  evidenceIncomplete: boolean;
+}
+
+export interface GuiRunSummary {
+  runId: string;
+  state: Exclude<GuiTaskState, "running" | "waiting_approval" | "cancelling">;
+  stopReason: GuiRunStopReason;
+  errorCode?: string;
+  sourceRunId?: string;
+  evidence: GuiEvidenceSummary;
 }
 
 export interface GuiProjectSnapshot extends GuiProject {
   selected: boolean;
   session?: GuiSession;
+  sessions?: GuiSession[];
+  selectedSessionId?: string;
 }
 
 export interface GuiSnapshot {
@@ -89,6 +120,12 @@ export type GuiCoreCommand =
       grantId: string;
     })
   | (GuiCommandBase & {
+      command: "select_session";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+    })
+  | (GuiCommandBase & {
       command: "reset_session";
       projectId: string;
       grantId: string;
@@ -110,11 +147,26 @@ export type GuiCoreCommand =
       runId: string;
     })
   | (GuiCommandBase & {
+      command: "retry_task";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+      sourceRunId: string;
+      confirmed: true;
+    })
+  | (GuiCommandBase & {
       command: "poll_events";
       projectId: string;
       grantId: string;
       sessionId: string;
       afterSequence: number;
+    })
+  | (GuiCommandBase & {
+      command: "sync_events";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+      beforeSequence?: number;
     });
 
 export type GuiCoreResponseData =
@@ -122,6 +174,11 @@ export type GuiCoreResponseData =
   | { kind: "project_granted"; project: GuiProject }
   | { kind: "project_selected"; projectId: string }
   | { kind: "session_created"; projectId: string; session: GuiSession }
+  | {
+      kind: "session_selected";
+      projectId: string;
+      sessionId: string;
+    }
   | {
       kind: "session_reset";
       projectId: string;
@@ -142,10 +199,32 @@ export type GuiCoreResponseData =
       runId: string;
     }
   | {
+      kind: "task_retried";
+      projectId: string;
+      sessionId: string;
+      sourceRunId: string;
+      runId: string;
+      replaysToolCalls: false;
+      requiresRevalidation: true;
+      requiresFreshApproval: true;
+    }
+  | {
       kind: "events";
       projectId: string;
       sessionId: string;
       events: GuiEventEnvelope[];
+    }
+  | {
+      kind: "event_page";
+      projectId: string;
+      sessionId: string;
+      events: GuiEventEnvelope[];
+      page: {
+        retainedFirstSequence: number;
+        latestSequence: number;
+        hasOlder: boolean;
+        historyComplete: boolean;
+      };
     };
 
 export type GuiCoreResponse =
@@ -174,11 +253,16 @@ interface GuiEventBase {
 }
 
 export type GuiEventEnvelope =
-  | (GuiEventBase & { type: "user_message"; text: string })
+  | (GuiEventBase & {
+      type: "user_message";
+      text: string;
+      retryOfRunId?: string;
+    })
   | (GuiEventBase & {
       type: "run_started";
       contextMessageCount: number;
       recoveryFromRunId?: string;
+      retryFromRunId?: string;
     })
   | (GuiEventBase & {
       type: "task_state_changed";
@@ -219,6 +303,7 @@ export type GuiEventEnvelope =
       step: number;
       toolCallId: string;
       toolName: string;
+      summary?: string;
     })
   | (GuiEventBase & {
       type: "tool_result";
@@ -227,6 +312,8 @@ export type GuiEventEnvelope =
       toolName: string;
       ok: boolean;
       errorCode?: string;
+      durationMs?: number;
+      summary?: string;
     })
   | (GuiEventBase & {
       type: "approval_requested";
@@ -252,6 +339,7 @@ export type GuiEventEnvelope =
       steps: number;
       inputTokens?: number;
       outputTokens?: number;
+      evidence?: GuiEvidenceSummary;
     })
   | (GuiEventBase & {
       type: "run_stopped";
@@ -259,12 +347,20 @@ export type GuiEventEnvelope =
       steps: number;
       inputTokens?: number;
       outputTokens?: number;
+      evidence?: GuiEvidenceSummary;
     })
   | (GuiEventBase & {
       type: "run_failed";
       errorCode: "AGENT_RUN_FAILED" | "CONTEXT_BUDGET_EXCEEDED";
+      stopReason?: "failed";
+      evidence?: GuiEvidenceSummary;
     })
-  | (GuiEventBase & { type: "run_cancelled"; steps: number })
+  | (GuiEventBase & {
+      type: "run_cancelled";
+      steps: number;
+      stopReason?: "cancelled";
+      evidence?: GuiEvidenceSummary;
+    })
   | (GuiEventBase & {
       type: "recovery_available";
       sourceRunId: string;
@@ -379,6 +475,21 @@ export function decodeGuiCoreCommand(raw: unknown): GuiCoreCommand {
         return raw as unknown as GuiCoreCommand;
       }
       break;
+    case "select_session":
+      if (
+        hasExactKeys(raw, [
+          ...base,
+          "projectId",
+          "grantId",
+          "sessionId",
+        ]) &&
+        isIdentifier(raw.projectId) &&
+        isIdentifier(raw.grantId) &&
+        isIdentifier(raw.sessionId)
+      ) {
+        return raw as unknown as GuiCoreCommand;
+      }
+      break;
     case "reset_session":
       if (
         hasExactKeys(raw, [
@@ -430,6 +541,25 @@ export function decodeGuiCoreCommand(raw: unknown): GuiCoreCommand {
         return raw as unknown as GuiCoreCommand;
       }
       break;
+    case "retry_task":
+      if (
+        hasExactKeys(raw, [
+          ...base,
+          "projectId",
+          "grantId",
+          "sessionId",
+          "sourceRunId",
+          "confirmed",
+        ]) &&
+        isIdentifier(raw.projectId) &&
+        isIdentifier(raw.grantId) &&
+        isIdentifier(raw.sessionId) &&
+        isIdentifier(raw.sourceRunId) &&
+        raw.confirmed === true
+      ) {
+        return raw as unknown as GuiCoreCommand;
+      }
+      break;
     case "poll_events":
       if (
         hasExactKeys(raw, [
@@ -444,6 +574,22 @@ export function decodeGuiCoreCommand(raw: unknown): GuiCoreCommand {
         isIdentifier(raw.sessionId) &&
         Number.isSafeInteger(raw.afterSequence) &&
         (raw.afterSequence as number) >= -1
+      ) {
+        return raw as unknown as GuiCoreCommand;
+      }
+      break;
+    case "sync_events":
+      if (
+        hasExactKeys(
+          raw,
+          [...base, "projectId", "grantId", "sessionId"],
+          ["beforeSequence"],
+        ) &&
+        isIdentifier(raw.projectId) &&
+        isIdentifier(raw.grantId) &&
+        isIdentifier(raw.sessionId) &&
+        (raw.beforeSequence === undefined ||
+          isNonNegativeInteger(raw.beforeSequence))
       ) {
         return raw as unknown as GuiCoreCommand;
       }
@@ -506,6 +652,8 @@ const GUI_CORE_ERROR_CODES: readonly GuiCoreErrorCode[] = [
   "DIRECTORY_PICKER_UNAVAILABLE",
   "SESSION_NOT_FOUND",
   "SESSION_BUSY",
+  "RUN_NOT_FOUND",
+  "RETRY_NOT_ALLOWED",
   "STALE_RUN",
   "RESET_CONFIRMATION_REQUIRED",
   "EVENT_GAP",
@@ -548,6 +696,15 @@ function validateResponseData(data: RecordValue): void {
         throw new Error("Invalid GUI session response.");
       }
       return;
+    case "session_selected":
+      if (
+        !hasExactKeys(data, ["kind", "projectId", "sessionId"]) ||
+        !isIdentifier(data.projectId) ||
+        !isIdentifier(data.sessionId)
+      ) {
+        throw new Error("Invalid GUI session selection response.");
+      }
+      return;
     case "session_reset":
       if (
         !hasExactKeys(data, [
@@ -581,6 +738,30 @@ function validateResponseData(data: RecordValue): void {
         throw new Error("Invalid GUI run response.");
       }
       return;
+    case "task_retried":
+      if (
+        !hasExactKeys(data, [
+          "kind",
+          "projectId",
+          "sessionId",
+          "sourceRunId",
+          "runId",
+          "replaysToolCalls",
+          "requiresRevalidation",
+          "requiresFreshApproval",
+        ]) ||
+        !isIdentifier(data.projectId) ||
+        !isIdentifier(data.sessionId) ||
+        !isIdentifier(data.sourceRunId) ||
+        !isIdentifier(data.runId) ||
+        data.sourceRunId === data.runId ||
+        data.replaysToolCalls !== false ||
+        data.requiresRevalidation !== true ||
+        data.requiresFreshApproval !== true
+      ) {
+        throw new Error("Invalid GUI retry response.");
+      }
+      return;
     case "events":
       if (
         !hasExactKeys(data, [
@@ -596,17 +777,26 @@ function validateResponseData(data: RecordValue): void {
       ) {
         throw new Error("Invalid GUI events response.");
       }
-      let previousSequence = -1;
-      for (const event of data.events) {
-        const decoded = decodeGuiEvent(event);
-        if (
-          decoded.sessionId !== data.sessionId ||
-          decoded.sequence <= previousSequence
-        ) {
-          throw new Error("Invalid GUI event stream ordering.");
-        }
-        previousSequence = decoded.sequence;
+      validateOrderedEvents(data.events, data.sessionId);
+      return;
+    case "event_page":
+      if (
+        !hasExactKeys(data, [
+          "kind",
+          "projectId",
+          "sessionId",
+          "events",
+          "page",
+        ]) ||
+        !isIdentifier(data.projectId) ||
+        !isIdentifier(data.sessionId) ||
+        !Array.isArray(data.events) ||
+        data.events.length > GUI_CORE_LIMITS.maxEventsPerPoll ||
+        !isEventPage(data.page, data.events)
+      ) {
+        throw new Error("Invalid GUI event page response.");
       }
+      validateOrderedEvents(data.events, data.sessionId);
       return;
     default:
       throw new Error("Unknown GUI Core response kind.");
@@ -632,13 +822,110 @@ function isProject(value: unknown): value is GuiProject {
   );
 }
 
+function validateOrderedEvents(
+  events: unknown[],
+  sessionId: unknown,
+): void {
+  let previousSequence = -1;
+  for (const event of events) {
+    const decoded = decodeGuiEvent(event);
+    if (
+      decoded.sessionId !== sessionId ||
+      decoded.sequence <= previousSequence
+    ) {
+      throw new Error("Invalid GUI event stream ordering.");
+    }
+    previousSequence = decoded.sequence;
+  }
+}
+
+function isEventPage(value: unknown, events: unknown[]): boolean {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "retainedFirstSequence",
+      "latestSequence",
+      "hasOlder",
+      "historyComplete",
+    ]) ||
+    !Number.isSafeInteger(value.retainedFirstSequence) ||
+    (value.retainedFirstSequence as number) < -1 ||
+    !Number.isSafeInteger(value.latestSequence) ||
+    (value.latestSequence as number) < -1 ||
+    typeof value.hasOlder !== "boolean" ||
+    typeof value.historyComplete !== "boolean"
+  ) {
+    return false;
+  }
+  const retainedFirstSequence = value.retainedFirstSequence as number;
+  const latestSequence = value.latestSequence as number;
+  if (
+    (retainedFirstSequence === -1) !== (latestSequence === -1) ||
+    retainedFirstSequence > latestSequence ||
+    value.historyComplete !== (retainedFirstSequence <= 0)
+  ) {
+    return false;
+  }
+  if (
+    retainedFirstSequence === -1 &&
+    (events.length !== 0 || value.hasOlder !== false)
+  ) {
+    return false;
+  }
+  if (retainedFirstSequence >= 0 && events.length === 0) {
+    return false;
+  }
+  const firstEvent = events[0];
+  const lastEvent = events.at(-1);
+  if (
+    isRecord(firstEvent) &&
+    isNonNegativeInteger(firstEvent.sequence)
+  ) {
+    const hasRetainedOlder =
+      firstEvent.sequence > retainedFirstSequence;
+    if (value.hasOlder !== hasRetainedOlder) {
+      return false;
+    }
+  } else if (value.hasOlder === true) {
+    return false;
+  }
+  for (let index = 1; index < events.length; index += 1) {
+    const previous = events[index - 1];
+    const current = events[index];
+    if (
+      !isRecord(previous) ||
+      !isRecord(current) ||
+      !isNonNegativeInteger(previous.sequence) ||
+      !isNonNegativeInteger(current.sequence) ||
+      current.sequence !== previous.sequence + 1
+    ) {
+      return false;
+    }
+  }
+  return (
+    events.length === 0 ||
+    (isRecord(firstEvent) &&
+      isRecord(lastEvent) &&
+      isNonNegativeInteger(firstEvent.sequence) &&
+      isNonNegativeInteger(lastEvent.sequence) &&
+      firstEvent.sequence >= retainedFirstSequence &&
+      lastEvent.sequence <= latestSequence)
+  );
+}
+
 function isSession(value: unknown): value is GuiSession {
   if (
     !isRecord(value) ||
     !hasExactKeys(
       value,
       ["sessionId", "status"],
-      ["taskState", "currentRunId"],
+      [
+        "taskState",
+        "currentRunId",
+        "createdAt",
+        "lastActivityAt",
+        "lastRun",
+      ],
     ) ||
     !isIdentifier(value.sessionId) ||
     (value.status !== "idle" && value.status !== "running") ||
@@ -653,7 +940,11 @@ function isSession(value: unknown): value is GuiSession {
         "interrupted",
       ].includes(value.taskState as string)) ||
     (value.currentRunId !== undefined &&
-      !isIdentifier(value.currentRunId))
+      !isIdentifier(value.currentRunId)) ||
+    (value.createdAt !== undefined && !isIsoTimestamp(value.createdAt)) ||
+    (value.lastActivityAt !== undefined &&
+      !isIsoTimestamp(value.lastActivityAt)) ||
+    (value.lastRun !== undefined && !isRunSummary(value.lastRun))
   ) {
     return false;
   }
@@ -665,6 +956,69 @@ function isSession(value: unknown): value is GuiSession {
   return value.status === "running"
     ? active && value.currentRunId !== undefined
     : !active;
+}
+
+function isIsoTimestamp(value: unknown): value is string {
+  return (
+    isBoundedString(value, 64) &&
+    !Number.isNaN(Date.parse(value))
+  );
+}
+
+function isEvidenceSummary(
+  value: unknown,
+): value is GuiEvidenceSummary {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, [
+      "runRef",
+      "trajectoryStatus",
+      "workspaceDiffStatus",
+      "evidenceIncomplete",
+    ]) &&
+    isIdentifier(value.runRef) &&
+    value.trajectoryStatus === "not_exposed" &&
+    value.workspaceDiffStatus === "not_exposed" &&
+    typeof value.evidenceIncomplete === "boolean"
+  );
+}
+
+function isRunSummary(value: unknown): value is GuiRunSummary {
+  if (
+    !(
+    isRecord(value) &&
+    hasExactKeys(
+      value,
+      ["runId", "state", "stopReason", "evidence"],
+      ["errorCode", "sourceRunId"],
+    ) &&
+    isIdentifier(value.runId) &&
+    ["completed", "failed", "cancelled", "interrupted"].includes(
+      value.state as string,
+    ) &&
+    ["completed", "max_steps", "failed", "cancelled"].includes(
+      value.stopReason as string,
+    ) &&
+    (value.errorCode === undefined ||
+      isBoundedString(value.errorCode, 128)) &&
+    (value.sourceRunId === undefined ||
+      isIdentifier(value.sourceRunId)) &&
+    isEvidenceSummary(value.evidence)
+    )
+  ) {
+    return false;
+  }
+  const state = value.state as GuiRunSummary["state"];
+  const stopReason = value.stopReason as GuiRunStopReason;
+  return (
+    ((state === "completed" && stopReason === "completed") ||
+      (state === "interrupted" && stopReason === "max_steps") ||
+      (state === "failed" && stopReason === "failed") ||
+      (state === "cancelled" && stopReason === "cancelled")) &&
+    (value.errorCode === undefined || state === "failed") &&
+    value.evidence.runRef === value.runId &&
+    value.sourceRunId !== value.runId
+  );
 }
 
 function isSnapshot(value: unknown): value is GuiSnapshot {
@@ -692,7 +1046,7 @@ function isSnapshot(value: unknown): value is GuiSnapshot {
           "authorization",
           "selected",
         ],
-        ["session"],
+        ["session", "sessions", "selectedSessionId"],
       ) ||
       !isProject({
         projectId: project.projectId,
@@ -702,6 +1056,28 @@ function isSnapshot(value: unknown): value is GuiSnapshot {
       }) ||
       typeof project.selected !== "boolean" ||
       (project.session !== undefined && !isSession(project.session)) ||
+      (project.sessions !== undefined &&
+        (!Array.isArray(project.sessions) ||
+          project.sessions.length > GUI_CORE_LIMITS.maxSessionsPerProject ||
+          project.sessions.some((session) => !isSession(session)))) ||
+      (project.selectedSessionId !== undefined &&
+        !isIdentifier(project.selectedSessionId)) ||
+      (project.selectedSessionId !== undefined &&
+        (!Array.isArray(project.sessions) ||
+          !project.sessions.some(
+            (session) =>
+              isRecord(session) &&
+              session.sessionId === project.selectedSessionId,
+          ))) ||
+      (project.session !== undefined &&
+        project.selectedSessionId !== undefined &&
+        project.session.sessionId !== project.selectedSessionId) ||
+      (Array.isArray(project.sessions) &&
+        new Set(
+          project.sessions
+            .filter(isRecord)
+            .map((session) => session.sessionId),
+        ).size !== project.sessions.length) ||
       ids.has(project.projectId as string)
     ) {
       return false;
@@ -747,7 +1123,15 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     "timestamp",
     "type",
   ];
-  const identifiers = ["toolCallId", "toolName", "requestId"];
+  const identifiers = [
+    "toolCallId",
+    "toolName",
+    "requestId",
+    "retryOfRunId",
+    "retryFromRunId",
+    "sourceRunId",
+    "recoveryFromRunId",
+  ];
   const numeric = [
     "contextMessageCount",
     "step",
@@ -761,6 +1145,7 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     "estimatedBytes",
     "inputTokens",
     "outputTokens",
+    "durationMs",
   ];
   const booleans = [
     "ok",
@@ -814,10 +1199,13 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     string,
     { required: readonly string[]; optional?: readonly string[] }
   > = {
-    user_message: { required: ["text"] },
+    user_message: {
+      required: ["text"],
+      optional: ["retryOfRunId"],
+    },
     run_started: {
       required: ["contextMessageCount"],
-      optional: ["recoveryFromRunId"],
+      optional: ["recoveryFromRunId", "retryFromRunId"],
     },
     task_state_changed: {
       required: ["state", "reason"],
@@ -854,10 +1242,11 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     },
     tool_requested: {
       required: ["step", "toolCallId", "toolName"],
+      optional: ["summary"],
     },
     tool_result: {
       required: ["step", "toolCallId", "toolName", "ok"],
-      optional: ["errorCode"],
+      optional: ["errorCode", "durationMs", "summary"],
     },
     approval_requested: { required: [
       "step",
@@ -880,6 +1269,7 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       optional: [
       "inputTokens",
       "outputTokens",
+      "evidence",
       ],
     },
     run_stopped: {
@@ -887,10 +1277,17 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       optional: [
       "inputTokens",
       "outputTokens",
+      "evidence",
       ],
     },
-    run_failed: { required: ["errorCode"] },
-    run_cancelled: { required: ["steps"] },
+    run_failed: {
+      required: ["errorCode"],
+      optional: ["stopReason", "evidence"],
+    },
+    run_cancelled: {
+      required: ["steps"],
+      optional: ["stopReason", "evidence"],
+    },
   };
   const fields = fieldsByType[raw.type];
   if (
@@ -919,8 +1316,15 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     (raw.type === "run_completed" && raw.stopReason !== "completed") ||
     (raw.type === "run_stopped" && raw.stopReason !== "max_steps") ||
     (raw.type === "run_failed" &&
-      raw.errorCode !== "AGENT_RUN_FAILED" &&
-      raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED") ||
+      (raw.errorCode !== "AGENT_RUN_FAILED" &&
+        raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED")) ||
+    (raw.type === "run_failed" &&
+      raw.stopReason !== undefined &&
+      raw.stopReason !== "failed") ||
+    (raw.type === "run_cancelled" &&
+      raw.stopReason !== undefined &&
+      raw.stopReason !== "cancelled") ||
+    (raw.evidence !== undefined && !isEvidenceSummary(raw.evidence)) ||
     (raw.type === "recovery_available" &&
       (raw.stopReason !== "cancelled" ||
         raw.requiresConfirmation !== true ||
