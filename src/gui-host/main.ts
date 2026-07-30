@@ -5,6 +5,7 @@ import { MacOsDirectoryPicker } from "./directory-picker.js";
 import { startLocalGuiHttpServer } from "./http-server.js";
 import { LocalGuiCoreHost } from "./local-core-host.js";
 import { ProjectGrantStore } from "./project-grants.js";
+import { LocalWorkspaceInspector } from "./workspace-inspector.js";
 
 const repositoryRoot = resolve(import.meta.dirname, "..", "..");
 const storageDirectory = join(homedir(), ".studyai", "gui-host");
@@ -15,6 +16,7 @@ const host = new LocalGuiCoreHost({
 });
 const server = await startLocalGuiHttpServer({
   host,
+  inspector: new LocalWorkspaceInspector(grantStore),
   staticDirectory: join(repositoryRoot, "gui-prototype"),
 });
 
