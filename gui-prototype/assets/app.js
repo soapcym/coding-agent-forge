@@ -1,5 +1,5 @@
 import { buildCoreGuiView } from "./core-view.js";
-import { applyCoreEvents, createCoreGuiState, mergeCoreSnapshot, selectCoreProject, selectedCoreProject, setEventGapFailure, setHostFailure, setSelectedNotice, updateSelectedDraft, } from "./core-state.js";
+import { applyCoreEventPage, applyCoreEvents, createCoreGuiState, increaseSelectedTimelineWindow, markSelectedStreamReconnecting, mergeCoreSnapshot, selectCoreProject, selectCoreSession, selectedCoreProject, selectedCoreSession, setEventGapFailure, setHostFailure, setSessionEventGapFailure, setSessionHostFailure, setSelectedNotice, updateSelectedDraft, } from "./core-state.js";
 import { mountGuiView } from "./dom-renderer.js";
 import { GuiTransportError, HttpGuiTransport } from "./transport.js";
 const root = document.querySelector("#app");
@@ -30,6 +30,26 @@ async function refreshSnapshot() {
             ? createCoreGuiState(data.snapshot)
             : mergeCoreSnapshot(state, data.snapshot);
 }
+async function syncSelectedSession(mode = "latest") {
+    const project = selectedCoreProject(state);
+    const session = project ? selectedCoreSession(project) : undefined;
+    if (!project || !session) {
+        return;
+    }
+    const data = await transport.command({
+        command: "sync_events",
+        projectId: project.projectId,
+        grantId: project.grantId,
+        sessionId: session.sessionId,
+        ...(mode === "older" && session.firstSequence >= 0
+            ? { beforeSequence: session.firstSequence }
+            : {}),
+    });
+    if (data.kind !== "event_page") {
+        throw new Error("Unexpected event page response.");
+    }
+    state = applyCoreEventPage(state, project.projectId, session.sessionId, data.events, data.page, mode);
+}
 async function runAction(action) {
     try {
         await action();
@@ -38,11 +58,18 @@ async function runAction(action) {
         const message = error instanceof GuiTransportError
             ? `${error.code}: ${error.message}`
             : "本地 Core Host 操作失败。";
-        state =
-            error instanceof GuiTransportError &&
-                error.code === "EVENT_GAP"
-                ? setEventGapFailure(state, message)
-                : setHostFailure(state, message);
+        if (error instanceof GuiTransportError &&
+            error.code === "EVENT_GAP") {
+            state = setEventGapFailure(state, message);
+        }
+        else if (error instanceof GuiTransportError &&
+            error.code !== "HOST_UNAVAILABLE" &&
+            error.code !== "UNKNOWN_SCHEMA") {
+            state = setSelectedNotice(state, message);
+        }
+        else {
+            state = setHostFailure(state, message);
+        }
     }
     render();
 }
@@ -92,11 +119,53 @@ root.addEventListener("click", (event) => {
             }
             state = selectCoreProject(state, project.projectId);
             await refreshSnapshot();
+            await syncSelectedSession();
         });
         return;
     }
     const project = selectedCoreProject(state);
     if (!project) {
+        return;
+    }
+    if (action === "select-session") {
+        const sessionId = button.dataset.sessionId;
+        if (!sessionId) {
+            return;
+        }
+        void runAction(async () => {
+            const data = await transport.command({
+                command: "select_session",
+                projectId: project.projectId,
+                grantId: project.grantId,
+                sessionId,
+            });
+            if (data.kind !== "session_selected") {
+                throw new Error("Unexpected session selection response.");
+            }
+            state = selectCoreSession(state, project.projectId, sessionId);
+            await refreshSnapshot();
+            await syncSelectedSession();
+        });
+        return;
+    }
+    if (action === "resync-events") {
+        state = markSelectedStreamReconnecting(state);
+        render();
+        void runAction(async () => {
+            await refreshSnapshot();
+            await syncSelectedSession();
+        });
+        return;
+    }
+    if (action === "load-older-events") {
+        void runAction(async () => {
+            await syncSelectedSession("older");
+        });
+        return;
+    }
+    if (action === "show-more-events") {
+        state = increaseSelectedTimelineWindow(state);
+        render();
         return;
     }
     if (action === "request-new-session") {
@@ -110,6 +179,7 @@ root.addEventListener("click", (event) => {
                 throw new Error("Unexpected session response.");
             }
             await refreshSnapshot();
+            await syncSelectedSession();
         });
         return;
     }
@@ -128,6 +198,7 @@ root.addEventListener("click", (event) => {
                 throw new Error("Unexpected reset response.");
             }
             await refreshSnapshot();
+            await syncSelectedSession();
         });
         return;
     }
@@ -146,6 +217,30 @@ root.addEventListener("click", (event) => {
             }
             state = setSelectedNotice(state, "Core 已接收停止请求。");
         });
+        return;
+    }
+    if (action === "retry-run") {
+        const session = selectedCoreSession(project);
+        const sourceRunId = button.dataset.sourceRunId;
+        if (!session ||
+            !sourceRunId ||
+            !window.confirm("确认安全重试？Core 将创建新 run、重新校验工作区/权限，且不会重放旧 tool call。")) {
+            return;
+        }
+        void runAction(async () => {
+            const data = await transport.command({
+                command: "retry_task",
+                projectId: project.projectId,
+                grantId: project.grantId,
+                sessionId: session.sessionId,
+                sourceRunId,
+                confirmed: true,
+            });
+            if (data.kind !== "task_retried") {
+                throw new Error("Unexpected retry response.");
+            }
+            state = setSelectedNotice(state, `Core 已创建新 run；来源 ${sourceRunId}，未重放旧 tool call。`);
+        });
     }
 });
 root.addEventListener("submit", (event) => {
@@ -156,7 +251,8 @@ root.addEventListener("submit", (event) => {
     }
     event.preventDefault();
     const project = selectedCoreProject(state);
-    if (!project?.session || project.draft.trim().length === 0) {
+    const session = project ? selectedCoreSession(project) : undefined;
+    if (!project || !session || project.draft.trim().length === 0) {
         return;
     }
     const task = project.draft;
@@ -165,7 +261,7 @@ root.addEventListener("submit", (event) => {
             command: "submit_task",
             projectId: project.projectId,
             grantId: project.grantId,
-            sessionId: project.session.sessionId,
+            sessionId: session.sessionId,
             task,
         });
         if (data.kind !== "task_accepted") {
@@ -180,17 +276,26 @@ async function pollSelectedProject() {
         return;
     }
     const project = selectedCoreProject(state);
-    if (!project?.session) {
+    const session = project ? selectedCoreSession(project) : undefined;
+    if (!project || !session || session.viewMode === "history") {
         return;
     }
     pollInFlight = true;
     try {
+        if (state.connection === "disconnected") {
+            state = markSelectedStreamReconnecting(state);
+            render();
+            await refreshSnapshot();
+            await syncSelectedSession();
+            render();
+            return;
+        }
         const data = await transport.command({
             command: "poll_events",
             projectId: project.projectId,
             grantId: project.grantId,
-            sessionId: project.session.sessionId,
-            afterSequence: project.lastSequence,
+            sessionId: session.sessionId,
+            afterSequence: session.lastSequence,
         });
         if (data.kind !== "events") {
             throw new Error("Unexpected events response.");
@@ -207,8 +312,8 @@ async function pollSelectedProject() {
         state =
             error instanceof GuiTransportError &&
                 error.code === "EVENT_GAP"
-                ? setEventGapFailure(state, message)
-                : setHostFailure(state, message);
+                ? setSessionEventGapFailure(state, project.projectId, session.sessionId, message)
+                : setSessionHostFailure(state, project.projectId, session.sessionId, message);
         render();
     }
     finally {
@@ -216,7 +321,10 @@ async function pollSelectedProject() {
     }
 }
 refreshSnapshot()
-    .then(() => render())
+    .then(async () => {
+    await syncSelectedSession();
+    render();
+})
     .catch(() => {
     state = setHostFailure(state, "Core Host 初始化失败；未调用模型、工具或文件系统。");
     render();
