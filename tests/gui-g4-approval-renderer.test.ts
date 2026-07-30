@@ -207,6 +207,25 @@ describe("GUI G4 renderer-only approval presentation", () => {
     });
     expect(downgrade.cards[0]?.state).toBe("approved");
     expect(downgrade.issues.at(-1)?.code).toBe("BINDING_MISMATCH");
+
+    const presentationConflict = applyApprovalCardProjection(hydrated, {
+      ...hydrated.cards[0]!,
+      state: "revoked",
+      expiresAt: {
+        availability: "unavailable",
+        placeholder: "removed",
+      },
+      grantScope: {
+        availability: "unavailable",
+        placeholder: "removed",
+      },
+      policyDisposition: "non_overridable_denial",
+      policyLabel: "changed policy",
+    });
+    expect(presentationConflict.cards[0]?.state).toBe("approved");
+    expect(presentationConflict.issues.at(-1)?.code).toBe(
+      "PRESENTATION_MISMATCH",
+    );
   });
 
   it("keeps policy denial non-overridable and every fixture control inert", () => {
@@ -237,7 +256,8 @@ describe("GUI G4 renderer-only approval presentation", () => {
   it("makes hostile labels inert and never renders the Core v1 summary", () => {
     const hostileRequest: GuiEventEnvelope = {
       ...requested,
-      toolName: 'write_file\u202e</h3><img src=x onerror="boom">',
+      toolName:
+        'write_file\u061c\u200e\u200f\u202e</h3><img src=x onerror="boom">',
       summary:
         '<script>boom()</script> /Users/example/private Bearer secret-token',
       reason: "approval_required\u2028next-line",
@@ -253,7 +273,29 @@ describe("GUI G4 renderer-only approval presentation", () => {
     expect(html).not.toContain("secret-token");
     expect(html).toContain("\\u202e");
     expect(html).toContain("\\u2028");
+    expect(html).toContain("\\u061c");
+    expect(html).toContain("\\u200e");
+    expect(html).toContain("\\u200f");
     expect(html).toContain("&lt;/h3&gt;");
+  });
+
+  it("records orphaned and conflicting Core v1 resolution events", () => {
+    const orphaned = adaptCoreV1ApprovalEvents([approved]);
+    expect(orphaned.cards).toEqual([]);
+    expect(orphaned.issues).toEqual([
+      {
+        code: "ORPHANED_RESOLUTION",
+        approvalKey:
+          "session-approval:run-approval:approval-request:tool-call-approval",
+      },
+    ]);
+
+    const conflicting = adaptCoreV1ApprovalEvents([
+      requested,
+      { ...approved, toolName: "run_command" },
+    ]);
+    expect(conflicting.cards[0]?.state).toBe("pending");
+    expect(conflicting.issues.at(-1)?.code).toBe("IDENTITY_CONFLICT");
   });
 
   it("renders terminal expired and revoked states as non-actionable Core facts", () => {

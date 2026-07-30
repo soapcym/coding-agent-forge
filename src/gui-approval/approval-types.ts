@@ -42,7 +42,9 @@ export interface ApprovalStateIssue {
   code:
     | "BINDING_MISMATCH"
     | "IDENTITY_CONFLICT"
-    | "INVALID_TRANSITION";
+    | "INVALID_TRANSITION"
+    | "ORPHANED_RESOLUTION"
+    | "PRESENTATION_MISMATCH";
   approvalKey: string;
 }
 

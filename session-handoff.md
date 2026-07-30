@@ -3,8 +3,8 @@
 ## GUI G4 Renderer-only Approval UX — 2026-07-30
 
 - Active branch: `codex/gui-g4-approval-renderer`, based on local `main`
-  `6f4221d`. Implementation and gates pass; independent read-only safety review
-  is the current review boundary. Do not merge or push.
+  `6f4221d`. Implementation, gates, and independent read-only safety review
+  pass with no remaining P0/P1/P2/P3. Do not merge or push.
 - `src/gui-approval` is intentionally outside the current browser build root.
   It contains only types, a schema-v1 display adapter and monotonic state
   reducer, inert `UiNode` cards, deterministic FakeModel fixtures, and its
@@ -16,12 +16,16 @@
 - Integration interface: a future strict Host/Core decoder maps only a safe
   projection into `ApprovalCardModel`; `applyApprovalCardProjection` binds the
   opaque approval/tool-call/session/run identity and prevents an available
-  digest from changing or becoming unavailable. `renderApprovalCard` remains
+  digest or available expiry/grant/policy/source/gate presentation from
+  changing or becoming unavailable. `renderApprovalCard` remains
   presentation-only. Enabling decisions is a separate reviewed Host/Core task.
-- Verification: Node 20.19.5 focused G4 1 file / 8 tests; combined GUI 6 files /
-  62 tests; final `./init.sh` 25 files / 337 deterministic offline tests plus
+- Verification: Node 20.19.5 focused G4 1 file / 9 tests; combined GUI 6 files /
+  63 tests; final `./init.sh` 25 files / 338 deterministic offline tests plus
   FakeModel demo; diff hygiene, JSON parse, capability scan, and forbidden-file
   zero-diff checks pass.
+- Review history: one P2 and two P3 presentation findings were fixed
+  (metadata binding, missing bidi marks, silent resolution conflicts); the
+  independent re-review found no remaining P0/P1/P2/P3.
 - Residual boundary: no live allow/deny/cancel/session grant, no renderer
   filesystem location or raw tool data, no provider state, no persistence,
   no Node/Electron/network privilege, no command/write authority, and no change

@@ -506,6 +506,9 @@ Approval Core v2、Host transport 与真实决策仍等待独立集成
   request/session/run/digest/expiry/policy/grant 绑定与 Core-owned response
   command，并作为单独安全评审变更；本分支不会改写
   `core-contract.ts`、`core-state.ts`、`local-core-host.ts` 或 transport。
+- 独立只读审查发现并验证修复 expiry/grant/policy/source/gate 投影可变、
+  U+061C/U+200E/U+200F 未可视化、orphan/conflicting v1 resolution 静默
+  丢弃三类问题；复核后无剩余 P0/P1/P2/P3。
 
 ---
 

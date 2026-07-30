@@ -40,13 +40,14 @@ export function applyApprovalCardProjection(
   state: ApprovalRendererState,
   incoming: ApprovalCardModel,
 ): ApprovalRendererState {
-  const key = approvalCardKey(incoming.binding);
+  const next = sanitizeCard(incoming);
+  const key = approvalCardKey(next.binding);
   const index = state.cards.findIndex(
     (card) => approvalCardKey(card.binding) === key,
   );
   if (index < 0) {
     return {
-      cards: [...state.cards, sanitizeCard(incoming)].slice(
+      cards: [...state.cards, next].slice(
         -GUI_APPROVAL_CARD_LIMIT,
       ),
       issues: state.issues,
@@ -55,21 +56,27 @@ export function applyApprovalCardProjection(
 
   const current = state.cards[index]!;
   if (
-    current.category !== incoming.category ||
-    current.toolLabel !== sanitizeApprovalLabel(incoming.toolLabel)
+    current.category !== next.category ||
+    current.toolLabel !== next.toolLabel
   ) {
     return appendIssue(state, {
       code: "IDENTITY_CONFLICT",
       approvalKey: key,
     });
   }
-  if (!digestCompatible(current, incoming)) {
+  if (!digestCompatible(current, next)) {
     return appendIssue(state, {
       code: "BINDING_MISMATCH",
       approvalKey: key,
     });
   }
-  if (!transitionAllowed(current.state, incoming.state)) {
+  if (!presentationCompatible(current, next)) {
+    return appendIssue(state, {
+      code: "PRESENTATION_MISMATCH",
+      approvalKey: key,
+    });
+  }
+  if (!transitionAllowed(current.state, next.state)) {
     return appendIssue(state, {
       code: "INVALID_TRANSITION",
       approvalKey: key,
@@ -77,7 +84,7 @@ export function applyApprovalCardProjection(
   }
 
   const cards = [...state.cards];
-  cards[index] = sanitizeCard(incoming);
+  cards[index] = next;
   return { cards, issues: state.issues };
 }
 
@@ -100,7 +107,7 @@ export function adaptCoreV1ApprovalEvents(
 
 export function sanitizeApprovalLabel(value: string): string {
   const controlsVisible = value.replace(
-    /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,
+    /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,
     (character) =>
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
@@ -153,13 +160,21 @@ function applyCoreV1Resolution(
   const current = state.cards.find(
     (card) => approvalCardKey(card.binding) === key,
   );
-  if (!current || current.toolLabel !== sanitizeApprovalLabel(event.toolName)) {
-    return state;
+  if (!current) {
+    return appendIssue(state, {
+      code: "ORPHANED_RESOLUTION",
+      approvalKey: key,
+    });
+  }
+  if (current.toolLabel !== sanitizeApprovalLabel(event.toolName)) {
+    return appendIssue(state, {
+      code: "IDENTITY_CONFLICT",
+      approvalKey: key,
+    });
   }
   return applyApprovalCardProjection(state, {
     ...current,
     state: event.decision === "approved" ? "approved" : "denied",
-    policyLabel: `Core resolution · ${event.reason}`,
   });
 }
 
@@ -212,6 +227,45 @@ function digestCompatible(
   return (
     right.availability === "available" &&
     left.value === right.value
+  );
+}
+
+function presentationCompatible(
+  current: ApprovalCardModel,
+  incoming: ApprovalCardModel,
+): boolean {
+  const isV2FixtureUpgrade =
+    current.source === "core_v1_adapter" &&
+    current.coreV2Gate === "unavailable" &&
+    incoming.source === "fake_model_core_v2_fixture" &&
+    incoming.coreV2Gate === "fixture_only";
+  const samePresentation =
+    current.source === incoming.source &&
+    current.coreV2Gate === incoming.coreV2Gate &&
+    current.summaryLabel === incoming.summaryLabel &&
+    current.riskLabel === incoming.riskLabel &&
+    current.policyLabel === incoming.policyLabel &&
+    current.policyDisposition === incoming.policyDisposition;
+  return (
+    (isV2FixtureUpgrade || samePresentation) &&
+    coreFieldCompatible(current.expiresAt, incoming.expiresAt) &&
+    coreFieldCompatible(current.grantScope, incoming.grantScope)
+  );
+}
+
+function coreFieldCompatible(
+  current: ApprovalCoreField<string>,
+  incoming: ApprovalCoreField<string>,
+): boolean {
+  if (current.availability === "available") {
+    return (
+      incoming.availability === "available" &&
+      current.value === incoming.value
+    );
+  }
+  return (
+    incoming.availability === "available" ||
+    current.placeholder === incoming.placeholder
   );
 }
 
