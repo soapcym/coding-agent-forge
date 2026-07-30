@@ -1,5 +1,6 @@
 import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
 import { renderGuiCheckpointReplayBrowserPanel } from "./replay-browser-view.js";
+import { defaultGuiDisplayPreferences, projectGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {
     return { tag, ...options };
@@ -20,12 +21,16 @@ const streamLabels = {
     partial: "部分历史",
     disconnected: "Core 已断开",
 };
-export function buildCoreGuiView(state, approvals, replay) {
+export function buildCoreGuiView(state, approvals, replay, displayPreferences) {
     const selected = selectedCoreProject(state);
+    const preferences = displayPreferences ?? defaultGuiDisplayPreferences();
     return node("div", {
-        attrs: { class: "app-shell" },
+        attrs: {
+            class: "app-shell",
+            ...projectGuiDisplayPreferences(preferences),
+        },
         children: [
-            projectsPanel(state),
+            projectsPanel(state, preferences),
             selected
                 ? chatPanel(selected, state, approvals)
                 : emptyChat(state),
@@ -238,7 +243,7 @@ function inspectorPanel(project, replay) {
         ],
     });
 }
-function projectsPanel(state) {
+function projectsPanel(state, displayPreferences) {
     return node("aside", {
         attrs: {
             class: "projects-panel",
@@ -293,11 +298,87 @@ function projectsPanel(state) {
                 },
                 text: "+ 添加目录",
             }),
+            displayPreferencesPanel(displayPreferences),
             node("p", {
                 attrs: { class: "host-boundary" },
                 text: state.connection === "connected"
                     ? "FakeModel 本地 Core Host · live provider 已关闭"
                     : "Core Host 连接异常；未自动批准、重试或恢复。",
+            }),
+        ],
+    });
+}
+export function displayPreferencesPanel(preferences) {
+    return node("section", {
+        attrs: {
+            class: "display-preferences",
+            "aria-labelledby": "display-preferences-heading",
+        },
+        children: [
+            node("div", {
+                attrs: { class: "display-preferences-heading" },
+                children: [
+                    node("h2", {
+                        attrs: { id: "display-preferences-heading" },
+                        text: "Display",
+                    }),
+                    node("button", {
+                        attrs: {
+                            type: "button",
+                            class: "display-reset-button",
+                            "data-action": "reset-display-preferences",
+                            "data-focus-key": "display-reset",
+                        },
+                        text: "重置显示",
+                    }),
+                ],
+            }),
+            preferenceGroup("主题", "theme", preferences.theme, [
+                ["system", "跟随系统"],
+                ["light", "浅色"],
+                ["dark", "深色"],
+            ]),
+            preferenceGroup("字号", "fontScale", preferences.fontScale, [
+                ["small", "小"],
+                ["default", "标准"],
+                ["large", "大"],
+            ]),
+            preferenceGroup("布局", "panelLayout", preferences.panelLayout, [
+                ["balanced", "均衡"],
+                ["focus_chat", "聊天优先"],
+                ["focus_inspector", "检查器优先"],
+            ]),
+            node("p", {
+                attrs: { class: "display-preferences-boundary" },
+                text: "仅影响当前 renderer 内存显示；不保存、不修改 Core session、checkpoint 或权限。",
+            }),
+        ],
+    });
+}
+function preferenceGroup(label, key, current, choices) {
+    return node("section", {
+        attrs: {
+            class: "display-preference-group",
+            "aria-label": label,
+        },
+        children: [
+            node("h3", { text: label }),
+            node("div", {
+                attrs: { class: "display-preference-choices" },
+                children: choices.map(([value, choiceLabel]) => node("button", {
+                    attrs: {
+                        type: "button",
+                        class: value === current
+                            ? "display-choice is-current"
+                            : "display-choice",
+                        "data-action": "set-display-preference",
+                        "data-preference-key": key,
+                        "data-preference-value": value,
+                        "data-focus-key": `display-${key}-${value}`,
+                        "aria-pressed": value === current ? "true" : "false",
+                    },
+                    text: choiceLabel,
+                })),
             }),
         ],
     });

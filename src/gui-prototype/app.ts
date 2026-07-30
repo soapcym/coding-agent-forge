@@ -58,6 +58,11 @@ import {
   GuiCheckpointReplayTransportError,
   HttpGuiCheckpointReplayTransport,
 } from "../gui-replay/replay-transport.js";
+import {
+  applyGuiDisplayPreferenceChange,
+  defaultGuiDisplayPreferences,
+  resetGuiDisplayPreferences,
+} from "../gui-preferences/renderer-display-preferences.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -72,6 +77,7 @@ const approvalsBySession =
   new Map<string, ApprovalRendererState>();
 const approvalRefreshGenerationBySession = new Map<string, number>();
 let replayState: GuiCheckpointReplayBrowserState | undefined;
+let displayPreferences = defaultGuiDisplayPreferences();
 let state: CoreGuiState = {
   projects: [],
   connection: "disconnected",
@@ -85,6 +91,7 @@ function render(focusKey?: string): void {
       state,
       selectedApprovalState(),
       selectedReplayState(),
+      displayPreferences,
     ),
   );
   root?.removeAttribute("aria-busy");
@@ -487,6 +494,28 @@ root.addEventListener("click", (event) => {
     return;
   }
   const action = button.dataset.action;
+  if (action === "set-display-preference") {
+    const key = button.dataset.preferenceKey;
+    const value = button.dataset.preferenceValue;
+    const result = applyGuiDisplayPreferenceChange(
+      displayPreferences,
+      { key, value },
+    );
+    displayPreferences = result.preferences;
+    render(
+      result.ok &&
+      typeof key === "string" &&
+      typeof value === "string"
+        ? `display-${key}-${value}`
+        : "display-reset",
+    );
+    return;
+  }
+  if (action === "reset-display-preferences") {
+    displayPreferences = resetGuiDisplayPreferences();
+    render("display-reset");
+    return;
+  }
   if (action === "request-add-directory") {
     void runAction(async () => {
       const data = await transport.command({

@@ -268,6 +268,7 @@ export {
 export {
   GUI_DISPLAY_PREFERENCES_MAX_BYTES,
   GUI_DISPLAY_PREFERENCES_SCHEMA_VERSION,
+  applyGuiDisplayPreferenceChange,
   decodeGuiDisplayPreferencesJson,
   defaultGuiDisplayPreferences,
   projectGuiDisplayPreferences,
@@ -275,6 +276,7 @@ export {
   serializeGuiDisplayPreferences,
 } from "./gui-preferences/renderer-display-preferences.js";
 export type {
+  GuiDisplayPreferenceChange,
   GuiDisplayPreferenceDecodeResult,
   GuiDisplayPreferenceIssue,
   GuiDisplayPreferenceIssueCode,

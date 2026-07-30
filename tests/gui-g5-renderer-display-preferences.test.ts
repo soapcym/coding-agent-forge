@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as preferenceModule from "../src/gui-preferences/renderer-display-preferences.js";
 import {
   GUI_DISPLAY_PREFERENCES_MAX_BYTES,
+  applyGuiDisplayPreferenceChange,
   decodeGuiDisplayPreferencesJson,
   defaultGuiDisplayPreferences,
   projectGuiDisplayPreferences,
@@ -49,6 +50,58 @@ describe("G5 renderer-only display preferences", () => {
         panelLayout: "focus_inspector",
       },
       issues: [],
+    });
+  });
+
+  it("applies one exact renderer-only change and fails forged DOM input to the whole default", () => {
+    const current = {
+      schemaVersion: 1 as const,
+      theme: "dark" as const,
+      fontScale: "large" as const,
+      panelLayout: "focus_chat" as const,
+    };
+    expect(
+      applyGuiDisplayPreferenceChange(current, {
+        key: "theme",
+        value: "light",
+      }),
+    ).toEqual({
+      ok: true,
+      preferences: {
+        ...current,
+        theme: "light",
+      },
+      issues: [],
+    });
+
+    const forged = applyGuiDisplayPreferenceChange(current, {
+      key: "toolPolicy",
+      value: "allow-all",
+      apiKey: "sk-forged",
+    });
+    expect(forged).toMatchObject({
+      ok: false,
+      preferences: defaultGuiDisplayPreferences(),
+      issues: [{ code: "UNKNOWN_FIELD", fallbackApplied: true }],
+    });
+    expect(JSON.stringify(forged)).not.toContain("toolPolicy");
+    expect(JSON.stringify(forged)).not.toContain("sk-forged");
+
+    const hostile = Object.defineProperties({}, {
+      key: {
+        enumerable: true,
+        get: () => {
+          throw new Error("untrusted getter");
+        },
+      },
+      value: { enumerable: true, value: "dark" },
+    });
+    expect(
+      applyGuiDisplayPreferenceChange(current, hostile),
+    ).toMatchObject({
+      ok: false,
+      preferences: defaultGuiDisplayPreferences(),
+      issues: [{ code: "INVALID_TYPE", fallbackApplied: true }],
     });
   });
 

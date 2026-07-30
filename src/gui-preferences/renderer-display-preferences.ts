@@ -52,6 +52,11 @@ export interface GuiDisplayPreferenceProjection {
   "data-gui-panel-layout": GuiPanelLayoutPreference;
 }
 
+export type GuiDisplayPreferenceChange =
+  | { key: "theme"; value: GuiThemePreference }
+  | { key: "fontScale"; value: GuiFontScalePreference }
+  | { key: "panelLayout"; value: GuiPanelLayoutPreference };
+
 const DEFAULT_GUI_DISPLAY_PREFERENCES: GuiDisplayPreferencesV1 = {
   schemaVersion: GUI_DISPLAY_PREFERENCES_SCHEMA_VERSION,
   theme: "system",
@@ -73,6 +78,115 @@ export function defaultGuiDisplayPreferences(): GuiDisplayPreferencesV1 {
  */
 export function resetGuiDisplayPreferences(): GuiDisplayPreferencesV1 {
   return defaultGuiDisplayPreferences();
+}
+
+/**
+ * Apply one renderer-only display change through the same exact schema gate.
+ *
+ * The input may originate from a DOM data attribute, so its shape and enum are
+ * treated as untrusted. Any unknown key/value resets the whole display
+ * projection to the safe default and cannot affect Core state.
+ */
+export function applyGuiDisplayPreferenceChange(
+  preferences: GuiDisplayPreferencesV1,
+  change: unknown,
+): GuiDisplayPreferenceDecodeResult {
+  let current: GuiDisplayPreferencesV1;
+  try {
+    current = parsePreferences(preferences);
+  } catch {
+    return invalid(
+      "INVALID_VALUE",
+      "$",
+      "Current display preferences are invalid.",
+    );
+  }
+  if (!isRecord(change)) {
+    return invalid(
+      "INVALID_TYPE",
+      "$change",
+      "Display preference change must be an object.",
+    );
+  }
+  let keys: string[];
+  let key: unknown;
+  let value: unknown;
+  try {
+    keys = Object.keys(change).sort();
+    key = change.key;
+    value = change.value;
+  } catch {
+    return invalid(
+      "INVALID_TYPE",
+      "$change",
+      "Display preference change cannot be inspected.",
+    );
+  }
+  if (
+    keys.length !== 2 ||
+    keys[0] !== "key" ||
+    keys[1] !== "value"
+  ) {
+    return invalid(
+      "UNKNOWN_FIELD",
+      "$change",
+      "Display preference change has an unsupported shape.",
+    );
+  }
+
+  let candidate: GuiDisplayPreferencesV1;
+  switch (key) {
+    case "theme":
+      if (
+        typeof value !== "string" ||
+        !["system", "light", "dark"].includes(value)
+      ) {
+        return invalidChangeValue();
+      }
+      candidate = {
+        ...current,
+        theme: value as GuiThemePreference,
+      };
+      break;
+    case "fontScale":
+      if (
+        typeof value !== "string" ||
+        !["small", "default", "large"].includes(value)
+      ) {
+        return invalidChangeValue();
+      }
+      candidate = {
+        ...current,
+        fontScale: value as GuiFontScalePreference,
+      };
+      break;
+    case "panelLayout":
+      if (
+        typeof value !== "string" ||
+        !["balanced", "focus_chat", "focus_inspector"].includes(
+          value,
+        )
+      ) {
+        return invalidChangeValue();
+      }
+      candidate = {
+        ...current,
+        panelLayout: value as GuiPanelLayoutPreference,
+      };
+      break;
+    default:
+      return invalid(
+        "INVALID_VALUE",
+        "$change.key",
+        "Display preference key is not supported.",
+      );
+  }
+
+  return {
+    ok: true,
+    preferences: parsePreferences(candidate),
+    issues: [],
+  };
 }
 
 /**
@@ -273,6 +387,14 @@ function invalid(
       },
     ],
   };
+}
+
+function invalidChangeValue(): GuiDisplayPreferenceDecodeResult {
+  return invalid(
+    "INVALID_VALUE",
+    "$change.value",
+    "Display preference value is not supported.",
+  );
 }
 
 function fail(

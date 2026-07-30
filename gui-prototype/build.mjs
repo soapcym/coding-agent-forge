@@ -37,6 +37,7 @@ try {
   for (const directory of [
     join(buildDirectory, "gui-prototype"),
     join(buildDirectory, "gui-approval"),
+    join(buildDirectory, "gui-preferences"),
     join(buildDirectory, "gui-replay"),
     join(buildDirectory, "approval"),
   ]) {
@@ -51,6 +52,7 @@ try {
       const compiled = readFileSync(join(directory, name), "utf8")
         .replaceAll("../gui-approval/", "./")
         .replaceAll("../gui-prototype/", "./")
+        .replaceAll("../gui-preferences/", "./")
         .replaceAll("../gui-replay/", "./")
         .replaceAll("../approval/", "./");
       writeFileSync(join(assetDirectory, outputName), compiled, "utf8");
@@ -68,6 +70,7 @@ try {
 const sourceFiles = [
   ...sourcePaths(join(root, "src", "gui-prototype")),
   ...sourcePaths(join(root, "src", "gui-approval")),
+  ...sourcePaths(join(root, "src", "gui-preferences")),
   ...browserReplaySourceFiles,
   join(root, "src", "approval", "approval-contract.ts"),
 ];

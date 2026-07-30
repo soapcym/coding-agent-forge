@@ -300,6 +300,7 @@ describe("G1A GUI fixture renderer", () => {
     const sourceDirectories = [
       join(sourceRoot, "gui-prototype"),
       join(sourceRoot, "gui-approval"),
+      join(sourceRoot, "gui-preferences"),
     ];
     const sourcePaths = [
       ...sourceDirectories.flatMap((directory) =>
@@ -383,5 +384,11 @@ describe("G1A GUI fixture renderer", () => {
     expect(browserBundle).toContain("/api/checkpoint-replay");
     expect(browserBundle).toContain('action === "replay-list"');
     expect(browserBundle).toContain('action === "replay-open"');
+    expect(browserBundle).toContain(
+      'action === "set-display-preference"',
+    );
+    expect(browserBundle).toContain(
+      'action === "reset-display-preferences"',
+    );
   });
 });

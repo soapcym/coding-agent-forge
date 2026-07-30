@@ -64,6 +64,125 @@ textarea:focus-visible {
   box-shadow: var(--shadow);
 }
 
+.app-shell[data-gui-font-scale="small"] {
+  font-size: 0.9rem;
+}
+
+.app-shell[data-gui-font-scale="large"] {
+  font-size: 1.1rem;
+}
+
+.app-shell[data-gui-panel-layout="focus_chat"] {
+  grid-template-columns: minmax(180px, 220px) minmax(520px, 1fr) minmax(250px, 310px);
+}
+
+.app-shell[data-gui-panel-layout="focus_inspector"] {
+  grid-template-columns: minmax(175px, 210px) minmax(320px, 0.72fr) minmax(390px, 1.28fr);
+}
+
+.app-shell[data-gui-theme="dark"] {
+  --ink: #e6ece8;
+  --muted: #a8b5ad;
+  --line: #38443d;
+  --paper: #17201b;
+  --panel: #202a24;
+  --accent: #72c8a8;
+  --accent-soft: #263f35;
+  --danger: #f09a90;
+  --warning: #efc36d;
+  --shadow: 0 18px 50px rgb(0 0 0 / 26%);
+  color: var(--ink);
+}
+
+.app-shell[data-gui-theme="dark"] .inspector-panel,
+.app-shell[data-gui-theme="dark"] .event-card,
+.app-shell[data-gui-theme="dark"] .composer,
+.app-shell[data-gui-theme="dark"] .secondary-button,
+.app-shell[data-gui-theme="dark"] .session-button,
+.app-shell[data-gui-theme="dark"] .replay-catalog-item,
+.app-shell[data-gui-theme="dark"] .replay-message {
+  color: var(--ink);
+  background: #1d2822;
+}
+
+.app-shell[data-gui-theme="dark"] .file-preview,
+.app-shell[data-gui-theme="dark"] .replay-message-content,
+.app-shell[data-gui-theme="dark"] .timeline-row,
+.app-shell[data-gui-theme="dark"] .stream-banner,
+.app-shell[data-gui-theme="dark"] .context-summary {
+  color: var(--ink);
+  background: #111914;
+}
+
+.display-preferences {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.display-preferences-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.display-preferences-heading h2 {
+  font-size: 0.92rem;
+}
+
+.display-reset-button {
+  padding: 3px 0;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.display-preference-group {
+  display: grid;
+  gap: 5px;
+}
+
+.display-preference-group h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.display-preference-choices {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.display-choice {
+  flex: 1 1 auto;
+  min-width: 48px;
+  padding: 5px 7px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 0.68rem;
+}
+
+.display-choice.is-current {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 800;
+}
+
+.display-preferences-boundary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
 .inspector-panel {
   min-width: 0;
   min-height: 0;
@@ -801,6 +920,10 @@ h3 {
     border-radius: 0;
   }
 
+  .app-shell[data-gui-panel-layout] {
+    grid-template-columns: 1fr;
+  }
+
   .projects-panel {
     gap: 12px;
     width: 100%;
@@ -886,5 +1009,41 @@ h3 {
   *::after {
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .app-shell[data-gui-theme="system"] {
+    --ink: #e6ece8;
+    --muted: #a8b5ad;
+    --line: #38443d;
+    --paper: #17201b;
+    --panel: #202a24;
+    --accent: #72c8a8;
+    --accent-soft: #263f35;
+    --danger: #f09a90;
+    --warning: #efc36d;
+    --shadow: 0 18px 50px rgb(0 0 0 / 26%);
+    color: var(--ink);
+  }
+
+  .app-shell[data-gui-theme="system"] .inspector-panel,
+  .app-shell[data-gui-theme="system"] .event-card,
+  .app-shell[data-gui-theme="system"] .composer,
+  .app-shell[data-gui-theme="system"] .secondary-button,
+  .app-shell[data-gui-theme="system"] .session-button,
+  .app-shell[data-gui-theme="system"] .replay-catalog-item,
+  .app-shell[data-gui-theme="system"] .replay-message {
+    color: var(--ink);
+    background: #1d2822;
+  }
+
+  .app-shell[data-gui-theme="system"] .file-preview,
+  .app-shell[data-gui-theme="system"] .replay-message-content,
+  .app-shell[data-gui-theme="system"] .timeline-row,
+  .app-shell[data-gui-theme="system"] .stream-banner,
+  .app-shell[data-gui-theme="system"] .context-summary {
+    color: var(--ink);
+    background: #111914;
   }
 }

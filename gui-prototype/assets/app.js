@@ -6,6 +6,7 @@ import { applyApprovalGuiGrantRevoked, applyApprovalGuiResolution, applyApproval
 import { ApprovalTransportError, HttpGuiApprovalTransport, } from "./approval-transport.js";
 import { applyGuiCheckpointReplayCatalog, applyGuiCheckpointReplayOpen, beginGuiCheckpointReplayCatalogList, beginGuiCheckpointReplayOpen, bindGuiCheckpointReplayBrowserState, failGuiCheckpointReplayOperation, isGuiCheckpointReplayBrowserBusy, } from "./replay-browser-state.js";
 import { GuiCheckpointReplayTransportError, HttpGuiCheckpointReplayTransport, } from "./replay-transport.js";
+import { applyGuiDisplayPreferenceChange, defaultGuiDisplayPreferences, resetGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 const root = document.querySelector("#app");
 if (root === null) {
     throw new Error("Missing GUI prototype root.");
@@ -17,13 +18,14 @@ const replayTransport = new HttpGuiCheckpointReplayTransport();
 const approvalsBySession = new Map();
 const approvalRefreshGenerationBySession = new Map();
 let replayState;
+let displayPreferences = defaultGuiDisplayPreferences();
 let state = {
     projects: [],
     connection: "disconnected",
 };
 let pollInFlight = false;
 function render(focusKey) {
-    mountGuiView(root, buildCoreGuiView(state, selectedApprovalState(), selectedReplayState()));
+    mountGuiView(root, buildCoreGuiView(state, selectedApprovalState(), selectedReplayState(), displayPreferences));
     root?.removeAttribute("aria-busy");
     if (focusKey !== undefined) {
         const target = Array.from(root?.querySelectorAll("[data-focus-key]") ?? []).find((element) => element.dataset.focusKey === focusKey);
@@ -312,6 +314,23 @@ root.addEventListener("click", (event) => {
         return;
     }
     const action = button.dataset.action;
+    if (action === "set-display-preference") {
+        const key = button.dataset.preferenceKey;
+        const value = button.dataset.preferenceValue;
+        const result = applyGuiDisplayPreferenceChange(displayPreferences, { key, value });
+        displayPreferences = result.preferences;
+        render(result.ok &&
+            typeof key === "string" &&
+            typeof value === "string"
+            ? `display-${key}-${value}`
+            : "display-reset");
+        return;
+    }
+    if (action === "reset-display-preferences") {
+        displayPreferences = resetGuiDisplayPreferences();
+        render("display-reset");
+        return;
+    }
     if (action === "request-add-directory") {
         void runAction(async () => {
             const data = await transport.command({
