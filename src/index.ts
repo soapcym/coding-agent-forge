@@ -244,6 +244,23 @@ export type {
   SessionCheckpointValidationIssueCode,
   SessionCheckpointValidationResult,
 } from "./persistence/session-checkpoint.js";
+export {
+  FILE_SESSION_CHECKPOINT_STORE_SCHEMA_VERSION,
+  FileSessionCheckpointStore,
+  FileSessionCheckpointStoreError,
+} from "./persistence/file-session-checkpoint-store.js";
+export type {
+  FileSessionCheckpointStoreErrorCode,
+  FileSessionCheckpointStoreOptions,
+  SessionCheckpointListFilter,
+  SessionCheckpointStoreMigrationRequest,
+  SessionCheckpointStoreMigrator,
+  SessionCheckpointStoreFaultInjector,
+  SessionCheckpointStoreFaultPoint,
+  SessionCheckpointStoreRecoveryReport,
+  SessionCheckpointWriteResult,
+  StoredSessionCheckpointSummary,
+} from "./persistence/file-session-checkpoint-store.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
