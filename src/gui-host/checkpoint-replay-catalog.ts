@@ -6,13 +6,15 @@ import {
 import {
   readSessionCheckpointReplay,
   serializeSessionCheckpoint,
-  type SessionCheckpointContextBoundary,
-  type SessionCheckpointMessage,
-  type SessionCheckpointReplayIssueCode,
-  type SessionCheckpointRunReference,
 } from "../persistence/session-checkpoint.js";
-
-export const GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION = 1 as const;
+import {
+  GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+  type GuiCheckpointReplayBinding,
+  type GuiCheckpointReplayOpenRequest,
+  type GuiCheckpointReplayProjection,
+  type GuiCheckpointSessionCatalogProjection,
+  type GuiCheckpointSessionSummary,
+} from "../gui-replay/replay-contract.js";
 
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
@@ -32,80 +34,6 @@ export class HostCheckpointReplayCatalogError extends Error {
     super(message);
     this.name = "HostCheckpointReplayCatalogError";
   }
-}
-
-export interface GuiCheckpointReplayBinding {
-  projectId: string;
-  sessionId: string;
-  checkpointId: string;
-  payloadDigest: string;
-}
-
-export interface GuiCheckpointSessionSummary {
-  binding: GuiCheckpointReplayBinding;
-  sequence: number;
-  createdAt: string;
-  reason: StoredSessionCheckpointSummary["reason"];
-  lifecycle: StoredSessionCheckpointSummary["lifecycle"];
-  historyStatus: StoredSessionCheckpointSummary["historyStatus"];
-  availableCheckpointCount: number;
-}
-
-export interface GuiCheckpointSessionCatalogProjection {
-  schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
-  projectId: string;
-  sessions: GuiCheckpointSessionSummary[];
-  containsMessageContent: false;
-  exposesStoragePaths: false;
-}
-
-export interface GuiCheckpointReplayOpenRequest
-  extends GuiCheckpointReplayBinding {}
-
-export interface GuiCheckpointReplayRunProjection {
-  runId: string;
-  stopReason: SessionCheckpointRunReference["stopReason"];
-  terminalAt: string;
-  evidence: "available" | "unavailable";
-}
-
-export interface GuiCheckpointReplayRecoveryBoundary {
-  candidateCount: number;
-  executable: false;
-  freshRunRequired: true;
-  explicitConfirmationRequired: true;
-  freshInstructionRequired: true;
-  freshApprovalRequired: true;
-  workspaceRevalidationRequired: true;
-  grantRevalidationRequired: true;
-  restoresProviderState: false;
-  restoresApprovals: false;
-  restoresWorkspaceGrant: false;
-  replaysToolCalls: false;
-}
-
-export interface GuiCheckpointReplayProjection {
-  schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
-  binding: GuiCheckpointReplayBinding;
-  createdAt: string;
-  historyStatus: "complete" | "partial";
-  issues: SessionCheckpointReplayIssueCode[];
-  messages: SessionCheckpointMessage[];
-  contextBoundaries: SessionCheckpointContextBoundary[];
-  runReferences: GuiCheckpointReplayRunProjection[];
-  recovery: GuiCheckpointReplayRecoveryBoundary;
-  diff: {
-    available: false;
-    reason: "not_in_checkpoint";
-  };
-  contentMayContainSensitiveData: true;
-  mode: "read_only";
-  executesModel: false;
-  executesTools: false;
-  mutatesWorkspace: false;
-  canResume: false;
-  canDelete: false;
-  canExport: false;
 }
 
 /**

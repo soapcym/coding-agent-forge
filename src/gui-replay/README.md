@@ -5,6 +5,24 @@ the existing validated `SessionCheckpointReplayResult`. It is an isolated G5
 milestone and is not wired to the Host, file store, HTTP transport, browser
 application, Session/Event Core, trajectory reader, or live runtime.
 
+`replay-contract.ts` is the separate Node-free boundary for an eventual
+same-origin renderer transport. It owns the schema-v1 catalog/open projection
+types and strictly decodes JSON before presentation:
+
+- catalog and replay responses have independent 64-KiB/512-KiB byte caps;
+- arrays and strings retain the checkpoint contract's hard limits;
+- every object has exact fields and every capability literal is fail-closed;
+- unknown versions are rejected before interpreting current-v1 fields;
+- list project and open project/session/checkpoint/digest must match the exact
+  current request;
+- newest-first ordering, duplicate IDs, history/issues, blocked recovery, and
+  recovered timestamp semantics are revalidated; and
+- errors use controlled messages and never echo raw response values.
+
+The SHA-256 digest is a stale-response binding, not authorization. A future
+Host/transport integration must still validate the current project grant. This
+contract does not itself fetch, send, store, open a file, or expose an endpoint.
+
 `renderSessionCheckpointReplay` produces inert `UiNode` data for:
 
 - complete and partial recovered message timelines;

@@ -285,20 +285,37 @@ export type {
   GuiThemePreference,
 } from "./gui-preferences/renderer-display-preferences.js";
 export {
-  GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
   HostCheckpointReplayCatalog,
   HostCheckpointReplayCatalogError,
 } from "./gui-host/checkpoint-replay-catalog.js";
 export type {
+  HostCheckpointReplayCatalogErrorCode,
+} from "./gui-host/checkpoint-replay-catalog.js";
+export {
+  GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+  GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS,
+  GuiCheckpointReplayContractError,
+  decodeGuiCheckpointReplayProjectionJson,
+  decodeGuiCheckpointSessionCatalogJson,
+  validateGuiCheckpointReplayBinding,
+} from "./gui-replay/replay-contract.js";
+export type {
+  GuiCheckpointHistoryStatus,
+  GuiCheckpointLifecycle,
+  GuiCheckpointReason,
   GuiCheckpointReplayBinding,
+  GuiCheckpointReplayContextBoundary,
+  GuiCheckpointReplayContractErrorCode,
+  GuiCheckpointReplayIssueCode,
+  GuiCheckpointReplayMessage,
   GuiCheckpointReplayOpenRequest,
   GuiCheckpointReplayProjection,
   GuiCheckpointReplayRecoveryBoundary,
   GuiCheckpointReplayRunProjection,
+  GuiCheckpointStopReason,
   GuiCheckpointSessionCatalogProjection,
   GuiCheckpointSessionSummary,
-  HostCheckpointReplayCatalogErrorCode,
-} from "./gui-host/checkpoint-replay-catalog.js";
+} from "./gui-replay/replay-contract.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";

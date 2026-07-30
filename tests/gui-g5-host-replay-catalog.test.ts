@@ -8,6 +8,10 @@ import * as catalogModule from "../src/gui-host/checkpoint-replay-catalog.js";
 import {
   HostCheckpointReplayCatalog,
 } from "../src/gui-host/checkpoint-replay-catalog.js";
+import {
+  decodeGuiCheckpointReplayProjectionJson,
+  decodeGuiCheckpointSessionCatalogJson,
+} from "../src/gui-replay/replay-contract.js";
 import { FileSessionCheckpointStore } from "../src/persistence/file-session-checkpoint-store.js";
 import {
   sealSessionCheckpoint,
@@ -77,6 +81,12 @@ describe("G5 Host checkpoint replay catalog", () => {
       exposesStoragePaths: false,
     });
     const serialized = JSON.stringify(result);
+    expect(
+      decodeGuiCheckpointSessionCatalogJson(
+        serialized,
+        "project-a",
+      ),
+    ).toEqual(result);
     expect(serialized).not.toContain(root);
     expect(serialized).not.toContain(
       newer.session.messages[0]!.content,
@@ -141,6 +151,12 @@ describe("G5 Host checkpoint replay catalog", () => {
       canExport: false,
     });
     const serialized = JSON.stringify(projection);
+    expect(
+      decodeGuiCheckpointReplayProjectionJson(
+        serialized,
+        projection.binding,
+      ),
+    ).toEqual(projection);
     expect(serialized).not.toContain(root);
     expect(serialized).not.toContain("trajectoryRunId");
     expect(serialized).not.toContain("integrity");
