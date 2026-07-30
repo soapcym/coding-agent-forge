@@ -4,7 +4,7 @@ import { mountGuiView } from "./dom-renderer.js";
 import { GuiTransportError, HttpGuiInspectorTransport, HttpGuiTransport, } from "./transport.js";
 import { applyApprovalGuiGrantRevoked, applyApprovalGuiResolution, applyApprovalGuiStateProjection, approvalActionBinding, approvalCardKey, createApprovalRendererState, setApprovalBusy, setApprovalError, } from "./approval-card.js";
 import { ApprovalTransportError, HttpGuiApprovalTransport, } from "./approval-transport.js";
-import { applyGuiCheckpointReplayCatalog, applyGuiCheckpointReplayOpen, beginGuiCheckpointReplayCatalogList, beginGuiCheckpointReplayOpen, bindGuiCheckpointReplayBrowserState, failGuiCheckpointReplayOperation, isGuiCheckpointReplayBrowserBusy, } from "./replay-browser-state.js";
+import { applyGuiCheckpointReplayCatalogFilter, applyGuiCheckpointReplayCatalog, applyGuiCheckpointReplayOpen, beginGuiCheckpointReplayCatalogList, beginGuiCheckpointReplayOpen, bindGuiCheckpointReplayBrowserState, failGuiCheckpointReplayOperation, isGuiCheckpointReplayBrowserBusy, } from "./replay-browser-state.js";
 import { GuiCheckpointReplayTransportError, HttpGuiCheckpointReplayTransport, } from "./replay-transport.js";
 import { applyGuiDisplayPreferenceChange, defaultGuiDisplayPreferences, resetGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 const root = document.querySelector("#app");
@@ -369,6 +369,17 @@ root.addEventListener("click", (event) => {
     }
     if (action === "replay-list") {
         void refreshReplayCatalog(project);
+        return;
+    }
+    if (action === "replay-filter") {
+        const current = replayState;
+        if (current === undefined ||
+            current.project.projectId !== project.projectId ||
+            current.project.grantId !== project.grantId) {
+            return;
+        }
+        replayState = applyGuiCheckpointReplayCatalogFilter(current, button.dataset.replayFilterValue);
+        render(`replay-filter-${replayState.catalogFilter}`);
         return;
     }
     if (action === "replay-open") {

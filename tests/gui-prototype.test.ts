@@ -384,6 +384,7 @@ describe("G1A GUI fixture renderer", () => {
     expect(browserBundle).toContain("/api/checkpoint-replay");
     expect(browserBundle).toContain('action === "replay-list"');
     expect(browserBundle).toContain('action === "replay-open"');
+    expect(browserBundle).toContain('action === "replay-filter"');
     expect(browserBundle).toContain(
       'action === "set-display-preference"',
     );

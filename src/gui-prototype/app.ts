@@ -44,6 +44,7 @@ import {
   HttpGuiApprovalTransport,
 } from "../gui-approval/approval-transport.js";
 import {
+  applyGuiCheckpointReplayCatalogFilter,
   applyGuiCheckpointReplayCatalog,
   applyGuiCheckpointReplayOpen,
   beginGuiCheckpointReplayCatalogList,
@@ -557,6 +558,22 @@ root.addEventListener("click", (event) => {
   }
   if (action === "replay-list") {
     void refreshReplayCatalog(project);
+    return;
+  }
+  if (action === "replay-filter") {
+    const current = replayState;
+    if (
+      current === undefined ||
+      current.project.projectId !== project.projectId ||
+      current.project.grantId !== project.grantId
+    ) {
+      return;
+    }
+    replayState = applyGuiCheckpointReplayCatalogFilter(
+      current,
+      button.dataset.replayFilterValue,
+    );
+    render(`replay-filter-${replayState.catalogFilter}`);
     return;
   }
   if (action === "replay-open") {

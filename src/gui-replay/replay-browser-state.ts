@@ -24,6 +24,12 @@ export type GuiCheckpointReplayBrowserStatus =
   | "opened"
   | "error";
 
+export type GuiCheckpointReplayCatalogFilter =
+  | "all"
+  | "complete"
+  | "partial"
+  | "interrupted";
+
 export interface GuiCheckpointReplayOperationToken {
   projectId: string;
   grantId: string;
@@ -34,6 +40,7 @@ export interface GuiCheckpointReplayBrowserState {
   project: GuiCheckpointReplayProjectBinding;
   generation: number;
   status: GuiCheckpointReplayBrowserStatus;
+  catalogFilter: GuiCheckpointReplayCatalogFilter;
   catalog?: GuiCheckpointSessionCatalogProjection;
   pendingBinding?: GuiCheckpointReplayBinding;
   replay?: GuiCheckpointReplayProjection;
@@ -54,6 +61,7 @@ export function createGuiCheckpointReplayBrowserState(
     project: trusted,
     generation: 0,
     status: "idle",
+    catalogFilter: "all",
   };
 }
 
@@ -85,6 +93,7 @@ export function beginGuiCheckpointReplayCatalogList(
     project: { ...state.project },
     generation,
     status: "listing",
+    catalogFilter: state.catalogFilter,
   };
   return {
     state: next,
@@ -109,6 +118,7 @@ export function applyGuiCheckpointReplayCatalog(
       project: { ...state.project },
       generation: state.generation,
       status: "catalog",
+      catalogFilter: state.catalogFilter,
       catalog: trusted,
     };
   } catch {
@@ -125,7 +135,7 @@ export function beginGuiCheckpointReplayOpen(
   }
   const summary =
     typeof checkpointId === "string"
-      ? state.catalog?.sessions.find(
+      ? selectGuiCheckpointReplayCatalogSessions(state).find(
           (candidate) =>
             candidate.binding.checkpointId === checkpointId,
         )
@@ -137,6 +147,7 @@ export function beginGuiCheckpointReplayOpen(
         project: { ...state.project },
         generation,
         status: "error",
+        catalogFilter: state.catalogFilter,
         ...(state.catalog
           ? { catalog: structuredClone(state.catalog) }
           : {}),
@@ -150,6 +161,7 @@ export function beginGuiCheckpointReplayOpen(
     project: { ...state.project },
     generation,
     status: "opening",
+    catalogFilter: state.catalogFilter,
     catalog: structuredClone(state.catalog!),
     pendingBinding: binding,
   };
@@ -180,6 +192,7 @@ export function applyGuiCheckpointReplayOpen(
       project: { ...state.project },
       generation: state.generation,
       status: "opened",
+      catalogFilter: state.catalogFilter,
       catalog: structuredClone(state.catalog!),
       replay: trusted,
     };
@@ -206,6 +219,51 @@ export function isGuiCheckpointReplayBrowserBusy(
   state: GuiCheckpointReplayBrowserState,
 ): boolean {
   return state.status === "listing" || state.status === "opening";
+}
+
+export function applyGuiCheckpointReplayCatalogFilter(
+  state: GuiCheckpointReplayBrowserState,
+  filter: unknown,
+): GuiCheckpointReplayBrowserState {
+  if (
+    state.catalog === undefined ||
+    isGuiCheckpointReplayBrowserBusy(state)
+  ) {
+    return state;
+  }
+  const trusted = isCatalogFilter(filter) ? filter : "all";
+  if (state.catalogFilter === trusted) {
+    return state;
+  }
+  return {
+    ...state,
+    project: { ...state.project },
+    catalogFilter: trusted,
+  };
+}
+
+export function selectGuiCheckpointReplayCatalogSessions(
+  state: GuiCheckpointReplayBrowserState,
+): readonly GuiCheckpointSessionCatalogProjection["sessions"][number][] {
+  const sessions = state.catalog?.sessions ?? [];
+  switch (state.catalogFilter) {
+    case "complete":
+      return sessions.filter(
+        (session) => session.historyStatus === "complete",
+      );
+    case "partial":
+      return sessions.filter(
+        (session) => session.historyStatus === "partial",
+      );
+    case "interrupted":
+      return sessions.filter(
+        (session) => session.lifecycle === "interrupted",
+      );
+    case "all":
+      return sessions;
+    default:
+      return sessions;
+  }
 }
 
 function validateProject(
@@ -255,6 +313,7 @@ function failCurrentOperation(
     project: { ...state.project },
     generation: state.generation,
     status: "error",
+    catalogFilter: state.catalogFilter,
     ...(state.catalog
       ? { catalog: structuredClone(state.catalog) }
       : {}),
@@ -264,4 +323,15 @@ function failCurrentOperation(
 
 function nextGeneration(current: number): number {
   return current >= Number.MAX_SAFE_INTEGER ? 1 : current + 1;
+}
+
+function isCatalogFilter(
+  value: unknown,
+): value is GuiCheckpointReplayCatalogFilter {
+  return (
+    value === "all" ||
+    value === "complete" ||
+    value === "partial" ||
+    value === "interrupted"
+  );
 }

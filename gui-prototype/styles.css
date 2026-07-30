@@ -249,6 +249,42 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+.replay-catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.replay-filter {
+  min-height: 28px;
+  padding: 4px 9px;
+  color: var(--muted);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.replay-filter.is-current {
+  color: var(--accent);
+  background: #e8f4ef;
+  border-color: #9fc8b9;
+}
+
+.replay-filter:not(:disabled):hover,
+.replay-filter:not(:disabled):focus-visible {
+  color: var(--ink);
+  border-color: #8dbbab;
+}
+
+.replay-catalog-filter-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .replay-catalog-list {
   display: grid;
   gap: 7px;

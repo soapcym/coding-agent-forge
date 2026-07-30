@@ -1,3 +1,4 @@
+import { selectGuiCheckpointReplayCatalogSessions } from "./replay-browser-state.js";
 const errorLabels = {
     HOST_UNAVAILABLE: "本地 checkpoint replay Host 不可用。",
     UNKNOWN_SCHEMA: "checkpoint replay 响应版本或内容无效。",
@@ -84,7 +85,9 @@ export function renderGuiCheckpointReplayBrowserPanel(state) {
                 ]
                 : []),
             ...(state.catalog
-                ? [renderCatalog(state.catalog.sessions, busy)]
+                ? [
+                    renderCatalog(selectGuiCheckpointReplayCatalogSessions(state), state.catalog.sessions.length, state.catalogFilter, busy),
+                ]
                 : state.status === "idle"
                     ? [
                         node("p", {
@@ -105,7 +108,7 @@ export function renderGuiCheckpointReplayBrowserPanel(state) {
         ],
     });
 }
-function renderCatalog(sessions, busy) {
+function renderCatalog(sessions, totalSessions, filter, busy) {
     return node("section", {
         attrs: {
             class: "replay-catalog",
@@ -113,20 +116,64 @@ function renderCatalog(sessions, busy) {
         },
         children: [
             node("h3", { text: "Checkpoint sessions" }),
-            ...(sessions.length === 0
+            renderCatalogFilters(filter, busy),
+            node("p", {
+                attrs: {
+                    class: "replay-catalog-filter-status",
+                    role: "status",
+                },
+                text: `显示 ${sessions.length} / ${totalSessions} 个 session`,
+            }),
+            ...(totalSessions === 0
                 ? [
                     node("p", {
                         attrs: { class: "replay-browser-status" },
                         text: "当前项目没有可打开的 checkpoint。",
                     }),
                 ]
-                : [
-                    node("ul", {
-                        attrs: { class: "replay-catalog-list" },
-                        children: sessions.map((session) => renderCatalogItem(session, busy)),
-                    }),
-                ]),
+                : sessions.length === 0
+                    ? [
+                        node("p", {
+                            attrs: { class: "replay-browser-status" },
+                            text: "当前筛选条件没有匹配的 checkpoint session。",
+                        }),
+                    ]
+                    : [
+                        node("ul", {
+                            attrs: { class: "replay-catalog-list" },
+                            children: sessions.map((session) => renderCatalogItem(session, busy)),
+                        }),
+                    ]),
         ],
+    });
+}
+function renderCatalogFilters(current, busy) {
+    const choices = [
+        ["all", "全部"],
+        ["complete", "完整"],
+        ["partial", "部分"],
+        ["interrupted", "中断"],
+    ];
+    return node("div", {
+        attrs: {
+            class: "replay-catalog-filters",
+            role: "group",
+            "aria-label": "筛选 checkpoint sessions",
+        },
+        children: choices.map(([value, label]) => node("button", {
+            attrs: {
+                type: "button",
+                class: value === current
+                    ? "replay-filter is-current"
+                    : "replay-filter",
+                "data-action": "replay-filter",
+                "data-replay-filter-value": value,
+                "data-focus-key": `replay-filter-${value}`,
+                "aria-pressed": value === current ? "true" : "false",
+                ...(busy ? { disabled: "" } : {}),
+            },
+            text: label,
+        })),
     });
 }
 function renderCatalogItem(session, busy) {

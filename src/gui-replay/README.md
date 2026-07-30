@@ -1,9 +1,10 @@
 # G5 read-only replay presentation
 
-This directory contains a source-only, fixture-driven presentation layer for
-the existing validated `SessionCheckpointReplayResult`. It is an isolated G5
-milestone and is not wired to the Host, file store, HTTP transport, browser
-application, Session/Event Core, trajectory reader, or live runtime.
+This directory contains both the source-only checkpoint presentation and the
+browser-safe read-only replay boundary. The browser path is wired through the
+fixed same-origin Host endpoint to a default Host-owned catalog, while
+Session/Event Core still has no checkpoint writer and replay remains
+non-executable. The older persistence-typed view stays source-only.
 
 `replay-contract.ts` is the separate Node-free boundary for an eventual
 same-origin renderer transport. It owns the schema-v1 catalog/open projection
@@ -24,8 +25,8 @@ Host endpoint independently validates the exact current project grant before
 and after a catalog read. This contract does not itself fetch, send, store, or
 open a file.
 
-`replay-transport.ts` is the constrained source-only client for that future
-Host integration. It has no generic command method: callers may list one exact
+`replay-transport.ts` is the constrained client for the Host integration. It
+has no generic command method: callers may list one exact
 project/grant or open one exact binding. It posts only to
 `/api/checkpoint-replay` with `mode: same-origin`, same-origin credentials,
 redirects disabled, and cache disabled. Responses require JSON content type,
@@ -33,9 +34,10 @@ are read as strict UTF-8 through a 520-KiB streaming cap, must echo the unique
 request ID, and then pass the contract decoder. Host error payloads contain a
 closed code only; user-visible messages are controlled locally.
 
-The transport is now imported by the browser application through a separate
-read-only state/view boundary. The matching Host endpoint remains an optional
-injection: it is loopback-only, uses the existing
+The transport is imported by the browser application through a separate
+read-only state/view boundary. The matching Host endpoint accepts an optional
+catalog for tests and alternate callers; the default local runtime injects one
+from a fixed private Host subdirectory. The endpoint is loopback-only, uses the existing
 Host/Origin/JSON/HttpOnly capability-cookie/body-bound gates, and returns
 `STORE_UNAVAILABLE` when no Host-owned catalog exists. Transport unit tests
 replace `fetch`; only Host integration tests open a local loopback socket.
@@ -46,14 +48,19 @@ discard it. List/open responses require the current project/grant/generation;
 the full session/checkpoint/digest binding is reconstructed from the strictly
 decoded in-memory catalog, never from DOM attributes. Refresh immediately
 clears previously opened sensitive content, and stale concurrent responses are
-ignored.
+ignored. A closed renderer-memory filter can show all, complete, partial, or
+interrupted catalog entries without issuing another Host request. It survives a
+refresh within the exact project/grant, resets on a scope change, treats forged
+values as `all`, and permits open only from the currently represented filtered
+list.
 
 `replay-browser-view.ts` exposes only explicit user-triggered list/open
 controls. The DOM carries one opaque checkpoint ID for selection, while the
 digest and grant stay in memory. Opening requires a sensitive-content
 confirmation. The opened projection uses text nodes and fixed false capability
 attributes; it has no resume, delete, export, approval, send, model, tool, or
-workspace operation.
+workspace operation. Filter controls carry only a fixed enum; they do not carry
+path, grant, digest, session authority, or sensitive message content.
 
 The GUI build has an explicit browser-safe allowlist for replay contract,
 transport, browser state, and browser view. The older

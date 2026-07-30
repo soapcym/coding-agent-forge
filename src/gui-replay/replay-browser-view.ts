@@ -1,8 +1,10 @@
 import type { UiNode } from "../gui-prototype/view.js";
 import type {
+  GuiCheckpointReplayCatalogFilter,
   GuiCheckpointReplayBrowserErrorCode,
   GuiCheckpointReplayBrowserState,
 } from "./replay-browser-state.js";
+import { selectGuiCheckpointReplayCatalogSessions } from "./replay-browser-state.js";
 import type {
   GuiCheckpointReplayContextBoundary,
   GuiCheckpointReplayMessage,
@@ -109,7 +111,14 @@ export function renderGuiCheckpointReplayBrowserPanel(
           ]
         : []),
       ...(state.catalog
-        ? [renderCatalog(state.catalog.sessions, busy)]
+        ? [
+            renderCatalog(
+              selectGuiCheckpointReplayCatalogSessions(state),
+              state.catalog.sessions.length,
+              state.catalogFilter,
+              busy,
+            ),
+          ]
         : state.status === "idle"
           ? [
               node("p", {
@@ -133,6 +142,8 @@ export function renderGuiCheckpointReplayBrowserPanel(
 
 function renderCatalog(
   sessions: readonly GuiCheckpointSessionSummary[],
+  totalSessions: number,
+  filter: GuiCheckpointReplayCatalogFilter,
   busy: boolean,
 ): UiNode {
   return node("section", {
@@ -142,13 +153,28 @@ function renderCatalog(
     },
     children: [
       node("h3", { text: "Checkpoint sessions" }),
-      ...(sessions.length === 0
+      renderCatalogFilters(filter, busy),
+      node("p", {
+        attrs: {
+          class: "replay-catalog-filter-status",
+          role: "status",
+        },
+        text: `显示 ${sessions.length} / ${totalSessions} 个 session`,
+      }),
+      ...(totalSessions === 0
         ? [
             node("p", {
               attrs: { class: "replay-browser-status" },
               text: "当前项目没有可打开的 checkpoint。",
             }),
           ]
+        : sessions.length === 0
+          ? [
+              node("p", {
+                attrs: { class: "replay-browser-status" },
+                text: "当前筛选条件没有匹配的 checkpoint session。",
+              }),
+            ]
         : [
             node("ul", {
               attrs: { class: "replay-catalog-list" },
@@ -158,6 +184,45 @@ function renderCatalog(
             }),
           ]),
     ],
+  });
+}
+
+function renderCatalogFilters(
+  current: GuiCheckpointReplayCatalogFilter,
+  busy: boolean,
+): UiNode {
+  const choices: readonly [
+    GuiCheckpointReplayCatalogFilter,
+    string,
+  ][] = [
+    ["all", "全部"],
+    ["complete", "完整"],
+    ["partial", "部分"],
+    ["interrupted", "中断"],
+  ];
+  return node("div", {
+    attrs: {
+      class: "replay-catalog-filters",
+      role: "group",
+      "aria-label": "筛选 checkpoint sessions",
+    },
+    children: choices.map(([value, label]) =>
+      node("button", {
+        attrs: {
+          type: "button",
+          class:
+            value === current
+              ? "replay-filter is-current"
+              : "replay-filter",
+          "data-action": "replay-filter",
+          "data-replay-filter-value": value,
+          "data-focus-key": `replay-filter-${value}`,
+          "aria-pressed": value === current ? "true" : "false",
+          ...(busy ? { disabled: "" } : {}),
+        },
+        text: label,
+      }),
+    ),
   });
 }
 
