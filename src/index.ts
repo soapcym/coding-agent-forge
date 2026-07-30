@@ -261,6 +261,10 @@ export type {
   SessionCheckpointWriteResult,
   StoredSessionCheckpointSummary,
 } from "./persistence/file-session-checkpoint-store.js";
+export {
+  GUI_REPLAY_PRESENTATION_VERSION,
+  renderSessionCheckpointReplay,
+} from "./gui-replay/replay-view.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
