@@ -3,8 +3,9 @@
 ## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
 
 - Status: terminal planning boundary reached after local main `116fab9`.
-  `feature_list.json` contains 43 features and no status other than `done`;
-  this is not a claim that all future G5–G7 product scope is implemented.
+  Before this audit record, `feature_list.json` contained 43 named delivery
+  features and no status other than `done`; this is not a claim that all future
+  G5–G7 product scope is implemented.
 - Completed pre-Context/Resume work now includes strict checkpoint contract and
   store, Host catalog/endpoint/default runtime, explicit read-only browser
   list/filter/open, renderer-memory display preferences, G4 approval, G3

@@ -824,8 +824,9 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 
 ### 剩余 Roadmap 的依赖与授权停止边界
 
-- 当前 `feature_list.json` 的 43 个已命名条目均为 `done`，但这只表示已定义的
-  local milestone 已完成，不表示未来 G5–G7 产品范围自动完成或获得授权。
+- 本次 audit 记录加入前，`feature_list.json` 的 43 个已命名 delivery 条目均为
+  `done`，但这只表示已定义的 local milestone 已完成，不表示未来 G5–G7 产品
+  范围自动完成或获得授权。
 - GUI 与 TUI Roadmap 都明确把 Session checkpoint writer、共享 settings
   business schema/migration/concurrent write、Core-owned session delete 与
   executable cross-process resume 推迟到未来 Context/Resume Core。GUI 不能自行

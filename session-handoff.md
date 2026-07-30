@@ -2,7 +2,7 @@
 
 ## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
 
-- Local main reached `116fab9` with all 43 currently tracked features marked
+- Local main reached `116fab9` with all 43 pre-audit delivery features marked
   `done`; the protected untracked Action Roadmap remains unchanged at SHA-256
   `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
 - Do not interpret an empty tracker queue as permission to invent the remaining
