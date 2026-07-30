@@ -1,5 +1,27 @@
 # Session Handoff
 
+## GUI G5 Host-only Checkpoint Replay Catalog — 2026-07-31
+
+- Branch `codex/gui-g5-host-replay-catalog` starts from local main `87eeb39`;
+  implementation commit `8e2a35a` adds a new Host-only module, its boundary
+  document/test, and public source exports.
+- API is `listSessions`, `openReplay`, `close`. Exact project/session/
+  checkpoint/digest binds a stale selection but is not authorization; future
+  local Core wiring must revalidate current project grant first.
+- Safe projection strips storage paths, trajectory handles, recovery handles
+  and raw integrity, while keeping bounded sensitive-possible message evidence.
+  It cannot execute model/tool/workspace, resume, delete or export.
+- Verification passes: focused 3 files / 47; full `./init.sh` 33 files / 434
+  plus FakeModel demo; GUI build zero asset diff; independent catalog/store/
+  approval 4 files / 68; diff/scope/protected-file and harness 100/100.
+  No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `87eeb39` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Do not wire HTTP/browser before a separate strict transport review. Session
+  checkpoint creation, executable resume, delete/export, settings persistence,
+  Electron, external network and live provider remain absent.
+
 ## GUI G5 Renderer-only Display Preferences — 2026-07-31
 
 - Branch `codex/gui-g5-renderer-display-preferences` starts from local main

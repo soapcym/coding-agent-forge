@@ -1,5 +1,35 @@
 # Session Progress Log
 
+## GUI G5 Host-only Checkpoint Replay Catalog — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-host-replay-catalog`,
+  based on local `main` `87eeb39`; implementation commit `8e2a35a`.
+- Added a standalone Host-owned list/open catalog over the sealed file store.
+  List groups newest-first metadata into one latest exact binding per session
+  without message content or paths. Open requires the exact project/session/
+  checkpoint/SHA-256 digest and rechecks it after the store validates the file.
+- Open projection contains bounded messages/context/issues and run stop/evidence
+  availability, but strips `trajectoryRunId`, recovery candidate/source handles,
+  raw integrity envelope and storage paths. Recovery is count-only,
+  non-executable and fresh-only; diff is explicitly unavailable; model/tool/
+  workspace/resume/delete/export capabilities are all false.
+- Digest is only a stale-data binding, never authorization. The catalog is
+  Host-only and future runtime wiring must independently validate the current
+  project grant before list/open. It currently is not imported by
+  `local-core-host`, HTTP, transport, browser, Session/Event, approval or
+  trajectory code.
+- Review hardened re-open clone evidence, exact prototype/API checks, invalid
+  list IDs and authorization wording. Final review found no remaining
+  P0/P1/P2/P3.
+- Node 20.19.5 focused check plus 3 files / 47 tests pass. Full `./init.sh`
+  passes typecheck, 33 files / 434 deterministic offline tests and FakeModel
+  demo; GUI build has zero asset diff. Independent store/catalog/Approval Core
+  gate passes 4 files / 68 tests; restricted first run hit only the known
+  loopback `listen EPERM`.
+- Diff/capability/shared-hotspot/protected-roadmap and harness 100/100 gates
+  pass. There is still no Session writer, runtime/HTTP/browser wiring,
+  executable resume, delete/export, Electron, external network or live provider.
+
 ## GUI G5 Renderer-only Display Preferences — 2026-07-31
 
 - Status: complete on isolated branch

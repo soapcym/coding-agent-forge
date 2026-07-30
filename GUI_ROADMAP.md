@@ -568,8 +568,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
-完成。以上里程碑均尚未接入 Session、Host runtime、transport、browser app
-或任何 live runtime。
+完成，Host-only checkpoint list/open catalog 也已完成。以上里程碑均尚未接入
+Session、local Core runtime、transport、browser app 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -651,6 +651,26 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
   browser byte counter 与诊断/version-order 问题，最终无剩余 P0/P1/P2/P3。
 - persistence/migration/atomic write/concurrent window merge、settings 页面与共享
   business schema 仍等待未来独立 Core/Host review。
+
+### Host-only checkpoint replay catalog 证据与边界
+
+- 新增独立 `HostCheckpointReplayCatalog`，受信 Host 传入私有 store root；list
+  按 newest-first 汇总为每个 session 一个最新 project/session/checkpoint/digest
+  binding，不返回 message 或 path。
+- open 只接受精确闭合 request，store 重新验证文件/权限/上限/schema/reference/
+  integrity 后再比对完整 binding。digest 仅防 stale selection，不是 MAC、grant
+  或 authorization；未来 runtime 必须先重校验 current project grant。
+- GUI-safe projection 保留有界 sensitive-possible message/context/issue 与 run
+  stop/evidence availability，但移除 trajectory handle、recovery candidate/source
+  handle、raw integrity 和 storage path。recovery 只返回 count 与 fixed blocked/
+  fresh-only 要求；model/tool/workspace/resume/delete/export 固定 false。
+- public API 只有 `listSessions`、`openReplay`、`close`，没有 write/delete/
+  export/resume/approval/grant/trajectory 操作。当前未被 `local-core-host`、HTTP、
+  transport、browser、Session/Event、approval 或 trajectory 导入。
+- Node 20.19.5 focused gate 通过 3 files / 47 tests；`./init.sh` 通过 typecheck、
+  33 files / 434 deterministic offline tests 与 FakeModel demo；GUI build 无
+  asset diff；独立 store/catalog/Approval Core gate 通过 4 files / 68 tests。
+  复核最终无剩余 P0/P1/P2/P3。
 
 ### 前置依赖
 
