@@ -698,21 +698,36 @@ G3 adds no edit, approval, Shell, Git, resume, Electron, provider, or network
 capability. Tool/trajectory inspection and write-triggered Repo Map/file-tree
 invalidation remain future work.
 
-## Renderer-only G4 approval presentation prework
+## G4 approval presentation and end-to-end wiring
 
-GUI Roadmap G4 now has a separate source-only presentation layer under
-`src/gui-approval`. It models `pending`, `approved`, `denied`, `expired`, and
-`revoked` as Core-owned facts, renders system-distinguished inert cards, and
-provides deterministic FakeModel fixtures. Current schema-v1 approval events
-can be adapted for display, but their free-form summary is withheld from the G4
-card and unavailable digest/expiry/grant fields remain explicit Approval Core
-v2 placeholders.
+GUI Roadmap G4 has a browser-safe presentation and transport layer under
+`src/gui-approval`. It models `pending`, `approved`, `denied`, `cancelled`,
+`withdrawn`, `expired`, and `revoked` as Core-owned facts, renders
+system-distinguished cards, and provides deterministic FakeModel fixtures.
+Current schema-v1 approval events remain display-only: their free-form summary
+is withheld and unavailable digest/expiry/grant fields remain explicit
+Approval Core v2 placeholders.
 
-This prework is intentionally not wired into the current browser bundle,
-transport, Host, or generated GUI assets. It has no approval response command,
-write action, persistence, Node/Electron API, filesystem location, raw tool
-input/output, provider state, or network capability. Pending fixture controls
-are disabled and carry no action identifier. Real allow/deny/cancel or limited
-session-grant behavior still requires a separately reviewed Approval Core v2
-and Host integration that validates the exact request/session/run/digest and
-keeps execution authority in Core.
+G4 end-to-end wiring now compiles this layer into the local browser bundle and
+feeds it only a Host-produced path-free Approval Core v2 projection. The
+renderer gets opaque binding IDs, call/policy digests, expiry, tool category,
+lifecycle state, and revocation-only handles. Grant cards expose only short
+call/policy digest prefixes so same-tool exact-input grants are distinguishable;
+the renderer gets no raw summary/tool
+input/output, filesystem location, provider state, internal authorization ID,
+Node/Electron API, or external endpoint.
+
+The fixed same-origin transport exposes no generic decision API. Separate
+allow-once, fixed five-minute exact-input session allow, deny, exact-run cancel,
+and revocation commands echo the complete approval/session/run/tool-call/
+digest/expiry binding. `/api/approval` rejects trusted management commands from
+renderer traffic. Host revalidates project grant and lifecycle before
+resolution, then the existing ToolRegistry rechecks current policy, trusted
+preflight, authorization, abort state, and protected tool rules immediately
+before handler entry. `approved` remains an approval fact, never a claim that
+the handler completed; cancel remains a request until the Core event stream
+reports the run terminal state. Failed or inconsistent projections disable all
+controls, and an authoritative snapshot that omits a pending request withdraws
+its old buttons immediately. The default GUI Host still registers only read-only
+tools; ask/write behavior is exercised through deterministic offline injected
+tools rather than adding GUI write authority.

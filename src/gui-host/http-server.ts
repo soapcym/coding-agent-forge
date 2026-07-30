@@ -141,7 +141,7 @@ async function handleRequest(
     url.pathname === "/api/inspector"
       ? await options.inspector!.execute(parsed)
       : url.pathname === "/api/approval"
-        ? await options.host.executeApproval(parsed)
+        ? await options.host.executeGuiApproval(parsed)
         : await options.host.execute(parsed),
   );
 }

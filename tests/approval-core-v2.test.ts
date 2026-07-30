@@ -12,6 +12,7 @@ import {
   decodeApprovalCoreCommand,
   decodeApprovalCoreResponse,
   type ApprovalCoreCommand,
+  type ApprovalCoreDecision,
   type ApprovalCorePendingRequest,
 } from "../src/approval/approval-contract.js";
 import {
@@ -22,6 +23,7 @@ import type {
   ModelAdapter,
   ModelCallOptions,
 } from "../src/models/model.js";
+import { FakeModel } from "../src/models/fake-model.js";
 import type { ModelResponse } from "../src/core/types.js";
 import {
   GUI_CORE_SCHEMA_VERSION,
@@ -95,7 +97,7 @@ function approvalContext(
 
 function resolveCommand(
   pending: ApprovalCorePendingRequest,
-  decision: "allow_once" | "allow_session" | "deny",
+  decision: ApprovalCoreDecision,
 ): Extract<ApprovalCoreCommand, { command: "resolve_approval" }> {
   return {
     schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
@@ -174,7 +176,7 @@ describe("Approval Core v2 contract", () => {
       reason: "workspace_write",
       requestedAt: "2026-07-30T00:00:00.000Z",
       expiresAt: "2026-07-30T00:05:00.000Z",
-      choices: ["allow_once", "allow_session", "deny"],
+      choices: ["allow_once", "allow_session", "deny", "cancel"],
     };
     expect(() =>
       decodeApprovalCoreCommand({
@@ -188,6 +190,58 @@ describe("Approval Core v2 contract", () => {
         grantDurationMs: FIVE_MINUTES,
       }),
     ).toThrowError(/invalid|extra/u);
+    const guiAllow = {
+      schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+      requestId: "gui-allow",
+      projectId: "project",
+      grantId: "grant",
+      sessionId: "session",
+      command: "gui_allow_approval",
+      approvalId: pending.approvalId,
+      runId: pending.runId,
+      toolCallId: pending.toolCallId,
+      callDigest: pending.callDigest,
+      policyDigest: pending.policyDigest,
+      requestExpiresAt: pending.expiresAt,
+      allowMode: "once",
+    };
+    expect(decodeApprovalCoreCommand(guiAllow)).toEqual(guiAllow);
+    expect(() =>
+      decodeApprovalCoreCommand({
+        ...guiAllow,
+        allowMode: "session",
+        grantDurationMs:
+          APPROVAL_CORE_LIMITS.allowedGrantDurationsMs[2],
+      }),
+    ).toThrowError(/invalid|extra/u);
+    expect(() =>
+      decodeApprovalCoreCommand({
+        ...guiAllow,
+        path: "/renderer-path-forbidden",
+      }),
+    ).toThrowError(/invalid|extra/u);
+    expect(() =>
+      decodeApprovalCoreCommand({
+        ...guiAllow,
+        policyDigest: undefined,
+      }),
+    ).toThrowError(/invalid|extra/u);
+    expect(
+      decodeApprovalCoreCommand({
+        schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+        requestId: "gui-cancel",
+        projectId: "project",
+        grantId: "grant",
+        sessionId: "session",
+        command: "gui_cancel_approval",
+        approvalId: pending.approvalId,
+        runId: pending.runId,
+        toolCallId: pending.toolCallId,
+        callDigest: pending.callDigest,
+        policyDigest: pending.policyDigest,
+        requestExpiresAt: pending.expiresAt,
+      }),
+    ).toMatchObject({ command: "gui_cancel_approval" });
 
     expect(
       decodeApprovalCoreResponse({
@@ -1142,6 +1196,307 @@ describe("Local GUI Host Approval Core v2", () => {
     await store.close();
   });
 
+  it("projects no renderer paths and executes only exact GUI allow/deny/cancel commands", async () => {
+    const root = await mkdtemp(join(tmpdir(), "studyai-g4-gui-wire-"));
+    const workspace = join(root, "workspace");
+    await mkdir(workspace);
+    const store = await ProjectGrantStore.create();
+    const execute = vi.fn(async () => ({ output: "executed" }));
+    const fakeModel = new FakeModel([
+      fakeWriteResponse(),
+      { content: "deny observed", toolCalls: [] },
+      fakeWriteResponse(),
+      { content: "allow observed", toolCalls: [] },
+      fakeWriteResponse(),
+      { content: "cancel must stop before this", toolCalls: [] },
+    ]);
+    const host = new LocalGuiCoreHost({
+      grantStore: store,
+      directoryPicker: new FixedDirectoryPicker(workspace),
+      sessionFactory: approvalSessionFactory(execute, fakeModel),
+    });
+    const granted = await successfulCore(
+      host,
+      coreCommand("gui-grant", { command: "request_project_grant" }),
+    );
+    if (granted.kind !== "project_granted") {
+      throw new Error("Expected a project grant.");
+    }
+    const created = await successfulCore(
+      host,
+      coreCommand("gui-session", {
+        command: "create_session",
+        projectId: granted.project.projectId,
+        grantId: granted.project.grantId,
+      }),
+    );
+    if (created.kind !== "session_created") {
+      throw new Error("Expected a session.");
+    }
+    const binding = {
+      projectId: granted.project.projectId,
+      grantId: granted.project.grantId,
+      sessionId: created.session.sessionId,
+    };
+
+    await successfulCore(
+      host,
+      coreCommand("gui-deny-task", {
+        command: "submit_task",
+        ...binding,
+        task: "deny exact fixture",
+      }),
+    );
+    const corePending = await waitForHostPending(host, binding);
+    const safeState = await successfulApproval(
+      host,
+      approvalCommand("gui-safe-state", binding, {
+        command: "inspect_gui_approval_state",
+      }),
+    );
+    if (safeState.kind !== "gui_approval_state") {
+      throw new Error("Expected a renderer-safe approval state.");
+    }
+    const pending = safeState.state.pending[0]!;
+    expect(pending).toMatchObject({
+      approvalId: corePending.approvalId,
+      sessionId: binding.sessionId,
+      runId: corePending.runId,
+      toolCallId: corePending.toolCallId,
+      category: "other",
+      choices: ["allow_once", "allow_session", "deny", "cancel"],
+    });
+    expect(JSON.stringify(safeState)).not.toMatch(
+      /(?:one\.txt|workspace|summary|reason|callDigest.*path)/u,
+    );
+
+    const stale = await host.executeApproval(
+      approvalCommand("gui-stale", binding, {
+        command: "gui_allow_approval",
+        approvalId: pending.approvalId,
+        runId: pending.runId,
+        toolCallId: pending.toolCallId,
+        callDigest: "f".repeat(64),
+        policyDigest: pending.policyDigest,
+        requestExpiresAt: pending.expiresAt,
+        allowMode: "once",
+      }),
+    );
+    expect(stale).toMatchObject({
+      ok: false,
+      error: { code: "APPROVAL_STALE" },
+    });
+    expect((await approvalState(host, binding)).pending).toHaveLength(1);
+
+    await successfulApproval(
+      host,
+      approvalCommand("gui-deny", binding, {
+        command: "gui_deny_approval",
+        approvalId: pending.approvalId,
+        runId: pending.runId,
+        toolCallId: pending.toolCallId,
+        callDigest: pending.callDigest,
+        policyDigest: pending.policyDigest,
+        requestExpiresAt: pending.expiresAt,
+      }),
+    );
+    await waitForTerminal(host, binding, 1);
+    expect(execute).not.toHaveBeenCalled();
+
+    await successfulCore(
+      host,
+      coreCommand("gui-allow-task", {
+        command: "submit_task",
+        ...binding,
+        task: "allow exact fixture",
+      }),
+    );
+    const allowPending = await waitForHostPending(host, binding);
+    const allowed = await successfulApproval(
+      host,
+      approvalCommand("gui-allow", binding, {
+        command: "gui_allow_approval",
+        approvalId: allowPending.approvalId,
+        runId: allowPending.runId,
+        toolCallId: allowPending.toolCallId,
+        callDigest: allowPending.callDigest,
+        policyDigest: allowPending.policyDigest,
+        requestExpiresAt: allowPending.expiresAt,
+        allowMode: "session",
+        grantDurationMs: FIVE_MINUTES,
+      }),
+    );
+    expect(allowed).toMatchObject({
+      kind: "gui_approval_resolved",
+      decision: "allow_session",
+      grant: { status: "active" },
+    });
+    await waitForTerminal(host, binding, 2);
+    expect(execute).toHaveBeenCalledTimes(1);
+    if (
+      allowed.kind !== "gui_approval_resolved" ||
+      !allowed.grant
+    ) {
+      throw new Error("Expected a safe session grant projection.");
+    }
+    const trustedState = await approvalState(host, binding);
+    expect(trustedState.grants).toHaveLength(1);
+    expect(allowed.grant.revocationId).not.toBe(
+      trustedState.grants[0]!.sessionGrantId,
+    );
+    await successfulApproval(
+      host,
+      approvalCommand("gui-revoke", binding, {
+        command: "gui_revoke_session_grant",
+        revocationId: allowed.grant.revocationId,
+      }),
+    );
+
+    await successfulCore(
+      host,
+      coreCommand("gui-cancel-task", {
+        command: "submit_task",
+        ...binding,
+        task: "cancel exact fixture",
+      }),
+    );
+    const cancelPending = await waitForHostPending(host, binding);
+    const cancelled = await successfulApproval(
+      host,
+      approvalCommand("gui-cancel", binding, {
+        command: "gui_cancel_approval",
+        approvalId: cancelPending.approvalId,
+        runId: cancelPending.runId,
+        toolCallId: cancelPending.toolCallId,
+        callDigest: cancelPending.callDigest,
+        policyDigest: cancelPending.policyDigest,
+        requestExpiresAt: cancelPending.expiresAt,
+      }),
+    );
+    expect(cancelled).toMatchObject({
+      kind: "gui_approval_resolved",
+      decision: "cancel",
+    });
+    await waitForTerminal(host, binding, 3);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const events = await successfulCore(
+      host,
+      coreCommand("gui-cancel-events", {
+        command: "poll_events",
+        ...binding,
+        afterSequence: -1,
+      }),
+    );
+    expect(
+      events.kind === "events" &&
+        events.events.some((event) => event.type === "run_cancelled"),
+    ).toBe(true);
+
+    host.close();
+    await store.close();
+  });
+
+  it("rejects expired GUI responses and a project grant revoked during approval wait", async () => {
+    const root = await mkdtemp(join(tmpdir(), "studyai-g4-gui-expiry-"));
+    const workspace = join(root, "workspace");
+    await mkdir(workspace);
+    const store = await ProjectGrantStore.create();
+    const execute = vi.fn(async () => ({ output: "must-not-run" }));
+    let now = new Date("2026-07-30T00:00:00.000Z");
+    const host = new LocalGuiCoreHost({
+      grantStore: store,
+      directoryPicker: new FixedDirectoryPicker(workspace),
+      sessionFactory: approvalSessionFactory(execute),
+      approvalNowFactory: () => new Date(now),
+    });
+    const granted = await successfulCore(
+      host,
+      coreCommand("expiry-grant", {
+        command: "request_project_grant",
+      }),
+    );
+    if (granted.kind !== "project_granted") {
+      throw new Error("Expected a project grant.");
+    }
+    const created = await successfulCore(
+      host,
+      coreCommand("expiry-session", {
+        command: "create_session",
+        projectId: granted.project.projectId,
+        grantId: granted.project.grantId,
+      }),
+    );
+    if (created.kind !== "session_created") {
+      throw new Error("Expected a session.");
+    }
+    const binding = {
+      projectId: granted.project.projectId,
+      grantId: granted.project.grantId,
+      sessionId: created.session.sessionId,
+    };
+
+    await successfulCore(
+      host,
+      coreCommand("expiry-task", {
+        command: "submit_task",
+        ...binding,
+        task: "expire approval",
+      }),
+    );
+    const expired = await waitForHostPending(host, binding);
+    now = new Date("2026-07-30T00:06:00.000Z");
+    await expect(
+      host.executeApproval(
+        approvalCommand("expired-answer", binding, {
+          command: "gui_allow_approval",
+          approvalId: expired.approvalId,
+          runId: expired.runId,
+          toolCallId: expired.toolCallId,
+          callDigest: expired.callDigest,
+          policyDigest: expired.policyDigest,
+          requestExpiresAt: expired.expiresAt,
+          allowMode: "once",
+        }),
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "APPROVAL_EXPIRED" },
+    });
+    await waitForTerminal(host, binding, 1);
+    expect(execute).not.toHaveBeenCalled();
+
+    now = new Date("2026-07-30T00:07:00.000Z");
+    await successfulCore(
+      host,
+      coreCommand("revoked-project-task", {
+        command: "submit_task",
+        ...binding,
+        task: "revoke project grant",
+      }),
+    );
+    const revoked = await waitForHostPending(host, binding);
+    await store.revoke(binding.grantId);
+    await expect(
+      host.executeApproval(
+        approvalCommand("revoked-project-answer", binding, {
+          command: "gui_deny_approval",
+          approvalId: revoked.approvalId,
+          runId: revoked.runId,
+          toolCallId: revoked.toolCallId,
+          callDigest: revoked.callDigest,
+          policyDigest: revoked.policyDigest,
+          requestExpiresAt: revoked.expiresAt,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "GRANT_REVOKED" },
+    });
+    expect(execute).not.toHaveBeenCalled();
+    host.close();
+    await store.close();
+  });
+
   it("does not start a run when Host close wins a delayed grant-resolution race", async () => {
     const root = await mkdtemp(join(tmpdir(), "studyai-g4-race-"));
     const workspace = join(root, "workspace");
@@ -1233,7 +1588,7 @@ describe("Local GUI Host Approval Core v2", () => {
             grantId: "grant-forged",
             sessionId: "session-forged",
           },
-          { command: "inspect_approval_state" },
+          { command: "inspect_gui_approval_state" },
         ),
       ),
     });
@@ -1242,6 +1597,31 @@ describe("Local GUI Host Approval Core v2", () => {
     ).toMatchObject({
       ok: false,
       error: { code: "PROJECT_NOT_FOUND" },
+    });
+    const trustedCommand = await fetch(`${server.origin}/api/approval`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: server.origin,
+        Cookie: cookie,
+      },
+      body: JSON.stringify(
+        approvalCommand(
+          "trusted-command-blocked",
+          {
+            projectId: "project-forged",
+            grantId: "grant-forged",
+            sessionId: "session-forged",
+          },
+          { command: "inspect_approval_state" },
+        ),
+      ),
+    });
+    expect(
+      decodeApprovalCoreResponse(await trustedCommand.json()),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "UNKNOWN_COMMAND" },
     });
     const closing = server.close();
     await expect(
@@ -1294,6 +1674,19 @@ function deferred<T>() {
     reject = rejectPromise;
   });
   return { promise, resolve, reject };
+}
+
+function fakeWriteResponse(): ModelResponse {
+  return {
+    content: "request exact write",
+    toolCalls: [
+      {
+        id: "provider-private-id",
+        name: "write_fixture",
+        input: { path: "one.txt", content: "same" },
+      },
+    ],
+  };
 }
 
 class ExactApprovalModel implements ModelAdapter {

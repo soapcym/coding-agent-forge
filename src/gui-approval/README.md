@@ -1,51 +1,65 @@
-# G4 renderer-only approval presentation
+# G4 renderer approval integration
 
-This directory is a pure browser-safe presentation layer. It is intentionally
-outside `src/gui-prototype`, so the current G1B/G2/G3 browser bundle and its
-committed generated assets remain unchanged until Approval Core v2 and its Host
-transport are reviewed together.
+This directory is the browser-safe presentation and transport adapter for
+Approval Core schema version 2. It is compiled into the local Web renderer, but
+it owns no approval or execution authority.
 
 ## Public integration surface
 
-- `approval-types.ts` defines the safe `ApprovalCardModel`, five explicit
-  lifecycle states, opaque request binding, and feature-gated Core fields.
-- `approval-state.ts` adapts current schema-v1 approval events into display-only
-  cards and applies later projections only when session, run, approval,
-  tool-call, and available parameter-digest bindings remain compatible.
-- `approval-card.ts` returns inert `UiNode` cards. Pending fixture buttons are
-  disabled and have no action attribute or transport callback.
-- `approval-fixtures.ts` provides deterministic FakeModel cards for
-  `pending`, `approved`, `denied`, `expired`, and `revoked`.
+- `approval-types.ts` defines bounded card/grant view models, exact opaque
+  response bindings, and explicit pending/approved/denied/cancelled/withdrawn/
+  expired/revoked states.
+- `approval-state.ts` maps only the Host-produced GUI-safe projection into the
+  existing approval cards. It rejects identity/digest/policy/expiry
+  downgrades or changes and keeps user-visible issues bounded.
+- `approval-card.ts` produces system-distinguished `UiNode` cards. Active
+  controls look up the current in-memory Core v2 binding; DOM data attributes
+  do not carry authoritative digests or grant authorization.
+- `approval-transport.ts` has no generic command API. It can only inspect the
+  safe projection, send an exact allow-once / five-minute session allow / deny
+  / cancel answer, or revoke a grant with a revocation-only handle.
+- `approval-fixtures.ts` remains deterministic FakeModel presentation
+  coverage.
 
-Current schema-v1 events do not expose the parameter digest, expiry, grant
-scope, structured risk, or a GUI response command. The adapter therefore marks
-those fields unavailable, withholds the existing free-form approval summary
-from the G4 card, and disables every decision control. An `approved` state is
-rendered only as a Core fact and never as proof that the tool executed.
+The Host strips Core `summary` and `reason` before the projection crosses the
+renderer boundary because those strings can contain paths or tool input.
+Cards receive only opaque project/session/run/approval/tool-call identifiers,
+tool category/name, call and policy digests, timestamps, lifecycle state, and a
+revocation-only handle. Grant cards retain safe call/policy digests only to
+disambiguate same-tool exact-input grants. They receive no filesystem path, raw tool input/output,
+provider state, internal session-grant authorization ID, Node/Electron API, or
+external network endpoint.
 
-## Approval Core v2 integration boundary
+## Authority and lifecycle
 
-A future Host/Core change may map a strictly decoded safe projection into
-`ApprovalCardModel`. It must supply Core-owned lifecycle state and bind the
-opaque approval, tool-call, session, and run IDs; when available, the parameter
-digest may upgrade a v1 placeholder but can never be removed or changed by a
-later projection.
+The HTTP `/api/approval` boundary accepts only renderer-safe `gui_*` commands;
+trusted inspection, generic resolution, session close, and internal grant IDs
+remain process-local Host/Core APIs. Every answer echoes the current approval,
+session, run, safe tool-call, exact call/policy digests, and request expiry.
+Host revalidates the project grant and session/Host liveness before resolving.
+ToolRegistry then rechecks the current policy, trusted tool preflight, project
+grant, authorization liveness, cancellation, and exact-input binding
+immediately before entering a handler.
 
-The future decision transport is deliberately absent here. Enabling allow,
-deny, cancel, or limited session-grant actions requires a separate reviewed
-Host/Core change that validates the exact binding, expiry, policy, and grant
-authority before executing anything. The renderer must still receive no
-filesystem locations, raw tool arguments/results, provider state, reusable
-grant token, Node/Electron privilege, or network authority.
+Cancel is distinct from deny: deny rejects only the exact tool call, while
+cancel rejects it and aborts the exact currently active run in the same
+JavaScript turn. A stale or mismatched run cannot be cancelled through this
+command.
 
 Lifecycle updates are monotonic:
 
 ```text
-pending -> approved | denied | expired | revoked
+pending -> approved | denied | cancelled | withdrawn | expired | revoked
 approved -> expired | revoked
-denied | expired | revoked -> terminal
+denied | cancelled | withdrawn | expired | revoked -> terminal
 ```
 
-Refresh may begin from any Core-reported state. A conflicting identity,
-available digest, or terminal rollback is retained as an explicit renderer
-issue and does not replace the existing card.
+`approved` means only that Core accepted the approval choice. Handler
+completion or failure remains an independent Core event. Likewise, a cancel
+response means the approval was denied and a run cancellation was requested;
+the run terminal state still comes from Core events. Transport/schema failures
+disable every decision and revocation control, and a current safe snapshot that
+omits a previously pending approval withdraws the stale controls immediately.
+Retry and recovery
+runs stay `fresh_only`; renderer state and session-grant records are
+process-local and never replay old tool calls or approvals.

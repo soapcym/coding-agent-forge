@@ -5,6 +5,8 @@ export type ApprovalCardState =
   | "pending"
   | "approved"
   | "denied"
+  | "cancelled"
+  | "withdrawn"
   | "expired"
   | "revoked";
 
@@ -20,11 +22,27 @@ export interface ApprovalCardBinding {
   sessionId: string;
   runId: string;
   parameterDigest: ApprovalCoreField<string>;
+  policyDigest: ApprovalCoreField<string>;
+  requestExpiresAt: ApprovalCoreField<string>;
+}
+
+export interface ApprovalActionBinding {
+  approvalId: string;
+  sessionId: string;
+  runId: string;
+  toolCallId: string;
+  toolName: string;
+  callDigest: string;
+  policyDigest: string;
+  requestExpiresAt: string;
 }
 
 export interface ApprovalCardModel {
   presentationVersion: typeof GUI_APPROVAL_PRESENTATION_VERSION;
-  source: "core_v1_adapter" | "fake_model_core_v2_fixture";
+  source:
+    | "core_v1_adapter"
+    | "core_v2_projection"
+    | "fake_model_core_v2_fixture";
   state: ApprovalCardState;
   category: ApprovalCardCategory;
   toolLabel: string;
@@ -35,7 +53,21 @@ export interface ApprovalCardModel {
   binding: ApprovalCardBinding;
   expiresAt: ApprovalCoreField<string>;
   grantScope: ApprovalCoreField<string>;
-  coreV2Gate: "unavailable" | "fixture_only";
+  coreV2Gate: "unavailable" | "active" | "fixture_only";
+}
+
+export interface ApprovalGrantModel {
+  revocationId: string;
+  sessionId: string;
+  toolLabel: string;
+  category: ApprovalCardCategory;
+  callDigest: string;
+  policyDigest: string;
+  scopeLabel: string;
+  createdAt: string;
+  expiresAt: string;
+  status: "active" | "revoked" | "expired";
+  terminalReason?: "user_revoked" | "expired" | "session_closed" | "host_closed";
 }
 
 export interface ApprovalStateIssue {
@@ -44,11 +76,16 @@ export interface ApprovalStateIssue {
     | "IDENTITY_CONFLICT"
     | "INVALID_TRANSITION"
     | "ORPHANED_RESOLUTION"
-    | "PRESENTATION_MISMATCH";
+    | "PRESENTATION_MISMATCH"
+    | "STALE_PROJECTION";
   approvalKey: string;
 }
 
 export interface ApprovalRendererState {
   cards: readonly ApprovalCardModel[];
+  grants: readonly ApprovalGrantModel[];
   issues: readonly ApprovalStateIssue[];
+  busy: boolean;
+  lastObservedAt?: string;
+  error?: string;
 }

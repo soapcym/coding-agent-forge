@@ -30,6 +30,13 @@ export function createFakeModelApprovalFixtures(): FakeModelApprovalFixture[] {
     ),
     policyDeniedFixture(),
     fixture(
+      "write-cancelled",
+      "cancelled",
+      "write",
+      "apply_patch",
+      "Core 已拒绝本次工具调用并提交精确匹配的 run 取消请求。",
+    ),
+    fixture(
       "write-expired",
       "expired",
       "write",
@@ -93,6 +100,14 @@ function fixture(
         parameterDigest: {
           availability: "available",
           value: FIXTURE_DIGEST,
+        },
+        policyDigest: {
+          availability: "available",
+          value: "b".repeat(64),
+        },
+        requestExpiresAt: {
+          availability: "available",
+          value: "2030-01-01T00:00:00.000Z",
         },
       },
       expiresAt: {

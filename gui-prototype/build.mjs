@@ -1,29 +1,74 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join, relative } from "node:path";
+import { tmpdir } from "node:os";
 
 const root = process.cwd();
-execFileSync(
-  process.execPath,
-  [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.gui.json"],
-  { cwd: root, stdio: "inherit" },
-);
-
-const sourceDirectory = join(root, "src", "gui-prototype");
 const assetDirectory = join(root, "gui-prototype", "assets");
+const buildDirectory = mkdtempSync(join(tmpdir(), "studyai-gui-build-"));
+try {
+  execFileSync(
+    process.execPath,
+    [
+      join(root, "node_modules", "typescript", "bin", "tsc"),
+      "-p",
+      "tsconfig.gui.json",
+      "--outDir",
+      buildDirectory,
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
+
+  const outputNames = new Set();
+  for (const directory of [
+    join(buildDirectory, "gui-prototype"),
+    join(buildDirectory, "gui-approval"),
+    join(buildDirectory, "approval"),
+  ]) {
+    for (const name of readdirSync(directory).filter((entry) =>
+      entry.endsWith(".js")
+    )) {
+      const outputName = basename(name);
+      if (outputNames.has(outputName)) {
+        throw new Error(`Duplicate flattened GUI output: ${outputName}`);
+      }
+      outputNames.add(outputName);
+      const compiled = readFileSync(join(directory, name), "utf8")
+        .replaceAll("../gui-approval/", "./")
+        .replaceAll("../gui-prototype/", "./")
+        .replaceAll("../approval/", "./");
+      writeFileSync(join(assetDirectory, outputName), compiled, "utf8");
+    }
+  }
+  for (const name of readdirSync(assetDirectory)) {
+    if (name.endsWith(".js") && !outputNames.has(name)) {
+      unlinkSync(join(assetDirectory, name));
+    }
+  }
+} finally {
+  rmSync(buildDirectory, { recursive: true, force: true });
+}
+
+const sourceFiles = [
+  ...sourcePaths(join(root, "src", "gui-prototype")),
+  ...sourcePaths(join(root, "src", "gui-approval")),
+  join(root, "src", "approval", "approval-contract.ts"),
+];
 const hashes = Object.fromEntries(
-  readdirSync(sourceDirectory)
-    .filter((name) => name.endsWith(".ts"))
+  sourceFiles
     .sort()
-    .map((name) => [
-      name,
+    .map((path) => [
+      relative(join(root, "src"), path),
       createHash("sha256")
-        .update(readFileSync(join(sourceDirectory, name)))
+        .update(readFileSync(path))
         .digest("hex"),
     ]),
 );
@@ -47,3 +92,9 @@ writeFileSync(
   )}\n`,
   "utf8",
 );
+
+function sourcePaths(directory) {
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => join(directory, name));
+}

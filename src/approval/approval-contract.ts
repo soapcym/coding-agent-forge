@@ -26,7 +26,8 @@ export const APPROVAL_CORE_LIMITS = {
 export type ApprovalCoreDecision =
   | "allow_once"
   | "allow_session"
-  | "deny";
+  | "deny"
+  | "cancel";
 
 export type ApprovalCoreErrorCode =
   | "INVALID_REQUEST"
@@ -60,7 +61,7 @@ export interface ApprovalCorePendingRequest {
   reason: string;
   requestedAt: string;
   expiresAt: string;
-  choices: readonly ["allow_once", "allow_session", "deny"];
+  choices: readonly ["allow_once", "allow_session", "deny", "cancel"];
 }
 
 export type ApprovalCoreGrantStatus = "active" | "revoked" | "expired";
@@ -83,6 +84,52 @@ export interface ApprovalCoreState {
   closed: boolean;
   pending: ApprovalCorePendingRequest[];
   grants: ApprovalCoreSessionGrant[];
+}
+
+export type ApprovalGuiCategory = "write" | "command" | "other";
+
+/**
+ * Renderer-safe G4 projection. It deliberately omits the Core summary and
+ * reason because those strings may contain filesystem locations or tool input.
+ */
+export interface ApprovalGuiPendingRequest {
+  approvalId: string;
+  sessionId: string;
+  runId: string;
+  toolCallId: string;
+  toolName: string;
+  category: ApprovalGuiCategory;
+  callDigest: string;
+  policyDigest: string;
+  requestedAt: string;
+  expiresAt: string;
+  choices: readonly ["allow_once", "allow_session", "deny", "cancel"];
+}
+
+/**
+ * `revocationId` is accepted only by the revoke command. It is never accepted
+ * as approval authorization and therefore is not a reusable grant token.
+ */
+export interface ApprovalGuiSessionGrant {
+  revocationId: string;
+  sessionId: string;
+  toolName: string;
+  category: ApprovalGuiCategory;
+  callDigest: string;
+  policyDigest: string;
+  scope: "exact_input";
+  createdAt: string;
+  expiresAt: string;
+  status: ApprovalCoreGrantStatus;
+  terminalReason?: ApprovalCoreSessionGrant["terminalReason"];
+}
+
+export interface ApprovalGuiState {
+  sessionId: string;
+  closed: boolean;
+  observedAt: string;
+  pending: ApprovalGuiPendingRequest[];
+  grants: ApprovalGuiSessionGrant[];
 }
 
 interface ApprovalCoreCommandBase {
@@ -109,8 +156,35 @@ export type ApprovalCoreCommand =
       grantDurationMs?: number;
     })
   | (ApprovalCoreCommandBase & {
+      command: "inspect_gui_approval_state";
+    })
+  | (ApprovalCoreCommandBase & {
+      command: "gui_allow_approval";
+      approvalId: string;
+      runId: string;
+      toolCallId: string;
+      callDigest: string;
+      policyDigest: string;
+      requestExpiresAt: string;
+      allowMode: "once" | "session";
+      grantDurationMs?: number;
+    })
+  | (ApprovalCoreCommandBase & {
+      command: "gui_deny_approval" | "gui_cancel_approval";
+      approvalId: string;
+      runId: string;
+      toolCallId: string;
+      callDigest: string;
+      policyDigest: string;
+      requestExpiresAt: string;
+    })
+  | (ApprovalCoreCommandBase & {
       command: "revoke_session_grant";
       sessionGrantId: string;
+    })
+  | (ApprovalCoreCommandBase & {
+      command: "gui_revoke_session_grant";
+      revocationId: string;
     })
   | (ApprovalCoreCommandBase & {
       command: "close_session";
@@ -130,9 +204,34 @@ export type ApprovalCoreResponseData =
       sessionGrant?: ApprovalCoreSessionGrant;
     }
   | {
+      kind: "gui_approval_state";
+      state: ApprovalGuiState;
+    }
+  | {
+      kind: "gui_approval_resolved";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+      approvalId: string;
+      runId: string;
+      toolCallId: string;
+      callDigest: string;
+      policyDigest: string;
+      requestExpiresAt: string;
+      decision: ApprovalCoreDecision;
+      grant?: ApprovalGuiSessionGrant;
+    }
+  | {
       kind: "session_grant_revoked";
       sessionId: string;
       grant: ApprovalCoreSessionGrant;
+    }
+  | {
+      kind: "gui_session_grant_revoked";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+      grant: ApprovalGuiSessionGrant;
     }
   | {
       kind: "session_closed";
@@ -208,6 +307,7 @@ export function decodeApprovalCoreCommand(raw: unknown): ApprovalCoreCommand {
   ];
   switch (raw.command) {
     case "inspect_approval_state":
+    case "inspect_gui_approval_state":
       if (hasExactKeys(raw, base)) {
         return raw as unknown as ApprovalCoreCommand;
       }
@@ -246,10 +346,64 @@ export function decodeApprovalCoreCommand(raw: unknown): ApprovalCoreCommand {
       }
       break;
     }
+    case "gui_allow_approval": {
+      const grantDurationAllowed =
+        raw.allowMode === "session"
+          ? raw.grantDurationMs ===
+            APPROVAL_CORE_LIMITS.allowedGrantDurationsMs[0]
+          : raw.allowMode === "once" &&
+            raw.grantDurationMs === undefined;
+      if (
+        hasExactKeys(
+          raw,
+          [
+            ...base,
+            "approvalId",
+            "runId",
+            "toolCallId",
+            "callDigest",
+            "policyDigest",
+            "requestExpiresAt",
+            "allowMode",
+          ],
+          ["grantDurationMs"],
+        ) &&
+        hasValidApprovalBinding(raw) &&
+        grantDurationAllowed
+      ) {
+        return raw as unknown as ApprovalCoreCommand;
+      }
+      break;
+    }
+    case "gui_deny_approval":
+    case "gui_cancel_approval":
+      if (
+        hasExactKeys(raw, [
+          ...base,
+          "approvalId",
+          "runId",
+          "toolCallId",
+          "callDigest",
+          "policyDigest",
+          "requestExpiresAt",
+        ]) &&
+        hasValidApprovalBinding(raw)
+      ) {
+        return raw as unknown as ApprovalCoreCommand;
+      }
+      break;
     case "revoke_session_grant":
       if (
         hasExactKeys(raw, [...base, "sessionGrantId"]) &&
         isIdentifier(raw.sessionGrantId)
+      ) {
+        return raw as unknown as ApprovalCoreCommand;
+      }
+      break;
+    case "gui_revoke_session_grant":
+      if (
+        hasExactKeys(raw, [...base, "revocationId"]) &&
+        isIdentifier(raw.revocationId)
       ) {
         return raw as unknown as ApprovalCoreCommand;
       }
@@ -346,6 +500,54 @@ function validateResponseData(data: RecordValue): void {
         throw new Error("Invalid Approval Core resolution response.");
       }
       return;
+    case "gui_approval_state":
+      if (
+        !hasExactKeys(data, ["kind", "state"]) ||
+        !isGuiApprovalState(data.state)
+      ) {
+        throw new Error("Invalid GUI Approval Core state response.");
+      }
+      return;
+    case "gui_approval_resolved":
+      if (
+        !hasExactKeys(
+          data,
+          [
+            "kind",
+            "projectId",
+            "grantId",
+            "sessionId",
+            "approvalId",
+            "runId",
+            "toolCallId",
+            "callDigest",
+            "policyDigest",
+            "requestExpiresAt",
+            "decision",
+          ],
+          ["grant"],
+        ) ||
+        !isIdentifier(data.projectId) ||
+        !isIdentifier(data.grantId) ||
+        !isIdentifier(data.sessionId) ||
+        !isIdentifier(data.approvalId) ||
+        !isIdentifier(data.runId) ||
+        !isIdentifier(data.toolCallId) ||
+        !isDigest(data.callDigest) ||
+        !isDigest(data.policyDigest) ||
+        !isIsoTimestamp(data.requestExpiresAt) ||
+        !isDecision(data.decision) ||
+        (data.grant !== undefined &&
+          !isGuiSessionGrant(data.grant)) ||
+        (data.decision === "allow_session") !==
+          (data.grant !== undefined) ||
+        (isRecord(data.grant) &&
+          (data.grant.sessionId !== data.sessionId ||
+            data.grant.status !== "active"))
+      ) {
+        throw new Error("Invalid GUI Approval Core resolution response.");
+      }
+      return;
     case "session_grant_revoked":
       if (
         !hasExactKeys(data, ["kind", "sessionId", "grant"]) ||
@@ -355,6 +557,25 @@ function validateResponseData(data: RecordValue): void {
         data.grant.status !== "revoked"
       ) {
         throw new Error("Invalid Approval Core revocation response.");
+      }
+      return;
+    case "gui_session_grant_revoked":
+      if (
+        !hasExactKeys(data, [
+          "kind",
+          "projectId",
+          "grantId",
+          "sessionId",
+          "grant",
+        ]) ||
+        !isIdentifier(data.projectId) ||
+        !isIdentifier(data.grantId) ||
+        !isIdentifier(data.sessionId) ||
+        !isGuiSessionGrant(data.grant) ||
+        data.grant.sessionId !== data.sessionId ||
+        data.grant.status !== "revoked"
+      ) {
+        throw new Error("Invalid GUI Approval Core revocation response.");
       }
       return;
     case "session_closed":
@@ -414,6 +635,61 @@ function isApprovalState(value: unknown): value is ApprovalCoreState {
   );
 }
 
+function isGuiApprovalState(value: unknown): value is ApprovalGuiState {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(
+      value,
+      ["sessionId", "closed", "observedAt", "pending", "grants"],
+    ) ||
+    !isIdentifier(value.sessionId) ||
+    typeof value.closed !== "boolean" ||
+    !isIsoTimestamp(value.observedAt)
+  ) {
+    return false;
+  }
+  const observedAt = Date.parse(value.observedAt);
+  return (
+    Array.isArray(value.pending) &&
+    value.pending.length <= APPROVAL_CORE_LIMITS.maxPendingApprovals &&
+    value.pending.every(
+      (pending) =>
+        isGuiPendingRequest(pending) &&
+        pending.sessionId === value.sessionId &&
+        Date.parse(pending.requestedAt) <= observedAt &&
+        observedAt < Date.parse(pending.expiresAt),
+    ) &&
+    new Set(
+      value.pending
+        .filter(isRecord)
+        .map((pending) => pending.approvalId),
+    ).size === value.pending.length &&
+    Array.isArray(value.grants) &&
+    value.grants.length <= APPROVAL_CORE_LIMITS.maxSessionGrants &&
+    value.grants.every(
+      (grant) =>
+        isGuiSessionGrant(grant) &&
+        grant.sessionId === value.sessionId &&
+        Date.parse(grant.createdAt) <= observedAt &&
+        (grant.status !== "active" ||
+          observedAt < Date.parse(grant.expiresAt)) &&
+        (grant.status !== "expired" ||
+          observedAt >= Date.parse(grant.expiresAt)),
+    ) &&
+    new Set(
+      value.grants
+        .filter(isRecord)
+        .map((grant) => grant.revocationId),
+    ).size === value.grants.length &&
+    (!value.closed ||
+      (value.pending.length === 0 &&
+        value.grants.every(
+          (grant) =>
+            isRecord(grant) && grant.status !== "active",
+        )))
+  );
+}
+
 function isPendingRequest(
   value: unknown,
 ): value is ApprovalCorePendingRequest {
@@ -447,11 +723,43 @@ function isPendingRequest(
     Date.parse(value.expiresAt) > Date.parse(value.requestedAt) &&
     Date.parse(value.expiresAt) - Date.parse(value.requestedAt) <=
       APPROVAL_CORE_LIMITS.maxPendingLifetimeMs &&
-    Array.isArray(value.choices) &&
-    value.choices.length === 3 &&
-    value.choices[0] === "allow_once" &&
-    value.choices[1] === "allow_session" &&
-    value.choices[2] === "deny"
+    hasExactApprovalChoices(value.choices)
+  );
+}
+
+function isGuiPendingRequest(
+  value: unknown,
+): value is ApprovalGuiPendingRequest {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, [
+      "approvalId",
+      "sessionId",
+      "runId",
+      "toolCallId",
+      "toolName",
+      "category",
+      "callDigest",
+      "policyDigest",
+      "requestedAt",
+      "expiresAt",
+      "choices",
+    ]) &&
+    isIdentifier(value.approvalId) &&
+    isIdentifier(value.sessionId) &&
+    isIdentifier(value.runId) &&
+    isIdentifier(value.toolCallId) &&
+    isIdentifier(value.toolName) &&
+    isGuiCategory(value.category) &&
+    value.category === approvalGuiCategoryForTool(value.toolName) &&
+    isDigest(value.callDigest) &&
+    isDigest(value.policyDigest) &&
+    isIsoTimestamp(value.requestedAt) &&
+    isIsoTimestamp(value.expiresAt) &&
+    Date.parse(value.expiresAt) > Date.parse(value.requestedAt) &&
+    Date.parse(value.expiresAt) - Date.parse(value.requestedAt) <=
+      APPROVAL_CORE_LIMITS.maxPendingLifetimeMs &&
+    hasExactApprovalChoices(value.choices)
   );
 }
 
@@ -478,6 +786,57 @@ function isSessionGrant(
     !isIdentifier(value.sessionGrantId) ||
     !isIdentifier(value.sessionId) ||
     !isIdentifier(value.toolName) ||
+    !isDigest(value.callDigest) ||
+    !isDigest(value.policyDigest) ||
+    value.scope !== "exact_input" ||
+    !isIsoTimestamp(value.createdAt) ||
+    !isIsoTimestamp(value.expiresAt) ||
+    Date.parse(value.expiresAt) <= Date.parse(value.createdAt) ||
+    !isAllowedGrantDuration(
+      Date.parse(value.expiresAt) - Date.parse(value.createdAt),
+    ) ||
+    !["active", "revoked", "expired"].includes(value.status as string)
+  ) {
+    return false;
+  }
+  if (value.status === "active") {
+    return value.terminalReason === undefined;
+  }
+  return (
+    (value.status === "expired" && value.terminalReason === "expired") ||
+    (value.status === "revoked" &&
+      ["user_revoked", "session_closed", "host_closed"].includes(
+        value.terminalReason as string,
+      ))
+  );
+}
+
+function isGuiSessionGrant(
+  value: unknown,
+): value is ApprovalGuiSessionGrant {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(
+      value,
+      [
+        "revocationId",
+        "sessionId",
+        "toolName",
+        "category",
+        "callDigest",
+        "policyDigest",
+        "scope",
+        "createdAt",
+        "expiresAt",
+        "status",
+      ],
+      ["terminalReason"],
+    ) ||
+    !isIdentifier(value.revocationId) ||
+    !isIdentifier(value.sessionId) ||
+    !isIdentifier(value.toolName) ||
+    !isGuiCategory(value.category) ||
+    value.category !== approvalGuiCategoryForTool(value.toolName) ||
     !isDigest(value.callDigest) ||
     !isDigest(value.policyDigest) ||
     value.scope !== "exact_input" ||
@@ -567,8 +926,48 @@ function isDecision(value: unknown): value is ApprovalCoreDecision {
   return (
     value === "allow_once" ||
     value === "allow_session" ||
-    value === "deny"
+    value === "deny" ||
+    value === "cancel"
   );
+}
+
+function hasValidApprovalBinding(value: RecordValue): boolean {
+  return (
+    isIdentifier(value.approvalId) &&
+    isIdentifier(value.runId) &&
+    isIdentifier(value.toolCallId) &&
+    isDigest(value.callDigest) &&
+    isDigest(value.policyDigest) &&
+    isIsoTimestamp(value.requestExpiresAt)
+  );
+}
+
+function hasExactApprovalChoices(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value[0] === "allow_once" &&
+    value[1] === "allow_session" &&
+    value[2] === "deny" &&
+    value[3] === "cancel"
+  );
+}
+
+function isGuiCategory(value: unknown): value is ApprovalGuiCategory {
+  return value === "write" || value === "command" || value === "other";
+}
+
+export function approvalGuiCategoryForTool(
+  toolName: string,
+): ApprovalGuiCategory {
+  if (
+    toolName === "apply_patch" ||
+    toolName === "search_replace" ||
+    toolName === "write_file"
+  ) {
+    return "write";
+  }
+  return toolName === "run_command" ? "command" : "other";
 }
 
 function isAllowedGrantDuration(value: unknown): value is number {

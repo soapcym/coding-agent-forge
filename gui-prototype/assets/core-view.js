@@ -1,3 +1,4 @@
+import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {
     return { tag, ...options };
@@ -18,13 +19,15 @@ const streamLabels = {
     partial: "部分历史",
     disconnected: "Core 已断开",
 };
-export function buildCoreGuiView(state) {
+export function buildCoreGuiView(state, approvals) {
     const selected = selectedCoreProject(state);
     return node("div", {
         attrs: { class: "app-shell" },
         children: [
             projectsPanel(state),
-            selected ? chatPanel(selected, state) : emptyChat(state),
+            selected
+                ? chatPanel(selected, state, approvals)
+                : emptyChat(state),
             inspectorPanel(selected),
         ],
     });
@@ -317,7 +320,7 @@ function emptyChat(state) {
         ],
     });
 }
-function chatPanel(project, state) {
+function chatPanel(project, state, approvals) {
     const session = selectedCoreSession(project);
     const active = session?.status === "running" ||
         session?.taskState === "waiting_approval" ||
@@ -340,7 +343,7 @@ function chatPanel(project, state) {
                 ]
                 : []),
             session
-                ? timelinePanel(session)
+                ? timelinePanel(session, approvals)
                 : node("section", {
                     attrs: { class: "timeline" },
                     children: [
@@ -442,7 +445,7 @@ function sessionStrip(project) {
         })),
     });
 }
-function timelinePanel(session) {
+function timelinePanel(session, approvals) {
     const visible = session.viewMode === "history"
         ? session.events.slice(0, session.renderLimit)
         : session.events.slice(-session.renderLimit);
@@ -452,6 +455,9 @@ function timelinePanel(session) {
         attrs: { class: "timeline-scroll" },
         children: [
             streamBanner(session),
+            ...(approvals
+                ? [approvalPanel(approvals)]
+                : []),
             node("section", {
                 attrs: {
                     class: "chat-feed",
@@ -484,6 +490,54 @@ function timelinePanel(session) {
             }),
             timelineControls(session),
         ],
+    });
+}
+export function approvalPanel(state) {
+    const controlsUnavailable = state.busy || state.error !== undefined;
+    const hasContent = state.cards.length > 0 ||
+        state.grants.length > 0 ||
+        state.error !== undefined;
+    return node("section", {
+        attrs: {
+            class: "approval-center",
+            "aria-label": "Core approval decisions and session grants",
+            ...(state.busy ? { "aria-busy": "true" } : {}),
+        },
+        children: hasContent
+            ? [
+                node("div", {
+                    attrs: { class: "approval-center-heading" },
+                    children: [
+                        node("h3", { text: "System approvals" }),
+                        node("p", {
+                            attrs: { class: "event-meta" },
+                            text: "仅显示 Host/Core v2 安全投影；原始路径、参数与 tool output 不跨边界。",
+                        }),
+                    ],
+                }),
+                ...(state.error
+                    ? [
+                        node("p", {
+                            attrs: {
+                                class: "boundary-notice",
+                                role: "alert",
+                            },
+                            text: state.error,
+                        }),
+                    ]
+                    : []),
+                ...state.cards.map((card) => renderApprovalCard(card, {
+                    interactive: !controlsUnavailable,
+                    busy: controlsUnavailable,
+                })),
+                ...state.grants.map((grant) => renderApprovalGrant(grant, controlsUnavailable)),
+            ]
+            : [
+                node("p", {
+                    attrs: { class: "event-meta" },
+                    text: "当前没有待处理审批或 session grant。",
+                }),
+            ],
     });
 }
 function streamBanner(session) {

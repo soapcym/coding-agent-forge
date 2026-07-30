@@ -508,6 +508,57 @@ h3 {
   margin-top: 12px;
 }
 
+.approval-center {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #e7d29d;
+  border-radius: 14px;
+  background: #fffdf6;
+}
+
+.approval-center-heading,
+.approval-heading,
+.approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.approval-actions {
+  justify-content: flex-start;
+}
+
+.approval-actions button {
+  margin-top: 0;
+}
+
+.approval-state-badge {
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #654b1d;
+  background: #f7ead0;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.approval-state-denied,
+.approval-state-cancelled,
+.approval-state-withdrawn,
+.policy-denial {
+  border-color: #e5bdb8;
+  background: #fff5f3;
+}
+
+.approval-state-approved,
+.approval-grant.state-active {
+  border-color: #b9d8c8;
+  background: #f1faf5;
+}
+
 .event-meta {
   margin-top: 8px !important;
   color: var(--muted);

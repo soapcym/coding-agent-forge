@@ -4,13 +4,22 @@ import { describe, expect, it } from "vitest";
 
 import {
   adaptCoreV1ApprovalEvents,
+  applyApprovalGuiResolution,
+  applyApprovalGuiStateProjection,
   applyApprovalCardProjection,
+  approvalActionBinding,
   createApprovalRendererState,
   renderApprovalCard,
+  setApprovalError,
   type ApprovalCardModel,
 } from "../src/gui-approval/approval-card.js";
+import type {
+  ApprovalGuiSessionGrant,
+  ApprovalGuiState,
+} from "../src/approval/approval-contract.js";
 import { createFakeModelApprovalFixtures } from "../src/gui-approval/approval-fixtures.js";
 import type { GuiEventEnvelope } from "../src/gui-prototype/core-contract.js";
+import { approvalPanel } from "../src/gui-prototype/core-view.js";
 import { serializeGuiViewForTest } from "../src/gui-prototype/view.js";
 
 const requested: GuiEventEnvelope = {
@@ -56,12 +65,20 @@ describe("GUI G4 renderer-only approval presentation", () => {
       "pending",
       "approved",
       "denied",
+      "cancelled",
       "expired",
       "revoked",
     ]);
     expect(
       first.map((fixture) => fixture.card.category),
-    ).toEqual(["write", "command", "command", "write", "command"]);
+    ).toEqual([
+      "write",
+      "command",
+      "command",
+      "write",
+      "write",
+      "command",
+    ]);
     expect(
       first.every(
         (fixture) =>
@@ -122,6 +139,185 @@ describe("GUI G4 renderer-only approval presentation", () => {
     expect(deniedState.cards[0]?.state).toBe("denied");
     expect(deniedHtml).toContain("Core 已拒绝");
     expect(deniedHtml).not.toContain("approval-actions");
+  });
+
+  it("maps the strict Core v2 safe projection into actionable exact-bound cards", () => {
+    const projection = guiProjection();
+    let state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    const card = state.cards[0]!;
+    const binding = approvalActionBinding(card);
+    expect(binding).toMatchObject({
+      approvalId: "approval-safe",
+      sessionId: "session-approval",
+      runId: "run-approval",
+      toolCallId: "tool-call-approval",
+      toolName: "write_file",
+      callDigest: "a".repeat(64),
+      policyDigest: "b".repeat(64),
+    });
+
+    const html = serializeGuiViewForTest(
+      renderApprovalCard(card, { interactive: true }),
+    );
+    expect(html).toContain('data-action="approval-allow-once"');
+    expect(html).toContain('data-action="approval-allow-session"');
+    expect(html).toContain('data-action="approval-deny"');
+    expect(html).toContain('data-action="approval-cancel"');
+    expect(html).not.toMatch(/(?:\/Users\/|cwd|raw-secret)/u);
+
+    const grant = guiGrant();
+    state = applyApprovalGuiResolution(
+      state,
+      binding!,
+      "allow_session",
+      grant,
+    );
+    expect(state.cards[0]?.state).toBe("approved");
+    expect(state.grants).toMatchObject([
+      {
+        revocationId: "revoke-only-1",
+        status: "active",
+      },
+    ]);
+    const approvedHtml = serializeGuiViewForTest(
+      renderApprovalCard(state.cards[0]!, { interactive: true }),
+    );
+    expect(approvedHtml).toContain("不表示工具已经执行");
+    expect(approvedHtml).not.toContain("approval-actions");
+  });
+
+  it("fails mismatched bindings closed and projects expiry/revocation as visible terminal facts", () => {
+    const projection = guiProjection();
+    let state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    state = applyApprovalGuiStateProjection(state, {
+      ...projection,
+      pending: [
+        {
+          ...projection.pending[0]!,
+          policyDigest: "c".repeat(64),
+        },
+      ],
+    });
+    expect(state.cards[0]?.state).toBe("withdrawn");
+    expect(state.issues.at(-1)?.code).toBe("BINDING_MISMATCH");
+
+    state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    state = applyApprovalGuiStateProjection(state, {
+      ...projection,
+      observedAt: "2026-07-30T00:06:00.000Z",
+      pending: [],
+      grants: [
+        {
+          ...guiGrant(),
+          status: "revoked",
+          terminalReason: "user_revoked",
+        },
+      ],
+    });
+    expect(state.cards[0]?.state).toBe("expired");
+    expect(state.grants[0]?.status).toBe("revoked");
+    expect(
+      serializeGuiViewForTest(
+        renderApprovalCard(state.cards[0]!, {
+          interactive: true,
+        }),
+      ),
+    ).not.toContain("approval-actions");
+  });
+
+  it("withdraws omitted pending cards immediately and disables all controls on projection errors", () => {
+    const projection = guiProjection();
+    let state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    state = applyApprovalGuiStateProjection(state, {
+      ...projection,
+      pending: [],
+    });
+    expect(state.cards[0]?.state).toBe("withdrawn");
+    expect(approvalActionBinding(state.cards[0]!)).toBeUndefined();
+    expect(
+      serializeGuiViewForTest(
+        renderApprovalCard(state.cards[0]!, { interactive: true }),
+      ),
+    ).not.toContain("approval-actions");
+
+    state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    const failed = setApprovalError(
+      state,
+      "UNKNOWN_SCHEMA: stale projection",
+    );
+    const html = serializeGuiViewForTest(approvalPanel(failed));
+    expect(html).toContain("UNKNOWN_SCHEMA");
+    expect(html).not.toContain('data-action="approval-allow-once"');
+    expect(html).not.toContain('data-action="approval-revoke-grant"');
+  });
+
+  it("ignores out-of-order snapshots without withdrawing pending or rolling grants back", () => {
+    const projection = {
+      ...guiProjection(),
+      observedAt: "2026-07-30T00:02:00.000Z",
+      grants: [guiGrant()],
+    };
+    let state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      projection,
+    );
+    state = applyApprovalGuiStateProjection(state, {
+      ...projection,
+      observedAt: "2026-07-30T00:01:00.000Z",
+      pending: [],
+      grants: [],
+    });
+
+    expect(state.cards[0]?.state).toBe("pending");
+    expect(approvalActionBinding(state.cards[0]!)).toBeDefined();
+    expect(state.grants).toHaveLength(1);
+    expect(state.grants[0]?.status).toBe("active");
+    expect(state.lastObservedAt).toBe(
+      "2026-07-30T00:02:00.000Z",
+    );
+    expect(state.issues.at(-1)?.code).toBe("STALE_PROJECTION");
+  });
+
+  it("disambiguates same-tool grants by safe exact-input and policy digests", () => {
+    const projection = guiProjection();
+    const first = guiGrant();
+    const second = {
+      ...guiGrant(),
+      revocationId: "revoke-only-2",
+      callDigest: "c".repeat(64),
+      policyDigest: "d".repeat(64),
+    };
+    const state = applyApprovalGuiStateProjection(
+      createApprovalRendererState(),
+      {
+        ...projection,
+        pending: [],
+        grants: [first, second],
+      },
+    );
+    const html = serializeGuiViewForTest(approvalPanel(state));
+    expect(html).toContain(`digest ${"a".repeat(12)}…`);
+    expect(html).toContain(`digest ${"b".repeat(12)}…`);
+    expect(html).toContain(`digest ${"c".repeat(12)}…`);
+    expect(html).toContain(`digest ${"d".repeat(12)}…`);
+    expect(html.match(/data-action="approval-revoke-grant"/gu)).toHaveLength(
+      2,
+    );
   });
 
   it("binds updates to the same approval identity and digest", () => {
@@ -300,7 +496,7 @@ describe("GUI G4 renderer-only approval presentation", () => {
 
   it("renders terminal expired and revoked states as non-actionable Core facts", () => {
     const fixtures = createFakeModelApprovalFixtures();
-    for (const state of ["expired", "revoked"] as const) {
+    for (const state of ["cancelled", "expired", "revoked"] as const) {
       const fixture = fixtures.find(
         (candidate) => candidate.card.state === state,
       )!;
@@ -375,5 +571,44 @@ function fixtureCard(state: ApprovalCardModel["state"]): ApprovalCardModel {
         value: "a".repeat(64),
       },
     },
+  };
+}
+
+function guiProjection(): ApprovalGuiState {
+  return {
+    sessionId: "session-approval",
+    closed: false,
+    observedAt: "2026-07-30T00:01:00.000Z",
+    pending: [
+      {
+        approvalId: "approval-safe",
+        sessionId: "session-approval",
+        runId: "run-approval",
+        toolCallId: "tool-call-approval",
+        toolName: "write_file",
+        category: "write",
+        callDigest: "a".repeat(64),
+        policyDigest: "b".repeat(64),
+        requestedAt: "2026-07-30T00:00:00.000Z",
+        expiresAt: "2026-07-30T00:05:00.000Z",
+        choices: ["allow_once", "allow_session", "deny", "cancel"],
+      },
+    ],
+    grants: [],
+  };
+}
+
+function guiGrant(): ApprovalGuiSessionGrant {
+  return {
+    revocationId: "revoke-only-1",
+    sessionId: "session-approval",
+    toolName: "write_file",
+    category: "write",
+    callDigest: "a".repeat(64),
+    policyDigest: "b".repeat(64),
+    scope: "exact_input",
+    createdAt: "2026-07-30T00:01:00.000Z",
+    expiresAt: "2026-07-30T00:06:00.000Z",
+    status: "active",
   };
 }

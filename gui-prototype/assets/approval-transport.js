@@ -1,0 +1,163 @@
+import { APPROVAL_CORE_LIMITS, APPROVAL_CORE_SCHEMA_VERSION, decodeApprovalCoreResponse, } from "./approval-contract.js";
+export const GUI_SESSION_GRANT_DURATION_MS = APPROVAL_CORE_LIMITS.allowedGrantDurationsMs[0];
+export class ApprovalTransportError extends Error {
+    code;
+    constructor(code, message) {
+        super(message);
+        this.code = code;
+        this.name = "ApprovalTransportError";
+    }
+}
+/**
+ * Fixed same-origin Approval Core v2 transport.
+ *
+ * It intentionally exposes no generic command method: renderer callers can
+ * only inspect the safe projection, answer one exact pending request, or
+ * revoke a bounded session grant through its revocation-only handle.
+ */
+export class HttpGuiApprovalTransport {
+    async inspect(binding, signal) {
+        const data = await this.post({
+            ...baseCommand(binding),
+            command: "inspect_gui_approval_state",
+        }, signal);
+        if (data.kind !== "gui_approval_state" ||
+            data.state.sessionId !== binding.sessionId) {
+            throw invalidTarget();
+        }
+        return data.state;
+    }
+    async allow(project, approval, mode, signal) {
+        return this.resolve(project, approval, {
+            ...baseCommand(project),
+            command: "gui_allow_approval",
+            ...approvalCommandBinding(approval),
+            allowMode: mode,
+            ...(mode === "session"
+                ? { grantDurationMs: GUI_SESSION_GRANT_DURATION_MS }
+                : {}),
+        }, mode === "session" ? "allow_session" : "allow_once", signal);
+    }
+    async deny(project, approval, signal) {
+        return this.resolve(project, approval, {
+            ...baseCommand(project),
+            command: "gui_deny_approval",
+            ...approvalCommandBinding(approval),
+        }, "deny", signal);
+    }
+    async cancel(project, approval, signal) {
+        return this.resolve(project, approval, {
+            ...baseCommand(project),
+            command: "gui_cancel_approval",
+            ...approvalCommandBinding(approval),
+        }, "cancel", signal);
+    }
+    async revoke(project, revocationId, signal) {
+        const data = await this.post({
+            ...baseCommand(project),
+            command: "gui_revoke_session_grant",
+            revocationId,
+        }, signal);
+        if (data.kind !== "gui_session_grant_revoked" ||
+            data.projectId !== project.projectId ||
+            data.grantId !== project.grantId ||
+            data.sessionId !== project.sessionId ||
+            data.grant.sessionId !== project.sessionId ||
+            data.grant.revocationId !== revocationId ||
+            data.grant.status !== "revoked") {
+            throw invalidTarget();
+        }
+        return data.grant;
+    }
+    async resolve(project, approval, command, expectedDecision, signal) {
+        if (approval.sessionId !== project.sessionId) {
+            throw invalidTarget();
+        }
+        const data = await this.post(command, signal);
+        if (data.kind !== "gui_approval_resolved" ||
+            data.projectId !== project.projectId ||
+            data.grantId !== project.grantId ||
+            data.sessionId !== project.sessionId ||
+            data.approvalId !== approval.approvalId ||
+            data.runId !== approval.runId ||
+            data.toolCallId !== approval.toolCallId ||
+            data.callDigest !== approval.callDigest ||
+            data.policyDigest !== approval.policyDigest ||
+            data.requestExpiresAt !== approval.requestExpiresAt ||
+            data.decision !== expectedDecision ||
+            (data.grant !== undefined &&
+                (data.grant.sessionId !== project.sessionId ||
+                    data.grant.toolName !== approval.toolName ||
+                    data.grant.callDigest !== approval.callDigest ||
+                    data.grant.policyDigest !== approval.policyDigest ||
+                    data.grant.status !== "active")) ||
+            (expectedDecision === "allow_session") !==
+                (data.grant !== undefined)) {
+            throw invalidTarget();
+        }
+        return {
+            approvalId: data.approvalId,
+            decision: data.decision,
+            ...(data.grant ? { grant: data.grant } : {}),
+        };
+    }
+    async post(command, signal) {
+        const requestId = `approval-request-${crypto.randomUUID()}`;
+        let response;
+        try {
+            response = await fetch("/api/approval", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ...command,
+                    schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+                    requestId,
+                }),
+                signal,
+            });
+        }
+        catch {
+            throw new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 不可用或请求已取消。");
+        }
+        if (!response.ok) {
+            throw new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 拒绝了连接。");
+        }
+        let decoded;
+        try {
+            decoded = decodeApprovalCoreResponse(await response.json());
+        }
+        catch {
+            throw new ApprovalTransportError("UNKNOWN_SCHEMA", "Approval Core 响应无效或版本不受支持。");
+        }
+        if (decoded.requestId !== requestId) {
+            throw invalidTarget();
+        }
+        if (!decoded.ok) {
+            throw new ApprovalTransportError(decoded.error.code, decoded.error.message);
+        }
+        return decoded.data;
+    }
+}
+function baseCommand(binding) {
+    return {
+        schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+        requestId: "renderer-filled",
+        projectId: binding.projectId,
+        grantId: binding.grantId,
+        sessionId: binding.sessionId,
+    };
+}
+function approvalCommandBinding(binding) {
+    return {
+        approvalId: binding.approvalId,
+        runId: binding.runId,
+        toolCallId: binding.toolCallId,
+        callDigest: binding.callDigest,
+        policyDigest: binding.policyDigest,
+        requestExpiresAt: binding.requestExpiresAt,
+    };
+}
+function invalidTarget() {
+    return new ApprovalTransportError("INVALID_REQUEST", "Approval Core 响应与当前精确绑定不匹配。");
+}

@@ -2,13 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import { AgentLoop } from "../agent/agent-loop.js";
 import {
+  APPROVAL_CORE_LIMITS,
   APPROVAL_CORE_SCHEMA_VERSION,
   ApprovalContractDecodeError,
+  approvalGuiCategoryForTool,
   decodeApprovalCoreCommand,
   type ApprovalCoreCommand,
   type ApprovalCoreErrorCode,
   type ApprovalCoreResponse,
   type ApprovalCoreResponseData,
+  type ApprovalCoreSessionGrant,
+  type ApprovalCoreState,
+  type ApprovalGuiSessionGrant,
+  type ApprovalGuiState,
 } from "../approval/approval-contract.js";
 import {
   SessionApprovalError,
@@ -93,6 +99,7 @@ interface SessionRuntime {
   currentRunId?: string;
   abortController?: AbortController;
   approvals: SessionApprovalManager;
+  approvalRevocations: Map<string, string>;
 }
 
 interface ProjectRuntime {
@@ -247,6 +254,42 @@ export class LocalGuiCoreHost {
     }
   }
 
+  async executeGuiApproval(raw: unknown): Promise<ApprovalCoreResponse> {
+    let command: ApprovalCoreCommand;
+    try {
+      command = decodeApprovalCoreCommand(raw);
+    } catch (error) {
+      const decodeError =
+        error instanceof ApprovalContractDecodeError
+          ? error
+          : new ApprovalContractDecodeError(
+              "INVALID_REQUEST",
+              "Invalid renderer Approval Core request.",
+            );
+      return approvalFailure(
+        safeApprovalRequestId(raw),
+        decodeError.code,
+        decodeError.message,
+      );
+    }
+    if (
+      ![
+        "inspect_gui_approval_state",
+        "gui_allow_approval",
+        "gui_deny_approval",
+        "gui_cancel_approval",
+        "gui_revoke_session_grant",
+      ].includes(command.command)
+    ) {
+      return approvalFailure(
+        command.requestId,
+        "UNKNOWN_COMMAND",
+        "This Approval Core command is not exposed to the renderer.",
+      );
+    }
+    return this.executeApproval(command);
+  }
+
   close(): void {
     if (this.closed) {
       return;
@@ -282,6 +325,7 @@ export class LocalGuiCoreHost {
     command: ApprovalCoreCommand,
   ): Promise<ApprovalCoreResponseData> {
     await this.resolveProject(command.projectId, command.grantId);
+    this.assertOpen();
     const runtime = this.requireRuntime(
       command.projectId,
       command.grantId,
@@ -293,18 +337,28 @@ export class LocalGuiCoreHost {
           kind: "approval_state",
           state: runtime.approvals.snapshot(),
         };
-      case "resolve_approval": {
-        const resolution = runtime.approvals.resolveApproval(command);
+      case "inspect_gui_approval_state":
         return {
-          kind: "approval_resolved",
-          sessionId: command.sessionId,
-          approvalId: resolution.approvalId,
-          decision: resolution.decision,
-          ...(resolution.sessionGrant
-            ? { sessionGrant: resolution.sessionGrant }
-            : {}),
+          kind: "gui_approval_state",
+          state: projectGuiApprovalState(
+            runtime.approvals.snapshot(),
+            (this.options.approvalNowFactory?.() ?? new Date())
+              .toISOString(),
+            (grant) =>
+              this.projectGuiSessionGrant(runtime, grant),
+          ),
         };
+      case "resolve_approval": {
+        return this.resolveApprovalCommand(command, runtime, false);
       }
+      case "gui_allow_approval":
+      case "gui_deny_approval":
+      case "gui_cancel_approval":
+        return this.resolveApprovalCommand(
+          guiResolveCommand(command),
+          runtime,
+          true,
+        );
       case "revoke_session_grant":
         return {
           kind: "session_grant_revoked",
@@ -313,9 +367,140 @@ export class LocalGuiCoreHost {
             command.sessionGrantId,
           ),
         };
+      case "gui_revoke_session_grant":
+        {
+          const sessionGrantId =
+            runtime.approvalRevocations.get(command.revocationId);
+          if (!sessionGrantId) {
+            throw new SessionApprovalError(
+              "SESSION_GRANT_NOT_FOUND",
+              "The renderer revocation handle does not exist.",
+            );
+          }
+        return {
+          kind: "gui_session_grant_revoked",
+          projectId: command.projectId,
+          grantId: command.grantId,
+          sessionId: command.sessionId,
+          grant: this.projectGuiSessionGrant(
+            runtime,
+            runtime.approvals.revokeGrant(sessionGrantId),
+          ),
+        };
+        }
       case "close_session":
         return this.closeSessionRuntime(command, runtime);
     }
+  }
+
+  private resolveApprovalCommand(
+    command: Extract<
+      ApprovalCoreCommand,
+      { command: "resolve_approval" }
+    >,
+    runtime: SessionRuntime,
+    guiProjection: boolean,
+  ): ApprovalCoreResponseData {
+    if (
+      command.decision === "cancel" &&
+      (runtime.session.status !== "running" ||
+        runtime.currentRunId !== command.runId ||
+        runtime.abortController === undefined ||
+        runtime.abortController.signal.aborted)
+    ) {
+      throw new SessionApprovalError(
+        "APPROVAL_STALE",
+        "The approval cancel request does not match the active run.",
+      );
+    }
+    const resolution = runtime.approvals.resolveApproval(command);
+    if (command.decision === "cancel") {
+      runtime.abortController!.abort(
+        new Error("The GUI user cancelled the pending approval run."),
+      );
+    }
+    if (guiProjection) {
+      return {
+        kind: "gui_approval_resolved",
+        projectId: command.projectId,
+        grantId: command.grantId,
+        sessionId: command.sessionId,
+        approvalId: resolution.approvalId,
+        runId: command.runId,
+        toolCallId: command.toolCallId,
+        callDigest: command.callDigest,
+        policyDigest: command.policyDigest,
+        requestExpiresAt: command.requestExpiresAt,
+        decision: resolution.decision,
+        ...(resolution.sessionGrant
+          ? {
+              grant: this.projectGuiSessionGrant(
+                runtime,
+                resolution.sessionGrant,
+              ),
+            }
+          : {}),
+      };
+    }
+    return {
+      kind: "approval_resolved",
+      sessionId: command.sessionId,
+      approvalId: resolution.approvalId,
+      decision: resolution.decision,
+      ...(resolution.sessionGrant
+        ? { sessionGrant: resolution.sessionGrant }
+        : {}),
+    };
+  }
+
+  private projectGuiSessionGrant(
+    runtime: SessionRuntime,
+    grant: ApprovalCoreSessionGrant,
+  ): ApprovalGuiSessionGrant {
+    let revocationId = [...runtime.approvalRevocations.entries()]
+      .find(([, sessionGrantId]) =>
+        sessionGrantId === grant.sessionGrantId
+      )?.[0];
+    if (!revocationId) {
+      const retainedGrantIds = new Set(
+        runtime.approvals.snapshot().grants.map(
+          (candidate) => candidate.sessionGrantId,
+        ),
+      );
+      for (const [candidate, sessionGrantId] of
+        runtime.approvalRevocations) {
+        if (!retainedGrantIds.has(sessionGrantId)) {
+          runtime.approvalRevocations.delete(candidate);
+        }
+      }
+      if (
+        runtime.approvalRevocations.size >=
+        APPROVAL_CORE_LIMITS.maxSessionGrants
+      ) {
+        throw new SessionApprovalError(
+          "SESSION_GRANT_LIMIT_REACHED",
+          "The renderer revocation-handle limit has been reached.",
+        );
+      }
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const candidate = `approval-revocation-${randomUUID()}`;
+        if (!runtime.approvalRevocations.has(candidate)) {
+          revocationId = candidate;
+          runtime.approvalRevocations.set(
+            candidate,
+            grant.sessionGrantId,
+          );
+          break;
+        }
+      }
+    }
+    if (!revocationId) {
+      throw new SessionApprovalError(
+        "SESSION_GRANT_LIMIT_REACHED",
+        "A renderer revocation handle could not be allocated.",
+      );
+    }
+    return projectGuiSessionGrant(grant, revocationId);
   }
 
   private async dispatch(
@@ -924,6 +1109,7 @@ export class LocalGuiCoreHost {
       runRecords: new Map(),
       toolStartedAt: new Map(),
       approvals,
+      approvalRevocations: new Map(),
     };
     session.subscribe((event) => {
       this.onAgentEvent(runtime, event);
@@ -1373,6 +1559,95 @@ function normalizeHostError(error: unknown): GuiHostError {
     "HOST_INTERNAL_ERROR",
     "The local GUI Host could not complete the request.",
   );
+}
+
+function guiResolveCommand(
+  command: Extract<
+    ApprovalCoreCommand,
+    {
+      command:
+        | "gui_allow_approval"
+        | "gui_deny_approval"
+        | "gui_cancel_approval";
+    }
+  >,
+): Extract<ApprovalCoreCommand, { command: "resolve_approval" }> {
+  const decision =
+    command.command === "gui_allow_approval"
+      ? command.allowMode === "session"
+        ? "allow_session"
+        : "allow_once"
+      : command.command === "gui_cancel_approval"
+        ? "cancel"
+        : "deny";
+  return {
+    schemaVersion: command.schemaVersion,
+    requestId: command.requestId,
+    projectId: command.projectId,
+    grantId: command.grantId,
+    sessionId: command.sessionId,
+    command: "resolve_approval",
+    approvalId: command.approvalId,
+    runId: command.runId,
+    toolCallId: command.toolCallId,
+    callDigest: command.callDigest,
+    policyDigest: command.policyDigest,
+    requestExpiresAt: command.requestExpiresAt,
+    decision,
+    ...(command.command === "gui_allow_approval" &&
+    command.allowMode === "session"
+      ? { grantDurationMs: command.grantDurationMs }
+      : {}),
+  };
+}
+
+function projectGuiApprovalState(
+  state: ApprovalCoreState,
+  observedAt: string,
+  grantProjection: (
+    grant: ApprovalCoreSessionGrant,
+  ) => ApprovalGuiSessionGrant,
+): ApprovalGuiState {
+  return {
+    sessionId: state.sessionId,
+    closed: state.closed,
+    observedAt,
+    pending: state.pending.map((pending) => ({
+      approvalId: pending.approvalId,
+      sessionId: pending.sessionId,
+      runId: pending.runId,
+      toolCallId: pending.toolCallId,
+      toolName: pending.toolName,
+      category: approvalGuiCategoryForTool(pending.toolName),
+      callDigest: pending.callDigest,
+      policyDigest: pending.policyDigest,
+      requestedAt: pending.requestedAt,
+      expiresAt: pending.expiresAt,
+      choices: ["allow_once", "allow_session", "deny", "cancel"],
+    })),
+    grants: state.grants.map(grantProjection),
+  };
+}
+
+function projectGuiSessionGrant(
+  grant: ApprovalCoreSessionGrant,
+  revocationId: string,
+): ApprovalGuiSessionGrant {
+  return {
+    revocationId,
+    sessionId: grant.sessionId,
+    toolName: grant.toolName,
+    category: approvalGuiCategoryForTool(grant.toolName),
+    callDigest: grant.callDigest,
+    policyDigest: grant.policyDigest,
+    scope: grant.scope,
+    createdAt: grant.createdAt,
+    expiresAt: grant.expiresAt,
+    status: grant.status,
+    ...(grant.terminalReason
+      ? { terminalReason: grant.terminalReason }
+      : {}),
+  };
 }
 
 function normalizeApprovalHostError(error: unknown): {

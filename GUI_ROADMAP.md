@@ -416,9 +416,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G4：Approval 与 Command Safety UX
 
-**状态：** Host/Core 审批安全基础与 renderer-only
-卡片/状态/FakeModel fixture 预工作均已完成；安全投影 transport、真实决策接线
-与可访问性交互仍等待独立集成
+**状态：** 已完成（Host/Core v2、安全投影、renderer cards 与受限响应命令
+已在本地离线 Host 中端到端接通；生产 GUI 仍保持默认只读工具集）
 
 **目标：** 把 Core 的权限决策准确呈现为不可伪造、可取消、参数绑定的审批体验，而不是在 GUI 中另建权限系统。
 
@@ -431,10 +430,13 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ### 范围内任务
 
-- 展示工具名、结构化参数、目标路径、读写分类、并发分类、规则来源和风险说明。
+- 展示安全工具名/分类、精确输入与 policy digest、有效期、规则归属和
+  grant scope；renderer 不接收结构化原始参数、目标路径、argv 或 cwd。
 - 在两栏 Chat 内展示两类内联审批卡片：
-  - 写文件：明确工具协议、目标项目/相对路径、操作类型和 Core 提供的有界变更摘要；
-  - Shell/受控命令：明确 executable、argv、cwd 显示名、策略命中和超时，不接受自然语言命令替代结构化参数。
+  - 写文件：显示受控写入类别、工具名和 Core-owned exact-input binding，
+    路径与原始参数留在 Host/Core；
+  - Shell/受控命令：显示受控命令类别、工具名和 policy binding，
+    executable/argv/cwd 留在 Host/Core，不接受 renderer 自造命令。
 - 支持 Core 明确定义的 allow once、有限 session grant、deny 和 cancel。
 - approval response 绑定 approval id、tool call id、参数 digest、session/run 和有效期。
 - 参数或策略变化时让旧审批失效，并请求 Core 重新评估。
@@ -457,14 +459,14 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ### 验收标准
 
-- [ ] approval 与精确参数 digest 绑定，篡改或重放必定被 Core 拒绝。
-- [ ] 写文件和 Shell/受控命令分别使用清晰的允许/拒绝审批卡片。
-- [ ] 点击允许或拒绝只向 ApprovalProvider 回传选择；执行与结果完全由 Core 决定并通过 Event protocol 返回。
-- [ ] protected rule 无可点击绕过路径。
-- [ ] 断线、关闭、超时和取消不会留下可执行的悬空审批。
-- [ ] 模型文本和工具输出无法伪造系统级审批组件。
-- [ ] session grant 的范围、期限和撤销状态可见且由 Core 管理。
-- [ ] 批次包含写工具时仍遵守现有串行执行策略。
+- [x] approval 与精确参数 digest 绑定，篡改或重放必定被 Core 拒绝。
+- [x] 写文件和 Shell/受控命令分别使用清晰的允许/拒绝审批卡片。
+- [x] 点击允许或拒绝只向 ApprovalProvider 回传选择；执行与结果完全由 Core 决定并通过 Event protocol 返回。
+- [x] protected rule 无可点击绕过路径。
+- [x] 断线、关闭、超时和取消不会留下可执行的悬空审批。
+- [x] 模型文本和工具输出无法伪造系统级审批组件。
+- [x] session grant 的范围、期限和撤销状态可见且由 Core 管理。
+- [x] 批次包含写工具时仍遵守现有串行执行策略。
 
 ### 建议测试
 
@@ -503,10 +505,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
   protected-path/command/schema/atomic-write 检查仍在审批后执行。Host 在异步授权/
   grant revalidation 后、handler 进入前再次检查 lifecycle 与 abort；Host close
   赢得新 project-grant commit 竞态时会回滚新记录，关闭竞态默认拒绝。
-- Host/Core 分支自身未接 renderer；下节的 renderer-only cards 已独立完成，
-  但安全投影 transport、真实决策接线、键盘/焦点与仿冒视觉测试仍未实现。
-  分层规则优先级、permanent deny、持久 grant、Electron 和 live provider
-  也继续延后，G4 整体因此仍未完成。
+- 该基础分支当时未接 renderer；下节记录的是历史 renderer-only 预工作。
+  当前端到端接线证据见其后的完成记录。分层规则优先级、permanent deny、
+  持久 grant、Electron 和 live provider 仍继续延后。
 
 ### G4 renderer-only 预工作证据与保留边界
 
@@ -528,13 +529,36 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
   separator、凭据模式和 UTF-8 字节长度做二次安全处理。模块无 transport、
   persistence、Node/Electron、filesystem、provider、network 或 write
   capability。
-- 真实按钮接线必须等待 Approval Core v2/Host 提供严格 decoder、精确
-  request/session/run/digest/expiry/policy/grant 绑定与 Core-owned response
-  command，并作为单独安全评审变更；本分支不会改写
-  `core-contract.ts`、`core-state.ts`、`local-core-host.ts` 或 transport。
+- 这是历史预工作边界；真实按钮接线现已由后续独立 G4 wiring 变更完成，
+  且未把路径、原始参数、内部 grant ID 或执行权限交给 renderer。
 - 独立只读审查发现并验证修复 expiry/grant/policy/source/gate 投影可变、
   U+061C/U+200E/U+200F 未可视化、orphan/conflicting v1 resolution 静默
   丢弃三类问题；复核后无剩余 P0/P1/P2/P3。
+
+### G4 端到端接线证据与保留边界
+
+- `/api/approval` 只接受五种 renderer-safe `gui_*` 命令：检查安全投影、
+  allow-once、固定五分钟 exact-input session allow、deny/cancel 和
+  revocation-only 撤销；通用 Core 决策、session close 与内部 grant ID
+  从 HTTP renderer 边界拒绝。
+- Host 安全投影剥离 path、summary/reason、原始 tool input/output、provider
+  state 与内部授权 ID。pending 与 grant 的 tool/category、call/policy digest、
+  时序和状态经过严格 schema/语义解码；同工具 grant 以安全 digest 前缀区分。
+- renderer 每次动作从当前内存卡片恢复完整 approval/session/run/tool-call/
+  call-policy digest/expiry binding，不信任 DOM 中的 digest。Host 在决策前
+  再校验 project grant、pending、session/run/Host liveness；ToolRegistry 在
+  handler 前继续执行 current policy、trusted preflight、authorization、
+  cancellation、protected-path/tool checks。
+- 最新权威快照遗漏或绑定冲突会立即把旧 pending 标为 withdrawn；过期、
+  revoked、传输/schema 错误均没有可点击授权或撤销入口。cancel 只显示为
+  审批拒绝与 run 取消请求，run 终态仍等待 Core event；approved 也不表示
+  handler 已完成。
+- 确定性 FakeModel/offline tests 覆盖 stale/mismatched/replayed/expired/
+  revoked/policy-denied/project-grant 与 Host/session close races、cancel、
+  retry/recovery fresh approval、用户可见终态和同工具多 grant 区分。
+- 默认 GUI Host 仍只注册 read-only tools；写入/受控命令 ask 场景只在离线
+  注入测试工具中验证。未加入 persistent grants、permanent deny、Electron、
+  live provider/network、G5 wiring 或 G3 broad tool/trajectory inspector。
 
 ---
 

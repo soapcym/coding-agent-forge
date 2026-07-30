@@ -27,6 +27,21 @@ import {
   HttpGuiInspectorTransport,
   HttpGuiTransport,
 } from "./transport.js";
+import {
+  applyApprovalGuiGrantRevoked,
+  applyApprovalGuiResolution,
+  applyApprovalGuiStateProjection,
+  approvalActionBinding,
+  approvalCardKey,
+  createApprovalRendererState,
+  setApprovalBusy,
+  setApprovalError,
+  type ApprovalRendererState,
+} from "../gui-approval/approval-card.js";
+import {
+  ApprovalTransportError,
+  HttpGuiApprovalTransport,
+} from "../gui-approval/approval-transport.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -35,6 +50,10 @@ if (root === null) {
 
 const transport = new HttpGuiTransport();
 const inspectorTransport = new HttpGuiInspectorTransport();
+const approvalTransport = new HttpGuiApprovalTransport();
+const approvalsBySession =
+  new Map<string, ApprovalRendererState>();
+const approvalRefreshGenerationBySession = new Map<string, number>();
 let state: CoreGuiState = {
   projects: [],
   connection: "disconnected",
@@ -42,13 +61,120 @@ let state: CoreGuiState = {
 let pollInFlight = false;
 
 function render(focusKey?: string): void {
-  mountGuiView(root!, buildCoreGuiView(state));
+  mountGuiView(
+    root!,
+    buildCoreGuiView(state, selectedApprovalState()),
+  );
   root?.removeAttribute("aria-busy");
   if (focusKey !== undefined) {
     const target = Array.from(
       root?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [],
     ).find((element) => element.dataset.focusKey === focusKey);
     target?.focus();
+  }
+}
+
+function selectedApprovalState(): ApprovalRendererState | undefined {
+  const project = selectedCoreProject(state);
+  const session = project ? selectedCoreSession(project) : undefined;
+  return session
+    ? approvalsBySession.get(session.sessionId) ??
+        createApprovalRendererState()
+    : undefined;
+}
+
+function setSessionApprovalState(
+  sessionId: string,
+  approvalState: ApprovalRendererState,
+): void {
+  approvalsBySession.set(sessionId, approvalState);
+}
+
+function pruneApprovalStates(): void {
+  const retainedSessionIds = new Set(
+    state.projects.flatMap((project) =>
+      project.sessionStates.map((session) => session.sessionId),
+    ),
+  );
+  for (const sessionId of approvalsBySession.keys()) {
+    if (!retainedSessionIds.has(sessionId)) {
+      approvalsBySession.delete(sessionId);
+    }
+  }
+  for (const sessionId of approvalRefreshGenerationBySession.keys()) {
+    if (!retainedSessionIds.has(sessionId)) {
+      approvalRefreshGenerationBySession.delete(sessionId);
+    }
+  }
+}
+
+async function refreshSelectedApprovalState(): Promise<void> {
+  const project = selectedCoreProject(state);
+  const session = project ? selectedCoreSession(project) : undefined;
+  if (!project || !session) {
+    return;
+  }
+  const generation =
+    (approvalRefreshGenerationBySession.get(session.sessionId) ?? 0) +
+    1;
+  approvalRefreshGenerationBySession.set(
+    session.sessionId,
+    generation,
+  );
+  const current =
+    approvalsBySession.get(session.sessionId) ??
+    createApprovalRendererState();
+  let projection: Awaited<
+    ReturnType<typeof approvalTransport.inspect>
+  >;
+  try {
+    projection = await approvalTransport.inspect({
+      projectId: project.projectId,
+      grantId: project.grantId,
+      sessionId: session.sessionId,
+    });
+  } catch (error) {
+    if (
+      approvalRefreshGenerationBySession.get(session.sessionId) !==
+      generation
+    ) {
+      return;
+    }
+    throw error;
+  }
+  if (
+    approvalRefreshGenerationBySession.get(session.sessionId) !==
+    generation
+  ) {
+    return;
+  }
+  setSessionApprovalState(
+    session.sessionId,
+    applyApprovalGuiStateProjection(current, projection),
+  );
+}
+
+async function refreshSelectedApprovalStateSafely(): Promise<void> {
+  const project = selectedCoreProject(state);
+  const session = project ? selectedCoreSession(project) : undefined;
+  if (!session) {
+    return;
+  }
+  try {
+    await refreshSelectedApprovalState();
+  } catch (error) {
+    const message =
+      error instanceof ApprovalTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地 Approval Core 安全投影不可用。";
+    setSessionApprovalState(
+      session.sessionId,
+      setApprovalError(
+        approvalsBySession.get(session.sessionId) ??
+          createApprovalRendererState(),
+        message,
+      ),
+    );
   }
 }
 
@@ -61,6 +187,7 @@ async function refreshSnapshot(): Promise<void> {
     state.projects.length === 0
       ? createCoreGuiState(data.snapshot)
       : mergeCoreSnapshot(state, data.snapshot);
+  pruneApprovalStates();
 }
 
 async function syncSelectedSession(
@@ -91,6 +218,7 @@ async function syncSelectedSession(
     data.page,
     mode,
   );
+  await refreshSelectedApprovalStateSafely();
 }
 
 async function runAction(action: () => Promise<void>): Promise<void> {
@@ -133,6 +261,41 @@ async function runInspectorAction(
         ? `${error.code}: ${error.message}`
         : "本地只读 Inspector 操作失败。";
     state = setProjectInspectorError(state, projectId, message);
+  }
+  render();
+}
+
+async function runApprovalAction(
+  sessionId: string,
+  action: () => Promise<void>,
+): Promise<void> {
+  const current =
+    approvalsBySession.get(sessionId) ??
+    createApprovalRendererState();
+  setSessionApprovalState(
+    sessionId,
+    setApprovalBusy(current, true),
+  );
+  render();
+  try {
+    await action();
+  } catch (error) {
+    const message =
+      error instanceof ApprovalTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地 Approval Core 操作失败。";
+    try {
+      await refreshSelectedApprovalState();
+    } catch {
+      // Preserve the exact Approval transport error; never infer approval.
+    }
+    const latest =
+      approvalsBySession.get(sessionId) ??
+      createApprovalRendererState();
+    setSessionApprovalState(
+      sessionId,
+      setApprovalError(latest, message),
+    );
   }
   render();
 }
@@ -195,6 +358,141 @@ root.addEventListener("click", (event) => {
   }
   const project = selectedCoreProject(state);
   if (!project) {
+    return;
+  }
+  const selectedSession = selectedCoreSession(project);
+  if (
+    selectedSession &&
+    [
+      "approval-allow-once",
+      "approval-allow-session",
+      "approval-deny",
+      "approval-cancel",
+    ].includes(action ?? "")
+  ) {
+    const approvalKey = button.dataset.approvalKey;
+    const approvalState =
+      approvalsBySession.get(selectedSession.sessionId) ??
+      createApprovalRendererState();
+    const card = approvalState.cards.find(
+      (candidate) =>
+        approvalCardKey(candidate.binding) === approvalKey,
+    );
+    const binding = card
+      ? approvalActionBinding(card)
+      : undefined;
+    if (
+      approvalState.error !== undefined ||
+      !binding ||
+      binding.sessionId !== selectedSession.sessionId
+    ) {
+      setSessionApprovalState(
+        selectedSession.sessionId,
+        setApprovalError(
+          approvalState,
+          "INVALID_REQUEST: 当前审批卡片不是可操作的 Core v2 pending binding。",
+        ),
+      );
+      render();
+      return;
+    }
+    const requiresConfirmation =
+      action === "approval-allow-once"
+        ? "确认仅允许这一次精确绑定的工具调用？Core 仍会再次执行 policy、grant 与 liveness 校验。"
+        : action === "approval-allow-session"
+          ? "确认创建 5 分钟、仅限当前 session/工具/精确输入与 policy 的授权？"
+          : action === "approval-cancel"
+            ? "确认拒绝本次工具调用并取消精确匹配的当前 run？"
+            : undefined;
+    if (
+      requiresConfirmation &&
+      !window.confirm(requiresConfirmation)
+    ) {
+      return;
+    }
+    void runApprovalAction(
+      selectedSession.sessionId,
+      async () => {
+        const target = {
+          projectId: project.projectId,
+          grantId: project.grantId,
+          sessionId: selectedSession.sessionId,
+        };
+        const result =
+          action === "approval-allow-once"
+            ? await approvalTransport.allow(
+                target,
+                binding,
+                "once",
+              )
+            : action === "approval-allow-session"
+              ? await approvalTransport.allow(
+                  target,
+                  binding,
+                  "session",
+                )
+              : action === "approval-cancel"
+                ? await approvalTransport.cancel(target, binding)
+                : await approvalTransport.deny(target, binding);
+        const latest =
+          approvalsBySession.get(selectedSession.sessionId) ??
+          createApprovalRendererState();
+        setSessionApprovalState(
+          selectedSession.sessionId,
+          applyApprovalGuiResolution(
+            latest,
+            binding,
+            result.decision,
+            result.grant,
+          ),
+        );
+        await refreshSelectedApprovalState();
+      },
+    );
+    return;
+  }
+  if (
+    action === "approval-revoke-grant" &&
+    selectedSession
+  ) {
+    const revocationId = button.dataset.revocationId;
+    const approvalState =
+      approvalsBySession.get(selectedSession.sessionId) ??
+      createApprovalRendererState();
+    const grant = approvalState.grants.find(
+      (candidate) =>
+        candidate.revocationId === revocationId &&
+        candidate.sessionId === selectedSession.sessionId &&
+        candidate.status === "active",
+    );
+    if (
+      approvalState.error !== undefined ||
+      !grant ||
+      !window.confirm("确认撤销这条有限 session grant？")
+    ) {
+      return;
+    }
+    void runApprovalAction(
+      selectedSession.sessionId,
+      async () => {
+        const revoked = await approvalTransport.revoke(
+          {
+            projectId: project.projectId,
+            grantId: project.grantId,
+            sessionId: selectedSession.sessionId,
+          },
+          grant.revocationId,
+        );
+        const latest =
+          approvalsBySession.get(selectedSession.sessionId) ??
+          createApprovalRendererState();
+        setSessionApprovalState(
+          selectedSession.sessionId,
+          applyApprovalGuiGrantRevoked(latest, revoked),
+        );
+        await refreshSelectedApprovalState();
+      },
+    );
     return;
   }
   if (action === "select-session") {
@@ -440,8 +738,9 @@ async function pollSelectedProject(): Promise<void> {
     }
     if (data.events.length > 0) {
       state = applyCoreEvents(state, project.projectId, data.events);
-      render();
     }
+    await refreshSelectedApprovalStateSafely();
+    render();
   } catch (error) {
     const message =
       error instanceof GuiTransportError
