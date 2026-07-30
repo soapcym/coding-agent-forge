@@ -17,6 +17,7 @@ export type UiTag =
   | "h2"
   | "h3"
   | "p"
+  | "pre"
   | "span"
   | "ul"
   | "li"

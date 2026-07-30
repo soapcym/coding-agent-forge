@@ -1,5 +1,40 @@
 # Session Progress Log
 
+## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
+
+- Status: complete on isolated branch
+  `codex/gui-g2-g3-integration-eval`, based on unchanged local `main`
+  `f281408`. No merge into `main` and no push were performed.
+- Separate review found both feature tips linear from `f281408` and no
+  standalone blocker: G2 `5d62bd5` keeps retry Host-owned and no-replay; G3
+  `62f17d1` keeps path/grant authority Host-only and all Inspector operations
+  bounded/read-only.
+- G2 merged first without conflict as local merge commit `6b30019`, then passed
+  Node 20.19.5 typecheck, its inherited 3-file / 40-test GUI gate,
+  `npm run build:gui`, and `git diff --check`.
+- G3 then produced 10 additive conflicts: `README.md`, `feature_list.json`,
+  `gui-prototype/README.md`, `progress.md`, `session-handoff.md`,
+  `src/gui-prototype/app.ts`, `src/gui-prototype/core-state.ts`, and three
+  generated asset/manifest files.
+- Resolution retained both command sets in `app.ts`, preserved G2 per-session
+  aliases/timeline state while retaining G3 per-project Inspector state across
+  snapshot refreshes, kept both feature/evidence sections, and regenerated
+  browser assets plus `source-manifest.json` from the combined TypeScript.
+- Added `tests/gui-g2-g3-integration.test.ts` to prove that session switching
+  and snapshot refresh preserve both the G2 timeline and G3 Inspector preview,
+  and that the combined view renders both surfaces.
+- Combined evidence: typecheck and GUI build pass; the 5-file focused gate
+  passes 54 tests; final `./init.sh` passes 24 files / 329 deterministic
+  offline tests plus the FakeModel demo; `git diff --check`, exact authority
+  file parity checks, and renderer/Host forbidden-capability scans pass.
+- Recommendation: safe to merge this integration branch into local `main`.
+  Residual limits remain unchanged: process-local session/Inspector state,
+  deny-only GUI approvals until G4, selected-file preview-baseline diff only,
+  conservative `.gitignore` subset, no Inspector cancel control, and the
+  documented Node pathname TOCTOU limitation.
+- No original feature worktree or local `main` was modified; no `.env`, live
+  MiniMax, external network, Electron, merge-to-main, or push was used.
+
 ## GUI Roadmap G2 Session, Chat, and Event Timeline — 2026-07-30
 
 - Status: complete on `codex/gui-g2-session-timeline`; independent read-only
@@ -30,6 +65,38 @@
   offline tests plus the FakeModel demo; `git diff --check`, decoder attack
   probes, and renderer forbidden-capability scan pass. No `.env`, network,
   MiniMax, Electron, merge, or push was used.
+
+## GUI Roadmap G3 Workspace/File/Diff Inspector — 2026-07-30
+
+- Status: implementation complete on isolated branch
+  `codex/gui-g3-inspector`; independent read-only safety review found no
+  remaining P0/P1/P2/P3 after review-driven fixes.
+- Added a separate schema-v1 Inspector contract and loopback endpoint. Renderer
+  requests contain no paths or cwd, only G1B project/grant IDs plus Host-issued
+  inspection/entry/preview IDs.
+- Host-only resolution revalidates the canonical project grant on every
+  operation, fails closed for forged/stale IDs and file identity replacement,
+  rejects symlink traversal, and locks ignored/protected/special entries.
+- Lazy directory pages are bounded to 100 returned / 1,000 visited entries and
+  1,000 registered entries per inspection. Regular UTF-8 previews and unified
+  diffs are each capped at 64 KiB.
+- Binary, invalid UTF-8, and oversized files return bounded unavailable
+  metadata. Diff evidence distinguishes unified text from content-free status
+  and marks the prior preview stale after detected changes.
+- Renderer content uses the existing `textContent` view model and same-origin
+  CSP. There are no edit, approval, Shell, Git, resume, Electron, provider, or
+  network controls.
+- Current verification: Node 20.19.5 `npm run build:gui` and typecheck passed;
+  GUI focused gate passed 3 files / 46 tests; final `./init.sh` passed 22 files
+  / 321 deterministic offline tests plus the FakeModel demo; `git diff
+  --check` passed.
+- Independent verification: Node 20 typecheck, 7 safety-focused files / 163
+  tests, `git diff --check`, and direct ignore/control-character probes passed.
+- Residual scope: no tool/trajectory inspector, workspace-wide/Git diff,
+  write-triggered invalidation event, descriptor-relative race elimination,
+  persistent inspector state, or live provider validation. `.gitignore` uses a
+  bounded conservative subset, and Inspector operations are hard-bounded but
+  have no separate user cancel control. No merge or push.
 
 ## GUI Roadmap G1B Local Core Integration Contract and Host — 2026-07-29
 

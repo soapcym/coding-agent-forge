@@ -53,8 +53,8 @@ textarea:focus-visible {
 
 .app-shell {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  width: min(1180px, 100%);
+  grid-template-columns: minmax(210px, 260px) minmax(0, 1fr) minmax(300px, 390px);
+  width: min(1540px, 100%);
   min-height: calc(100vh - 48px);
   margin: 0 auto;
   overflow: hidden;
@@ -62,6 +62,101 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 20px;
   box-shadow: var(--shadow);
+}
+
+.inspector-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+  background: #f8fafc;
+  padding: 20px;
+}
+
+.inspector-header,
+.inspector-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inspector-header h2,
+.inspector-section h3 {
+  margin: 0;
+}
+
+.inspector-boundary,
+.inspector-meta,
+.inspector-path,
+.entry-access {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.inspector-error,
+.stale-badge {
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #fff1f2;
+  color: #9f1239;
+  overflow-wrap: anywhere;
+}
+
+.inspector-empty {
+  margin-top: 28px;
+  color: var(--muted);
+}
+
+.inspector-section {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.inspector-tree {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.inspector-entry {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 7px;
+  text-align: left;
+  border: 0;
+  border-radius: 7px;
+  padding: 7px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.inspector-entry:not(:disabled):hover,
+.inspector-entry:not(:disabled):focus-visible {
+  background: #e8eef6;
+}
+
+.inspector-entry:disabled {
+  opacity: 0.66;
+}
+
+.file-preview,
+.diff-preview {
+  max-height: 310px;
+  overflow: auto;
+  white-space: pre;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 12px;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.diff-preview {
+  background: #111827;
+  color: #e5e7eb;
 }
 
 .projects-panel {
@@ -495,6 +590,11 @@ h3 {
     overflow: hidden;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .inspector-panel {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 
   .project-list {

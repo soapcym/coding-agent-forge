@@ -1,4 +1,4 @@
-# G1B/G2 local GUI Core Host
+# G1B/G2 local GUI Core Host + G3 read-only Inspector
 
 G1B connects the two-column Projects + Chat renderer to the shared
 `AgentSession` / `AgentEvent` Core through a versioned, fail-closed local
@@ -60,19 +60,29 @@ process; the renderer never supplies or receives the directory path.
   request body. Static assets are served from a small allowlisted path shape.
 - The renderer mounts all untrusted text with `textContent`. CSP allows only
   same-origin scripts, styles, and Core requests, with no remote resources.
+- G3 uses a separate strict Inspector schema. Requests contain no `path` or
+  `cwd`: only the project/grant and Host-generated inspection/entry/preview
+  IDs. Each operation revalidates the project grant and performs all path,
+  containment, protected/ignored, symlink, identity, encoding, and byte-limit
+  checks in the Host.
+- The Inspector defaults closed and does not read the workspace until opened.
+  Directory pages, file previews, and diffs are bounded. Binary, invalid UTF-8,
+  and oversized files return unavailable metadata rather than content.
 
 ## Deliberate limits
 
-- No Electron packaging, file tree, diff/terminal/trajectory inspector, Git
-  view, plugins, or live-provider setup.
+- No Electron packaging, terminal/tool/trajectory inspector, Git view,
+  plugins, edit controls, approval actions, or live-provider setup.
 - Session history, retry candidates, run records, chat, and events remain
   process-local. Renderer refresh resynchronizes from Core; only authorized
   project references are persisted.
 - Error cards retain the opaque run reference but honestly mark trajectory and
-  workspace-diff evidence as `not_exposed` / incomplete. G2 does not add an
-  inspector and never treats timeline completeness as task correctness.
+  workspace-diff evidence as `not_exposed` / incomplete. Timeline completeness
+  is never treated as task correctness.
 - Approval cards are display-only. G2 still has no renderer allow action; G4
   owns real GUI approval decisions.
+- G3 diff is bound to a Host file-preview baseline. It is not a Git diff,
+  trajectory proof, task-correctness proof, or workspace-wide snapshot.
 - G1B cancel is cooperative through the existing `AbortSignal` Core path. A
   non-cooperative in-process model/tool retains the documented Action 15 limit.
 - The backend grant vault necessarily contains the canonical directory

@@ -1,12 +1,13 @@
 import { buildCoreGuiView } from "./core-view.js";
-import { applyCoreEventPage, applyCoreEvents, createCoreGuiState, increaseSelectedTimelineWindow, markSelectedStreamReconnecting, mergeCoreSnapshot, selectCoreProject, selectCoreSession, selectedCoreProject, selectedCoreSession, setEventGapFailure, setHostFailure, setSessionEventGapFailure, setSessionHostFailure, setSelectedNotice, updateSelectedDraft, } from "./core-state.js";
+import { applyCoreEventPage, applyCoreEvents, applyInspectorData, createCoreGuiState, increaseSelectedTimelineWindow, markSelectedStreamReconnecting, mergeCoreSnapshot, selectCoreProject, selectCoreSession, selectedCoreProject, selectedCoreSession, setEventGapFailure, setHostFailure, setSessionEventGapFailure, setSessionHostFailure, setSelectedNotice, setProjectInspectorBusy, setProjectInspectorError, updateSelectedDraft, } from "./core-state.js";
 import { mountGuiView } from "./dom-renderer.js";
-import { GuiTransportError, HttpGuiTransport } from "./transport.js";
+import { GuiTransportError, HttpGuiInspectorTransport, HttpGuiTransport, } from "./transport.js";
 const root = document.querySelector("#app");
 if (root === null) {
     throw new Error("Missing GUI prototype root.");
 }
 const transport = new HttpGuiTransport();
+const inspectorTransport = new HttpGuiInspectorTransport();
 let state = {
     projects: [],
     connection: "disconnected",
@@ -70,6 +71,20 @@ async function runAction(action) {
         else {
             state = setHostFailure(state, message);
         }
+    }
+    render();
+}
+async function runInspectorAction(projectId, action) {
+    state = setProjectInspectorBusy(state, projectId, true);
+    render();
+    try {
+        await action();
+    }
+    catch (error) {
+        const message = error instanceof GuiTransportError
+            ? `${error.code}: ${error.message}`
+            : "本地只读 Inspector 操作失败。";
+        state = setProjectInspectorError(state, projectId, message);
     }
     render();
 }
@@ -166,6 +181,45 @@ root.addEventListener("click", (event) => {
     if (action === "show-more-events") {
         state = increaseSelectedTimelineWindow(state);
         render();
+        return;
+    }
+    if (action === "open-inspector") {
+        void runInspectorAction(project.projectId, async () => {
+            state = applyInspectorData(state, await inspectorTransport.command({
+                command: "open_workspace_inspector",
+                projectId: project.projectId,
+                grantId: project.grantId,
+            }));
+        });
+        return;
+    }
+    if (action === "inspect-entry" && project.inspector) {
+        const entryId = button.dataset.entryId;
+        if (!entryId)
+            return;
+        void runInspectorAction(project.projectId, async () => {
+            state = applyInspectorData(state, await inspectorTransport.command({
+                command: "inspect_entry",
+                projectId: project.projectId,
+                grantId: project.grantId,
+                inspectionId: project.inspector.inspectionId,
+                entryId,
+            }));
+        });
+        return;
+    }
+    if (action === "inspect-diff" &&
+        project.inspector?.preview?.availability === "available") {
+        const previewId = project.inspector.preview.previewId;
+        void runInspectorAction(project.projectId, async () => {
+            state = applyInspectorData(state, await inspectorTransport.command({
+                command: "inspect_diff",
+                projectId: project.projectId,
+                grantId: project.grantId,
+                inspectionId: project.inspector.inspectionId,
+                previewId,
+            }));
+        });
         return;
     }
     if (action === "request-new-session") {

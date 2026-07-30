@@ -1,5 +1,35 @@
 # Session Handoff
 
+## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
+
+- Active branch: `codex/gui-g2-g3-integration-eval`; base/local `main` remains
+  `f281408`. G2 `5d62bd5` was merged first as `6b30019`, followed by G3
+  `62f17d1`. Do not merge into `main` or push without separate authorization.
+- The combined tree preserves G2's bounded multi-session Chat/Event Timeline,
+  Core-owned fresh-run retry, and no old tool/approval replay. It also preserves
+  G3's separate opaque-ID Inspector endpoint, Host-only path/grant authority,
+  bounded UTF-8 preview, and preview-baseline diff.
+- Ten conflicts were additive integration points: five documentation/state
+  artifacts, two renderer TypeScript files, and three generated assets.
+  TypeScript keeps both action/state models; generated assets and manifest were
+  rebuilt with `npm run build:gui`.
+- Integration-specific regression:
+  `tests/gui-g2-g3-integration.test.ts` verifies G2 session timeline and G3
+  Inspector coexistence across Core snapshot refresh and session switching.
+- Final deterministic commands:
+  `nvm use && npm run check`;
+  `npx --no-install vitest run tests/gui-g2-g3-integration.test.ts tests/gui-g2.test.ts tests/gui-workspace-inspector.test.ts tests/gui-core-host.test.ts tests/gui-prototype.test.ts`;
+  `npm run build:gui`; `./init.sh`; `git diff --check`.
+- Evidence: focused 5 files / 54 tests; full 24 files / 329 tests; FakeModel
+  demo completed with declared-read-only workspace unchanged. Renderer/Host
+  forbidden-capability scans and exact G2/G3 authority-file parity checks pass.
+- Review recommendation: safe to merge into local `main`. Keep the existing
+  process-local/read-only limits, G4 approval dependency, bounded
+  `.gitignore` subset, preview-baseline-only diff, no Inspector cancel control,
+  and Node pathname TOCTOU caveat.
+- No original feature worktree or local `main` was modified; no `.env`, live
+  MiniMax, external network, Electron, merge-to-main, or push was used.
+
 ## GUI G2 Session, Chat, and Event Timeline — 2026-07-30
 
 - Active branch: `codex/gui-g2-session-timeline`, based on merged G1B. Do not
@@ -32,6 +62,32 @@
   renderer forbidden-capability scan. Independent read-only review found no
   remaining P0/P1/P2/P3.
 - No `.env`, network, MiniMax, Electron, merge, or push was used.
+
+## GUI G3 Workspace/File/Diff Inspector — 2026-07-30
+
+- Branch: `codex/gui-g3-inspector`, based on merged G1B. Do not merge or push
+  without separate authorization.
+- The new Inspector contract is independent from G1B session/event and from
+  planned G2/G4. Renderer requests never contain path/cwd; Host-issued opaque
+  IDs bind project grant, inspection, entry, and preview state.
+- Host revalidates project grants and containment for every request. It exposes
+  bounded lazy metadata, regular UTF-8 preview, and preview-baseline diff only.
+  Protected/ignored/symlink/special entries are non-expandable; stale/forged
+  grants and replaced identities fail closed.
+- The renderer adds a third read-only panel and mounts all untrusted names,
+  content, errors, and diff text through `textContent`. No edit/approval/Shell/
+  Git/resume/Electron/live-provider capability was added.
+- Verification: Node 20.19.5 build/typecheck, 3 files / 46 focused GUI tests,
+  final `./init.sh` with 22 files / 321 offline tests plus FakeModel demo, and
+  `git diff --check`.
+- Independent read-only review passed typecheck, 7 safety-focused files / 163
+  tests, diff hygiene, and direct ignore/newline/bidi probes with no remaining
+  P0/P1/P2/P3.
+- Residuals: selected-file preview-baseline diff only, no workspace-wide/Git
+  diff, tool/trajectory inspector, write-triggered invalidation, persistent
+  inspector state, or descriptor-relative traversal guarantee. `.gitignore`
+  support is a bounded conservative subset; unsupported syntax fails closed.
+  Inspector requests are hard-bounded but lack a separate user cancel control.
 
 ## GUI G1B Local Core Host — 2026-07-29
 

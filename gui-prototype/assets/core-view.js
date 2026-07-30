@@ -25,6 +25,209 @@ export function buildCoreGuiView(state) {
         children: [
             projectsPanel(state),
             selected ? chatPanel(selected, state) : emptyChat(state),
+            inspectorPanel(selected),
+        ],
+    });
+}
+function inspectorPanel(project) {
+    if (!project) {
+        return node("aside", {
+            attrs: { class: "inspector-panel", "aria-label": "Workspace Inspector" },
+            children: [
+                node("div", {
+                    attrs: { class: "inspector-empty" },
+                    children: [
+                        node("p", { attrs: { class: "eyebrow" }, text: "INSPECTOR" }),
+                        node("p", { text: "选择已授权项目后可打开只读检查器。" }),
+                    ],
+                }),
+            ],
+        });
+    }
+    const inspector = project.inspector;
+    return node("aside", {
+        attrs: {
+            class: "inspector-panel",
+            "aria-labelledby": "inspector-heading",
+            ...(inspector?.busy ? { "aria-busy": "true" } : {}),
+        },
+        children: [
+            node("header", {
+                attrs: { class: "inspector-header" },
+                children: [
+                    node("div", {
+                        children: [
+                            node("p", { attrs: { class: "eyebrow" }, text: "READ ONLY" }),
+                            node("h2", { attrs: { id: "inspector-heading" }, text: "Workspace Inspector" }),
+                        ],
+                    }),
+                    node("button", {
+                        attrs: {
+                            type: "button",
+                            class: "secondary-button",
+                            "data-action": "open-inspector",
+                            ...(inspector?.busy ? { disabled: "" } : {}),
+                        },
+                        text: inspector ? "刷新授权快照" : "打开检查器",
+                    }),
+                ],
+            }),
+            node("p", {
+                attrs: { class: "inspector-boundary" },
+                text: "路径解析、读取与 diff 均在 Host；renderer 只回传 opaque ID。",
+            }),
+            ...(project.inspectorError ?? inspector?.error
+                ? [node("p", { attrs: { class: "inspector-error", role: "alert" }, text: project.inspectorError ?? inspector?.error })]
+                : []),
+            ...(inspector
+                ? [
+                    node("section", {
+                        attrs: { class: "inspector-section", "aria-label": "文件树" },
+                        children: [
+                            node("div", {
+                                attrs: { class: "inspector-section-heading" },
+                                children: [
+                                    node("h3", { text: "Files" }),
+                                    node("span", { text: inspector.directory.displayPath }),
+                                ],
+                            }),
+                            node("ul", {
+                                attrs: { class: "inspector-tree" },
+                                children: inspector.directory.entries.map((entry) => node("li", {
+                                    children: [
+                                        node("button", {
+                                            attrs: {
+                                                type: "button",
+                                                class: `inspector-entry access-${entry.access}`,
+                                                "data-action": "inspect-entry",
+                                                "data-entry-id": entry.entryId,
+                                                ...(entry.access !== "readable" ||
+                                                    !["file", "directory"].includes(entry.kind) ||
+                                                    inspector.busy
+                                                    ? { disabled: "" }
+                                                    : {}),
+                                            },
+                                            children: [
+                                                node("span", { text: entry.kind === "directory" ? "▸" : "·" }),
+                                                node("span", { text: entry.name }),
+                                                node("span", {
+                                                    attrs: { class: "entry-access" },
+                                                    text: entry.access === "readable" ? entry.kind : entry.access,
+                                                }),
+                                            ],
+                                        }),
+                                    ],
+                                })),
+                            }),
+                            ...(inspector.directory.truncated
+                                ? [
+                                    node("p", {
+                                        attrs: { class: "inspector-meta" },
+                                        text: `列表已截断，至少省略 ${inspector.directory.omittedEntriesLowerBound} 项。`,
+                                    }),
+                                ]
+                                : []),
+                        ],
+                    }),
+                ]
+                : [
+                    node("div", {
+                        attrs: { class: "inspector-empty" },
+                        children: [
+                            node("p", { text: "默认不读取工作区。点击后由 Host 创建一次性检查授权。" }),
+                            node("p", { text: "无编辑、审批、Shell、Git 或 live 模型入口。" }),
+                        ],
+                    }),
+                ]),
+            ...(inspector?.preview?.availability === "available"
+                ? [
+                    node("section", {
+                        attrs: { class: "inspector-section", "aria-label": "文件预览" },
+                        children: [
+                            node("div", {
+                                attrs: { class: "inspector-section-heading" },
+                                children: [
+                                    node("h3", { text: "Preview" }),
+                                    node("span", { text: `${inspector.preview.byteSize} B · UTF-8` }),
+                                ],
+                            }),
+                            node("p", { attrs: { class: "inspector-path" }, text: inspector.preview.displayPath }),
+                            ...(inspector.diff?.stalePreview
+                                ? [node("p", { attrs: { class: "stale-badge" }, text: "预览已失效：文件在基线后发生变化" })]
+                                : []),
+                            node("pre", { attrs: { class: "file-preview", tabindex: "0" }, text: inspector.preview.content }),
+                            node("button", {
+                                attrs: {
+                                    type: "button",
+                                    class: "secondary-button",
+                                    "data-action": "inspect-diff",
+                                    ...(inspector.busy ? { disabled: "" } : {}),
+                                },
+                                text: "检查与预览基线的差异",
+                            }),
+                        ],
+                    }),
+                ]
+                : []),
+            ...(inspector?.preview?.availability === "unavailable"
+                ? [
+                    node("section", {
+                        attrs: { class: "inspector-section", "aria-label": "不可用文件预览" },
+                        children: [
+                            node("div", {
+                                attrs: { class: "inspector-section-heading" },
+                                children: [
+                                    node("h3", { text: "Preview unavailable" }),
+                                    node("span", { text: `${inspector.preview.byteSize} B` }),
+                                ],
+                            }),
+                            node("p", { attrs: { class: "inspector-path" }, text: inspector.preview.displayPath }),
+                            node("p", {
+                                attrs: { class: "inspector-meta" },
+                                text: `Host 未返回内容：${inspector.preview.reason}。`,
+                            }),
+                        ],
+                    }),
+                ]
+                : []),
+            ...(inspector?.diff
+                ? [
+                    node("section", {
+                        attrs: { class: "inspector-section", "aria-label": "Diff 证据" },
+                        children: [
+                            node("div", {
+                                attrs: { class: "inspector-section-heading" },
+                                children: [
+                                    node("h3", { text: "Diff evidence" }),
+                                    node("span", {
+                                        text: inspector.diff.evidence.level === "unified_text"
+                                            ? "unified text"
+                                            : "content-free",
+                                    }),
+                                ],
+                            }),
+                            ...(inspector.diff.evidence.level === "unified_text"
+                                ? [
+                                    node("pre", {
+                                        attrs: { class: "diff-preview", tabindex: "0" },
+                                        text: inspector.diff.evidence.unifiedDiff,
+                                    }),
+                                    ...(inspector.diff.evidence.truncated
+                                        ? [node("p", { attrs: { class: "inspector-meta" }, text: "Diff 已按 Host 字节上限截断。" })]
+                                        : []),
+                                ]
+                                : [
+                                    node("p", {
+                                        attrs: { class: "inspector-meta" },
+                                        text: inspector.diff.changed
+                                            ? `仅元数据证据：${inspector.diff.evidence.reason}。`
+                                            : "文件与预览基线一致；这不是正确性证明。",
+                                    }),
+                                ]),
+                        ],
+                    }),
+                ]
+                : []),
         ],
     });
 }

@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
 import type { LocalGuiCoreHost } from "./local-core-host.js";
+import type { LocalWorkspaceInspector } from "./workspace-inspector.js";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const LOOPBACK_HOST = "127.0.0.1";
@@ -15,6 +16,7 @@ export interface LocalGuiHttpServer {
 
 export interface LocalGuiHttpServerOptions {
   host: LocalGuiCoreHost;
+  inspector?: LocalWorkspaceInspector;
   staticDirectory: string;
   port?: number;
 }
@@ -93,7 +95,11 @@ async function handleRequest(
     );
     return;
   }
-  if (request.method !== "POST" || url.pathname !== "/api/core") {
+  if (
+    request.method !== "POST" ||
+    (url.pathname !== "/api/core" && url.pathname !== "/api/inspector") ||
+    (url.pathname === "/api/inspector" && options.inspector === undefined)
+  ) {
     sendJson(response, 404, { error: "not_found" });
     return;
   }
@@ -121,7 +127,13 @@ async function handleRequest(
     sendJson(response, 400, { error: "invalid_json" });
     return;
   }
-  sendJson(response, 200, await options.host.execute(parsed));
+  sendJson(
+    response,
+    200,
+    url.pathname === "/api/inspector"
+      ? await options.inspector!.execute(parsed)
+      : await options.host.execute(parsed),
+  );
 }
 
 async function serveStatic(

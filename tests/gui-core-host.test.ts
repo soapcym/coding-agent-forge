@@ -23,6 +23,10 @@ import {
   type GuiCoreCommand,
 } from "../src/gui-prototype/core-contract.js";
 import {
+  GUI_INSPECTOR_SCHEMA_VERSION,
+  decodeGuiInspectorResponse,
+} from "../src/gui-prototype/inspector-contract.js";
+import {
   applyCoreEvents,
   createCoreGuiState,
   mergeCoreSnapshot,
@@ -40,6 +44,7 @@ import {
   ProjectGrantError,
   ProjectGrantStore,
 } from "../src/gui-host/project-grants.js";
+import { LocalWorkspaceInspector } from "../src/gui-host/workspace-inspector.js";
 import type {
   ModelAdapter,
   ModelCallOptions,
@@ -933,6 +938,7 @@ describe("G1B loopback HTTP transport", () => {
     });
     const server = await startLocalGuiHttpServer({
       host,
+      inspector: new LocalWorkspaceInspector(store),
       staticDirectory: join(process.cwd(), "gui-prototype"),
     });
     try {
@@ -967,6 +973,33 @@ describe("G1B loopback HTTP transport", () => {
       expect(response).toMatchObject({
         ok: true,
         data: { kind: "snapshot" },
+      });
+
+      const inspectorPayload = {
+        schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
+        requestId: "inspector-http",
+        projectId: "project-forged",
+        grantId: "grant-forged",
+        command: "open_workspace_inspector",
+      };
+      const inspectorResponse = await fetch(
+        `${server.origin}/api/inspector`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: server.origin,
+            Cookie: cookie?.split(";")[0] ?? "",
+          },
+          body: JSON.stringify(inspectorPayload),
+        },
+      );
+      expect(inspectorResponse.status).toBe(200);
+      expect(
+        decodeGuiInspectorResponse(await inspectorResponse.json()),
+      ).toMatchObject({
+        ok: false,
+        error: { code: "PROJECT_NOT_FOUND" },
       });
 
       const foreignOrigin = await fetch(`${server.origin}/api/core`, {

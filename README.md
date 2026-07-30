@@ -619,3 +619,24 @@ approval handling. It never accepts or replays old tool calls. Session, event,
 retry, and evidence state remains process-local; trajectory/diff content is
 reported as not exposed rather than inferred. G1B/G2 does not read `.env`,
 enable MiniMax, or add Electron/network functionality.
+
+GUI Roadmap G3 adds a separate schema-v1 read-only Workspace/File/Diff
+Inspector endpoint and a third renderer panel. The renderer cannot submit a
+path or `cwd`; it can only return project/grant IDs and short-lived opaque
+inspection, entry, and preview IDs created by the Host. Every request
+revalidates the original project grant, and all containment, canonical-path,
+file-identity, protected-path, ignored-path, and symlink checks remain in the
+Host.
+
+Directory pages return at most 100 sorted entries after visiting at most 1,000
+entries. An inspection registers at most 1,000 entries. File previews accept
+regular UTF-8 text up to 64 KiB; binary, invalid UTF-8, and larger files return
+only bounded unavailable metadata. A preview establishes an opaque baseline
+for a later 64 KiB-bounded unified diff. Unchanged or unavailable current
+content uses an explicitly content-free evidence level, and changed files mark
+the old preview stale. Relative display paths and content are mounted only as
+text under the existing same-origin CSP.
+
+G3 adds no edit, approval, Shell, Git, resume, Electron, provider, or network
+capability. Tool/trajectory inspection and write-triggered Repo Map/file-tree
+invalidation remain future work.

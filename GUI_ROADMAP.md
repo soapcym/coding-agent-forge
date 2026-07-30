@@ -326,7 +326,8 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 ## G3：Workspace、File、Diff 与 Tool Inspector
 
-**状态：** 计划中
+**状态：** 已完成 Workspace/File/Diff 只读 Inspector（2026-07-30）；
+tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 **里程碑：** GUI MVP 完成后的扩展，不属于第一版两栏 MVP。
 
@@ -383,6 +384,33 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 - **可并行：** 用 Action 4A/4B 的固定成功/失败 fixture 开发 inspector。
 - **必须等待：** Action 13 新工具与 Action 14 Repo Map 的真实展示必须等对应 Core contract 稳定。
 - **共享原则：** GUI 只增加 view model，不改变工具输入、执行顺序或错误码。
+
+### G3 已实现证据与保留边界
+
+- 新增独立 schema-v1 只读 Inspector transport。renderer 请求只含
+  `projectId` / `grantId` 及 Host 生成的 `inspectionId` / `entryId` /
+  `previewId`；协议不存在 `path`、`cwd` 或绝对路径输入字段。
+- Host 每次请求重新校验 G1B project grant，并在 Host 内解析、realpath
+  containment、设备/inode 与 symlink 身份。打开新的 inspection 会使旧
+  inspection fail closed；伪造/跨 project/grant opaque ID 均不可用。
+- 目录按需加载，每页最多 100 项、每目录最多访问 1,000 项、每 inspection
+  最多登记 1,000 个 entry。ignored、protected、symlink 和其他特殊节点仅显示
+  锁定元数据，不自动展开或返回内容。
+- 文件预览仅返回不超过 64 KiB 的常规 UTF-8 文本、相对显示路径、大小与
+  SHA-256；二进制、非法 UTF-8 和超限文件只返回 unavailable 原因与大小。
+- diff 绑定一次 Host 预览基线。文本变化返回最多 64 KiB 的统一 diff，并将旧
+  预览显式标为 stale；未变化或当前内容不可安全读取时返回 content-free
+  证据，明确不把摘要当成完整 diff 或正确性证明。
+- renderer 只以 `textContent` 挂载文件名、内容和 diff，CSP 继续禁止远程
+  资源。界面没有 edit、approval、Shell、Git、resume、Electron 或 live
+  provider 控件。
+- 本阶段不实现 tool/trajectory inspector，不接入 G2/G4，也没有写能力，因此
+  “写后文件树/预览/Repo Map invalidation event”保留到未来写能力 Host。
+- `.gitignore` 仅支持有界保守子集，复杂语法 fail closed；每个请求已有硬
+  上限，但本阶段没有单独的 Inspector 用户取消控件。
+- 独立只读安全审查在修复分层 ignore、diff path 控制字符、异步 project
+  归属和 opaque response correlation 后未发现剩余 P0/P1/P2/P3；独立
+  7 文件 / 163 测试与直接安全 probe 通过。
 
 ---
 
