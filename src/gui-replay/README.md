@@ -23,6 +23,18 @@ The SHA-256 digest is a stale-response binding, not authorization. A future
 Host/transport integration must still validate the current project grant. This
 contract does not itself fetch, send, store, open a file, or expose an endpoint.
 
+`replay-transport.ts` is the constrained source-only client for that future
+Host integration. It has no generic command method: callers may list one exact
+project/grant or open one exact binding. It posts only to
+`/api/checkpoint-replay` with `mode: same-origin`, same-origin credentials,
+redirects disabled, and cache disabled. Responses require JSON content type,
+are read as strict UTF-8 through a 520-KiB streaming cap, must echo the unique
+request ID, and then pass the contract decoder. Host error payloads contain a
+closed code only; user-visible messages are controlled locally.
+
+The transport is not imported by the browser application and no Host endpoint
+exists in this milestone. Tests replace `fetch`; they do not open a socket.
+
 `renderSessionCheckpointReplay` produces inert `UiNode` data for:
 
 - complete and partial recovered message timelines;

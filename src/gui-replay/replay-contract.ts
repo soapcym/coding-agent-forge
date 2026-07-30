@@ -3,6 +3,7 @@ export const GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION = 1 as const;
 export const GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS = {
   maxCatalogBytes: 64 * 1024,
   maxReplayBytes: 512 * 1024,
+  maxEnvelopeBytes: 520 * 1024,
   maxSessions: 20,
   maxCheckpointsPerSession: 10,
   maxMessages: 128,
@@ -144,6 +145,234 @@ export class GuiCheckpointReplayContractError extends Error {
     super(message);
     this.name = "GuiCheckpointReplayContractError";
   }
+}
+
+export interface GuiCheckpointReplayProjectBinding {
+  projectId: string;
+  grantId: string;
+}
+
+export type GuiCheckpointReplayCommand =
+  | {
+      schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
+      requestId: string;
+      command: "list_checkpoint_sessions";
+      projectId: string;
+      grantId: string;
+    }
+  | {
+      schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
+      requestId: string;
+      command: "open_checkpoint_replay";
+      projectId: string;
+      grantId: string;
+      sessionId: string;
+      checkpointId: string;
+      payloadDigest: string;
+    };
+
+export type GuiCheckpointReplayResponseErrorCode =
+  | "INVALID_REQUEST"
+  | "PROJECT_GRANT_REQUIRED"
+  | "SESSION_NOT_FOUND"
+  | "REPLAY_BINDING_STALE"
+  | "STORE_UNAVAILABLE"
+  | "CATALOG_CLOSED";
+
+export type GuiCheckpointReplayResponseData =
+  | {
+      kind: "checkpoint_session_catalog";
+      catalog: GuiCheckpointSessionCatalogProjection;
+    }
+  | {
+      kind: "checkpoint_replay_opened";
+      replay: GuiCheckpointReplayProjection;
+    };
+
+export type GuiCheckpointReplayResponse =
+  | {
+      schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
+      requestId: string;
+      ok: true;
+      data: GuiCheckpointReplayResponseData;
+    }
+  | {
+      schemaVersion: typeof GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION;
+      requestId: string;
+      ok: false;
+      error: {
+        code: GuiCheckpointReplayResponseErrorCode;
+      };
+    };
+
+/**
+ * Strict Host-side command decoder. The renderer can name only one current
+ * project grant and either list its checkpoints or open one exact binding.
+ */
+export function decodeGuiCheckpointReplayCommand(
+  value: unknown,
+): GuiCheckpointReplayCommand {
+  const root = record(value, "$");
+  parseSchemaVersion(root.schemaVersion);
+  const command = oneOf(
+    root.command,
+    ["list_checkpoint_sessions", "open_checkpoint_replay"],
+    "$.command",
+  );
+  if (command === "list_checkpoint_sessions") {
+    exactKeys(root, [
+      "schemaVersion",
+      "requestId",
+      "command",
+      "projectId",
+      "grantId",
+    ]);
+    return {
+      schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+      requestId: parseIdentifier(root.requestId, "$.requestId"),
+      command,
+      projectId: parseIdentifier(root.projectId, "$.projectId"),
+      grantId: parseIdentifier(root.grantId, "$.grantId"),
+    };
+  }
+  exactKeys(root, [
+    "schemaVersion",
+    "requestId",
+    "command",
+    "projectId",
+    "grantId",
+    "sessionId",
+    "checkpointId",
+    "payloadDigest",
+  ]);
+  return {
+    schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+    requestId: parseIdentifier(root.requestId, "$.requestId"),
+    command,
+    projectId: parseIdentifier(root.projectId, "$.projectId"),
+    grantId: parseIdentifier(root.grantId, "$.grantId"),
+    sessionId: parseIdentifier(root.sessionId, "$.sessionId"),
+    checkpointId: parseIdentifier(
+      root.checkpointId,
+      "$.checkpointId",
+    ),
+    payloadDigest: parseDigest(
+      root.payloadDigest,
+      "$.payloadDigest",
+    ),
+  };
+}
+
+/**
+ * Strict renderer-side response envelope decoder. Projection decoding is
+ * delegated to the exact project/binding decoders above.
+ */
+export function decodeGuiCheckpointReplayResponseJson(
+  json: string,
+  expectedRequestId: string,
+  command: GuiCheckpointReplayCommand,
+): GuiCheckpointReplayResponse {
+  const trustedCommand = decodeGuiCheckpointReplayCommand(command);
+  const trustedRequestId = parseIdentifier(
+    expectedRequestId,
+    "$expected.requestId",
+  );
+  if (
+    trustedCommand.requestId !== trustedRequestId ||
+    trustedCommand.schemaVersion !==
+      GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION
+  ) {
+    bindingMismatch("$expected.command");
+  }
+  const root = parseJson(
+    json,
+    GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS.maxEnvelopeBytes,
+  );
+  parseSchemaVersion(root.schemaVersion);
+  const requestId = parseIdentifier(root.requestId, "$.requestId");
+  if (requestId !== trustedRequestId) {
+    bindingMismatch("$.requestId");
+  }
+  if (root.ok === false) {
+    exactKeys(root, [
+      "schemaVersion",
+      "requestId",
+      "ok",
+      "error",
+    ]);
+    const error = record(root.error, "$.error");
+    exactKeys(error, ["code"]);
+    return {
+      schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+      requestId,
+      ok: false,
+      error: {
+        code: oneOf(
+          error.code,
+          [
+            "INVALID_REQUEST",
+            "PROJECT_GRANT_REQUIRED",
+            "SESSION_NOT_FOUND",
+            "REPLAY_BINDING_STALE",
+            "STORE_UNAVAILABLE",
+            "CATALOG_CLOSED",
+          ],
+          "$.error.code",
+        ),
+      },
+    };
+  }
+  literal(root.ok, true, "$.ok");
+  exactKeys(root, [
+    "schemaVersion",
+    "requestId",
+    "ok",
+    "data",
+  ]);
+  const data = record(root.data, "$.data");
+  if (trustedCommand.command === "list_checkpoint_sessions") {
+    exactKeys(data, ["kind", "catalog"]);
+    literal(
+      data.kind,
+      "checkpoint_session_catalog",
+      "$.data.kind",
+    );
+    return {
+      schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+      requestId,
+      ok: true,
+      data: {
+        kind: "checkpoint_session_catalog",
+        catalog: decodeGuiCheckpointSessionCatalogJson(
+          JSON.stringify(data.catalog),
+          trustedCommand.projectId,
+        ),
+      },
+    };
+  }
+  exactKeys(data, ["kind", "replay"]);
+  literal(
+    data.kind,
+    "checkpoint_replay_opened",
+    "$.data.kind",
+  );
+  return {
+    schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+    requestId,
+    ok: true,
+    data: {
+      kind: "checkpoint_replay_opened",
+      replay: decodeGuiCheckpointReplayProjectionJson(
+        JSON.stringify(data.replay),
+        {
+          projectId: trustedCommand.projectId,
+          sessionId: trustedCommand.sessionId,
+          checkpointId: trustedCommand.checkpointId,
+          payloadDigest: trustedCommand.payloadDigest,
+        },
+      ),
+    },
+  };
 }
 
 /**

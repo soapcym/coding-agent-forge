@@ -295,6 +295,8 @@ export {
   GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
   GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS,
   GuiCheckpointReplayContractError,
+  decodeGuiCheckpointReplayCommand,
+  decodeGuiCheckpointReplayResponseJson,
   decodeGuiCheckpointReplayProjectionJson,
   decodeGuiCheckpointSessionCatalogJson,
   validateGuiCheckpointReplayBinding,
@@ -305,17 +307,27 @@ export type {
   GuiCheckpointReason,
   GuiCheckpointReplayBinding,
   GuiCheckpointReplayContextBoundary,
+  GuiCheckpointReplayCommand,
   GuiCheckpointReplayContractErrorCode,
   GuiCheckpointReplayIssueCode,
   GuiCheckpointReplayMessage,
   GuiCheckpointReplayOpenRequest,
+  GuiCheckpointReplayProjectBinding,
   GuiCheckpointReplayProjection,
   GuiCheckpointReplayRecoveryBoundary,
   GuiCheckpointReplayRunProjection,
+  GuiCheckpointReplayResponse,
+  GuiCheckpointReplayResponseData,
+  GuiCheckpointReplayResponseErrorCode,
   GuiCheckpointStopReason,
   GuiCheckpointSessionCatalogProjection,
   GuiCheckpointSessionSummary,
 } from "./gui-replay/replay-contract.js";
+export {
+  GUI_CHECKPOINT_REPLAY_ENDPOINT,
+  GuiCheckpointReplayTransportError,
+  HttpGuiCheckpointReplayTransport,
+} from "./gui-replay/replay-transport.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
