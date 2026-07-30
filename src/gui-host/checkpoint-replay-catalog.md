@@ -27,11 +27,17 @@ The returned projection is read-only and renderer-safe:
   all fixed to false.
 
 This class has exactly `listSessions`, `openReplay`, and `close`; it has no
-checkpoint write/delete API. It is an optional Host-owned dependency behind
-the fixed capability-gated loopback `/api/checkpoint-replay` route. Supplying a
-catalog transfers lifecycle ownership to the Host, whose async `close()`
-releases the store owner lock; without one, the endpoint returns the closed
-`STORE_UNAVAILABLE` response. The browser application, Session/Event Core,
-trajectory reader, approval code, and live runtime still do not import or
-construct it. The store may perform its own bounded recovery, integrity
-quarantine, and retention maintenance when the trusted Host opens or lists it.
+checkpoint write/delete API. It is a Host-owned dependency behind the fixed
+capability-gated loopback `/api/checkpoint-replay` route. The default local
+runtime composes it from the fixed private `session-checkpoints` child of the
+Host storage directory; no renderer request can choose or observe that path.
+Supplying a catalog transfers lifecycle ownership to the Host, whose async
+`close()` releases the store owner lock. Tests and alternative callers may
+still omit it, in which case the endpoint returns the closed
+`STORE_UNAVAILABLE` response.
+
+The browser application, Session/Event Core, trajectory reader, and approval
+code do not construct or write the store. Default runtime composition adds no
+Session checkpoint writer, delete/export operation, or executable resume. The
+store may perform only its own bounded recovery, integrity quarantine, and
+retention maintenance when the trusted Host opens or lists it.
