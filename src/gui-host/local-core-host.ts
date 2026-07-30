@@ -42,6 +42,17 @@ import {
   type GuiSession,
   type GuiSnapshot,
 } from "../gui-prototype/core-contract.js";
+import {
+  GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+  decodeGuiCheckpointReplayCommand,
+  type GuiCheckpointReplayCommand,
+  type GuiCheckpointReplayResponse,
+  type GuiCheckpointReplayResponseData,
+} from "../gui-replay/replay-contract.js";
+import {
+  HostCheckpointReplayCatalogError,
+  type HostCheckpointReplayCatalog,
+} from "./checkpoint-replay-catalog.js";
 import type { TrustedDirectoryPicker } from "./directory-picker.js";
 import {
   ProjectGrantError,
@@ -115,6 +126,14 @@ interface ProjectRuntime {
 export interface LocalGuiCoreHostOptions {
   grantStore: ProjectGrantStore;
   directoryPicker: TrustedDirectoryPicker;
+  /**
+   * Optional Host-owned read-only checkpoint catalog. Supplying it transfers
+   * lifecycle ownership to this Host; close() releases its owner lock.
+   */
+  checkpointReplayCatalog?: Pick<
+    HostCheckpointReplayCatalog,
+    "listSessions" | "openReplay" | "close"
+  >;
   sessionFactory?: GuiSessionFactory;
   approvalNowFactory?: () => Date;
   approvalGrantIdFactory?: () => string;
@@ -143,6 +162,7 @@ export class LocalGuiCoreHost {
   private readonly sessionFactory: GuiSessionFactory;
   private readonly lifecycleController = new AbortController();
   private selectedProjectId: string | undefined;
+  private closePromise: Promise<void> | undefined;
   private closed = false;
 
   constructor(private readonly options: LocalGuiCoreHostOptions) {
@@ -290,9 +310,85 @@ export class LocalGuiCoreHost {
     return this.executeApproval(command);
   }
 
-  close(): void {
+  async executeCheckpointReplay(
+    raw: unknown,
+  ): Promise<GuiCheckpointReplayResponse> {
+    let command: GuiCheckpointReplayCommand;
+    try {
+      command = decodeGuiCheckpointReplayCommand(raw);
+    } catch {
+      return checkpointReplayFailure(
+        safeRequestId(raw),
+        "INVALID_REQUEST",
+      );
+    }
     if (this.closed) {
-      return;
+      return checkpointReplayFailure(
+        command.requestId,
+        "CATALOG_CLOSED",
+      );
+    }
+    const catalog = this.options.checkpointReplayCatalog;
+    if (catalog === undefined) {
+      return checkpointReplayFailure(
+        command.requestId,
+        "STORE_UNAVAILABLE",
+      );
+    }
+    try {
+      await this.resolveProject(command.projectId, command.grantId);
+      this.assertOpen();
+      const data: GuiCheckpointReplayResponseData =
+        command.command === "list_checkpoint_sessions"
+          ? {
+              kind: "checkpoint_session_catalog",
+              catalog: await catalog.listSessions(command.projectId),
+            }
+          : {
+              kind: "checkpoint_replay_opened",
+              replay: await catalog.openReplay({
+                projectId: command.projectId,
+                sessionId: command.sessionId,
+                checkpointId: command.checkpointId,
+                payloadDigest: command.payloadDigest,
+              }),
+            };
+      // Revalidate after the potentially slow file read so revocation wins the
+      // race before sensitive checkpoint content crosses the Host boundary.
+      await this.resolveProject(command.projectId, command.grantId);
+      this.assertOpen();
+      return {
+        schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+        requestId: command.requestId,
+        ok: true,
+        data,
+      };
+    } catch (error) {
+      if (this.closed) {
+        return checkpointReplayFailure(
+          command.requestId,
+          "CATALOG_CLOSED",
+        );
+      }
+      if (error instanceof ProjectGrantError) {
+        return checkpointReplayFailure(
+          command.requestId,
+          "PROJECT_GRANT_REQUIRED",
+        );
+      }
+      if (error instanceof HostCheckpointReplayCatalogError) {
+        return checkpointReplayFailure(command.requestId, error.code);
+      }
+      return checkpointReplayFailure(
+        command.requestId,
+        "STORE_UNAVAILABLE",
+      );
+    }
+  }
+
+  close(): Promise<void> {
+    if (this.closePromise !== undefined) {
+      return this.closePromise;
     }
     this.closed = true;
     this.lifecycleController.abort(
@@ -306,6 +402,12 @@ export class LocalGuiCoreHost {
         );
       }
     }
+    const catalog = this.options.checkpointReplayCatalog;
+    this.closePromise =
+      catalog === undefined
+        ? Promise.resolve()
+        : Promise.resolve().then(() => catalog.close());
+    return this.closePromise;
   }
 
   archivedEvidenceCount(projectId: string): number {
@@ -1708,6 +1810,21 @@ function failure(
       code,
       message: message.slice(0, 1_000),
     },
+  };
+}
+
+function checkpointReplayFailure(
+  requestId: string,
+  code: Extract<
+    GuiCheckpointReplayResponse,
+    { ok: false }
+  >["error"]["code"],
+): GuiCheckpointReplayResponse {
+  return {
+    schemaVersion: GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+    requestId,
+    ok: false,
+    error: { code },
   };
 }
 

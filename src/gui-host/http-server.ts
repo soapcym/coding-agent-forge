@@ -59,8 +59,8 @@ export async function startLocalGuiHttpServer(
     origin,
     close: () => {
       if (!closePromise) {
-        options.host.close();
-        closePromise = new Promise<void>((resolve, reject) => {
+        const hostClosing = options.host.close();
+        const serverClosing = new Promise<void>((resolve, reject) => {
           server.close((error) => {
             if (error) {
               reject(error);
@@ -69,6 +69,10 @@ export async function startLocalGuiHttpServer(
             }
           });
         });
+        closePromise = Promise.all([
+          hostClosing,
+          serverClosing,
+        ]).then(() => undefined);
       }
       return closePromise;
     },
@@ -105,7 +109,8 @@ async function handleRequest(
     request.method !== "POST" ||
     (url.pathname !== "/api/core" &&
       url.pathname !== "/api/approval" &&
-      url.pathname !== "/api/inspector") ||
+      url.pathname !== "/api/inspector" &&
+      url.pathname !== "/api/checkpoint-replay") ||
     (url.pathname === "/api/inspector" && options.inspector === undefined)
   ) {
     sendJson(response, 404, { error: "not_found" });
@@ -140,6 +145,8 @@ async function handleRequest(
     200,
     url.pathname === "/api/inspector"
       ? await options.inspector!.execute(parsed)
+      : url.pathname === "/api/checkpoint-replay"
+        ? await options.host.executeCheckpointReplay(parsed)
       : url.pathname === "/api/approval"
         ? await options.host.executeGuiApproval(parsed)
         : await options.host.execute(parsed),

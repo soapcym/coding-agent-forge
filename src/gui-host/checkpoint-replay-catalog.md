@@ -10,9 +10,10 @@ session. Opening replay requires the exact opaque project, session, checkpoint,
 and SHA-256 payload digest from that listing. The store revalidates file type,
 permissions, bounds, strict schema, references, and integrity before the catalog
 checks the exact binding. The digest detects a stale selection; it is not a MAC,
-secret, grant, or authorization token. Any future `local-core-host` or transport
-wiring must independently revalidate the current project grant before list or
-open.
+secret, grant, or authorization token. `LocalGuiCoreHost` now revalidates the
+exact current project grant both before and after every potentially slow
+list/open read. A revocation or Host close that wins during the read withholds
+the projection.
 
 The returned projection is read-only and renderer-safe:
 
@@ -26,8 +27,11 @@ The returned projection is read-only and renderer-safe:
   all fixed to false.
 
 This class has exactly `listSessions`, `openReplay`, and `close`; it has no
-checkpoint write/delete API and is not imported by
-`local-core-host.ts`, the HTTP server, transport, browser application,
-Session/Event Core, trajectory reader, approval code, or a live runtime. The
-store may still perform its own bounded recovery, integrity quarantine, and
-retention maintenance when the trusted Host opens or lists it.
+checkpoint write/delete API. It is an optional Host-owned dependency behind
+the fixed capability-gated loopback `/api/checkpoint-replay` route. Supplying a
+catalog transfers lifecycle ownership to the Host, whose async `close()`
+releases the store owner lock; without one, the endpoint returns the closed
+`STORE_UNAVAILABLE` response. The browser application, Session/Event Core,
+trajectory reader, approval code, and live runtime still do not import or
+construct it. The store may perform its own bounded recovery, integrity
+quarantine, and retention maintenance when the trusted Host opens or lists it.

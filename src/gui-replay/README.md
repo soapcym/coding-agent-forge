@@ -19,9 +19,10 @@ types and strictly decodes JSON before presentation:
   recovered timestamp semantics are revalidated; and
 - errors use controlled messages and never echo raw response values.
 
-The SHA-256 digest is a stale-response binding, not authorization. A future
-Host/transport integration must still validate the current project grant. This
-contract does not itself fetch, send, store, open a file, or expose an endpoint.
+The SHA-256 digest is a stale-response binding, not authorization. The optional
+Host endpoint independently validates the exact current project grant before
+and after a catalog read. This contract does not itself fetch, send, store, or
+open a file.
 
 `replay-transport.ts` is the constrained source-only client for that future
 Host integration. It has no generic command method: callers may list one exact
@@ -32,8 +33,12 @@ are read as strict UTF-8 through a 520-KiB streaming cap, must echo the unique
 request ID, and then pass the contract decoder. Host error payloads contain a
 closed code only; user-visible messages are controlled locally.
 
-The transport is not imported by the browser application and no Host endpoint
-exists in this milestone. Tests replace `fetch`; they do not open a socket.
+The transport is not imported by the browser application. The matching Host
+endpoint is a separate optional injection: it is loopback-only, uses the
+existing Host/Origin/JSON/HttpOnly capability-cookie/body-bound gates, and
+returns `STORE_UNAVAILABLE` when no Host-owned catalog exists. Transport unit
+tests still replace `fetch`; only Host integration tests open a local loopback
+socket.
 
 `renderSessionCheckpointReplay` produces inert `UiNode` data for:
 
