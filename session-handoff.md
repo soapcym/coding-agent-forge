@@ -1,5 +1,41 @@
 # Session Handoff
 
+## GUI G4 Approval End-to-End Wiring — 2026-07-31
+
+- Branch `codex/gui-g4-approval-wiring` is a linear isolated descendant of
+  current local `main` `9403ab0`. Reviewable commits: `0789979` Core/Host,
+  `421cd4b` renderer/transport/tests, and `3a328a8` generated assets, followed
+  by the final harness evidence commit. Do not merge or push without separate
+  coordinator authority.
+- Integration surface: `src/approval/approval-contract.ts`,
+  `src/gui-host/local-core-host.ts`, `src/gui-host/http-server.ts`,
+  `src/gui-approval/*`, selected `src/gui-prototype` wiring, and generated
+  `gui-prototype/assets`. G5 checkpoint runtime and broad G3 inspection stayed
+  untouched.
+- Security boundary: renderer can only inspect a path-free projection, answer
+  one exact approval, request exact-run cancel, or revoke through a
+  revocation-only handle. The Host/Core owns paths, internal grant IDs, policy,
+  liveness and execution; the browser receives no raw IO/provider state,
+  Node/Electron, external endpoint, write tool, or reusable grant token.
+- Final evidence: Node 20.19.5 focused gate 8 files / 92 tests; `./init.sh`
+  typecheck + 28 files / 387 tests + offline FakeModel demo; GUI build and
+  committed-asset parity; diff/capability/scope scans; harness validation
+  100/100. Independent security review additionally passed 8 files / 152 tests
+  and found no remaining P0/P1/P2/P3.
+- The final restricted-sandbox attempt failed only because two loopback HTTP
+  tests could not bind `127.0.0.1` (`listen EPERM`); the identical authorized
+  local run passed all 387 tests.
+- Review fixes preserved in integration: semantic projection decoder,
+  fail-closed error/omission/conflict UI, monotonic observed time plus request
+  generation, bounded renderer maps, honest cancel/approved copy, and safe
+  digest disambiguation for same-tool grants.
+- Non-blocking QA note: no direct browser app-level concurrent-inspect
+  simulation exists; the reducer has an out-of-order snapshot regression and
+  Core/Host race paths have deterministic coverage. Default GUI remains
+  process-local/read-only with fixed five-minute grants; persistence,
+  permanent deny/grants, Electron, live provider/network, G5 wiring, merge,
+  push, and remote changes remain out of scope.
+
 ## GUI G4 Core + Renderer and G5 Persistence Integration — 2026-07-30
 
 - Integration branch: `codex/gui-g4-g5-integration-eval`, based on local main

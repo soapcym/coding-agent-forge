@@ -1,5 +1,47 @@
 # Session Progress Log
 
+## GUI G4 Approval End-to-End Wiring — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g4-approval-wiring`, based on
+  current local `main` `9403ab0`. Implementation commits are `0789979`
+  (Core/Host), `421cd4b` (renderer/transport/tests), and `3a328a8`
+  (generated browser assets). No merge, push, fetch, or remote change.
+- `/api/approval` now exposes only strict renderer-safe schema-v2 inspect,
+  allow-once, fixed five-minute exact-input session allow, deny, exact-run
+  cancel, and revocation-only commands. Trusted generic decisions, session
+  close, paths, raw tool IO, provider state, and internal grant authorization
+  IDs do not cross the HTTP renderer boundary.
+- Cards bind the complete opaque approval/session/run/tool-call identity plus
+  call/policy digest and expiry. Host checks project grant, pending binding and
+  session/run/Host liveness immediately before resolution; ToolRegistry still
+  performs current policy, trusted preflight, authorization, cancellation,
+  static deny/protected-tool checks before handler entry. Retry/recovery remain
+  `fresh_only`, and approved UI never claims handler completion.
+- Security hardening from independent review: decoder now validates projection
+  chronology and tool/category consistency; transport/schema errors disable all
+  controls; omitted or conflicting pending cards withdraw immediately; stale
+  `observedAt` snapshots and out-of-order responses cannot roll state/grants
+  back; cancel copy waits for Core run-terminal events; renderer maps are
+  pruned; same-tool grants show safe call/policy digest prefixes without
+  exposing reusable authorization.
+- Verification: Node 20.19.5 typecheck and GUI build pass; focused local gate
+  passed 8 files / 92 tests; final `./init.sh` passed typecheck, 28 files / 387
+  deterministic offline tests, and FakeModel demo. `git diff --check`,
+  generated-asset parity, forbidden-capability/G5-scope scans, valid feature
+  JSON, and harness validation 100/100 pass.
+- A final restricted-sandbox rerun hit only the known loopback `listen EPERM`
+  in two HTTP tests; the identical full command then passed in the authorized
+  local environment with all 387 tests.
+- Independent read-only security re-review passed its own typecheck and 8 files
+  / 152 tests, with no remaining P0/P1/P2/P3. Non-blocking QA remainder:
+  reducer and source/asset parity cover stale snapshots and request generation,
+  but there is no direct browser app-level concurrent-inspect test.
+- Residual boundaries: production GUI Host is still read-only; ask-capable
+  write/command paths are deterministic injected tests only. Grants remain
+  process-local and fixed to five minutes from GUI. No persistent/permanent
+  grants, permanent deny, Electron, live provider/network, G5 runtime wiring,
+  or broad G3 tool/trajectory inspector was added.
+
 ## GUI G4 Core + Renderer and G5 Persistence Integration — 2026-07-30
 
 - Status: complete on isolated branch `codex/gui-g4-g5-integration-eval`, based

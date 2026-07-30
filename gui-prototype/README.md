@@ -53,8 +53,10 @@ process; the renderer never supplies or receives the directory path.
 - Tool cards contain only Core-projected tool name, state, bounded summary, safe
   error code, and duration. Tool input/output, provider state, trajectory
   content, and workspace diff content do not cross the renderer boundary.
-- G1B has no approval allow action. Any unexpected ask-capable tool request is
-  denied by the Host.
+- G4 adds inline Approval Core v2 controls, but the default local Host still
+  registers only read-only tools. Injected deterministic ask-capable test
+  tools exercise allow/deny/cancel/session-grant wiring without expanding the
+  production GUI tool set.
 - The HTTP boundary requires the exact loopback Host and Origin, JSON content
   type, a random HttpOnly `SameSite=Strict` capability cookie, and a bounded
   request body. Static assets are served from a small allowlisted path shape.
@@ -72,19 +74,26 @@ process; the renderer never supplies or receives the directory path.
 ## Deliberate limits
 
 - No Electron packaging, terminal/tool/trajectory inspector, Git view,
-  plugins, edit controls, approval actions, or live-provider setup.
+  plugins, GUI edit tool, arbitrary shell, or live-provider setup.
 - Session history, retry candidates, run records, chat, and events remain
   process-local. Renderer refresh resynchronizes from Core; only authorized
   project references are persisted.
 - Error cards retain the opaque run reference but honestly mark trajectory and
   workspace-diff evidence as `not_exposed` / incomplete. Timeline completeness
   is never treated as task correctness.
-- Approval cards are display-only. G2 still has no renderer allow action; G4
-  owns real GUI approval decisions.
-- G4 renderer presentation prework lives separately in `src/gui-approval`.
-  It is not part of this browser bundle or its generated assets: current Host
-  approvals remain deny-only until a separately reviewed Approval Core v2
-  transport supplies exact binding, expiry, policy, and grant projections.
+- G4 cards consume only a Host-produced path-free safe projection. The fixed
+  same-origin transport exposes allow-once, a five-minute exact-input session
+  grant, deny, exact-run cancel, and revocation; `/api/approval` rejects trusted
+  Core management commands from the renderer.
+- Projection/schema failures disable every approval and revocation control.
+  A latest safe snapshot that omits a pending approval withdraws its stale
+  controls immediately; approval state maps are pruned with retained sessions.
+- Session-grant cards show only bounded call/policy digest prefixes to
+  distinguish same-tool exact-input grants. Their revocation handles cannot
+  authorize execution.
+- `approved` never means the handler completed. Core events remain the only
+  execution/result facts; cancel does not claim a terminal run before its Core
+  event, and retry/recovery always requires fresh approval.
 - G3 diff is bound to a Host file-preview baseline. It is not a Git diff,
   trajectory proof, task-correctness proof, or workspace-wide snapshot.
 - G1B cancel is cooperative through the existing `AbortSignal` Core path. A
