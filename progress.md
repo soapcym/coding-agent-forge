@@ -1,5 +1,39 @@
 # Session Progress Log
 
+## GUI G4 Browser/Concurrency QA Hardening — 2026-07-31
+
+- Status: implementation and local verification complete on isolated branch
+  `codex/gui-g4-approval-wiring-qa-hardening`, based exactly on G4 wiring tip
+  `e6963e2`. No merge, push, fetch, remote change, Electron, live provider, or
+  external network behavior.
+- Added only `tests/gui-g4-approval-browser-concurrency.test.ts`. Its
+  deterministic test-only browser harness composes the real constrained
+  `HttpGuiApprovalTransport`, strict Approval Core v2 response decoder,
+  approval reducer, and `UiNode` presentation with deferred local responses.
+  Production Core/Host/transport/reducer/view semantics and generated assets
+  are unchanged.
+- Coverage now exercises two concurrent inspect calls completed out of order,
+  newest-request generation winning, expiry and grant revocation while controls
+  are presented, explicit deny/cancel states, stale in-flight allow binding
+  rejection, decision/inspect/double-action interleaving, and the invariant
+  that an approval terminal card never claims tool execution completion.
+- Node 20.19.5 typecheck and the inherited G4 gate pass with 9 files / 95
+  tests; `npm run build:gui` passes with zero generated-asset diff. The full
+  `./init.sh` passes typecheck, 29 files / 393 deterministic offline tests, and
+  the FakeModel demo. Harness validation remains 100/100 and
+  `git diff --check` passes.
+- Scope remains test-only: no Approval Core v2 decision/grant/policy change,
+  renderer capability expansion, persistence/G5 wiring, generated asset
+  update, Electron path, live provider, or network call was added.
+- Independent review found one production P2 integration blocker: a concurrent
+  pending inspect currently clears `busy`, so the browser can expose a second
+  action while the first decision is in flight. The new regression proves a
+  duplicate transport request is issued and a Host-compatible
+  `APPROVAL_STALE` response is handled fail closed without rolling back the
+  first decision; it does not claim real Host execution or UI suppression.
+  Fixing the browser orchestration requires a separate authorized
+  production+asset change.
+
 ## GUI G4 Approval End-to-End Wiring — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g4-approval-wiring`, based on

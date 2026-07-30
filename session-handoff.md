@@ -1,5 +1,40 @@
 # Session Handoff
 
+## GUI G4 Browser/Concurrency QA Hardening — 2026-07-31
+
+- Branch `codex/gui-g4-approval-wiring-qa-hardening` starts at the exact G4
+  wiring evidence tip `e6963e2`. It is separate because the source branch is
+  checked out in another worktree. Integrate by reviewing/cherry-picking the
+  final QA commit; do not merge or push without coordinator authority.
+- The only implementation artifact is
+  `tests/gui-g4-approval-browser-concurrency.test.ts`. It is a deterministic
+  test-only adapter over the real v2 transport/decoder, approval reducer, and
+  renderer serialization. It uses deferred local promises to order inspect and
+  decision responses and adds no runtime capability.
+- Covered boundaries: concurrent/out-of-order inspect with newest generation
+  winning; expiry/revocation while pending controls are visible; deny/cancel
+  terminal states; stale in-flight binding rejection; double-action
+  interleaving after a pending inspect clears busy, with a duplicate transport
+  request and Host-compatible stale response; and explicit proof that
+  approved/denied/cancelled/expired/revoked cards do not claim execution
+  completion.
+- Verification: Node 20.19.5 typecheck; 9 files / 95 inherited G4 tests;
+  `npm run build:gui` with zero generated-asset diff; authorized-local
+  `./init.sh` with 29 files / 393 tests plus FakeModel demo; harness 100/100;
+  valid feature JSON and `git diff --check`.
+- Preserve the test-only integration boundary. Do not turn the harness into a
+  second Approval implementation or add persistent/permanent grants, Core v2
+  semantic changes, renderer paths/raw IO/authority, generated assets, G5,
+  Electron, MiniMax/live-provider, or external-network behavior.
+- Integration is blocked on one P2 browser-orchestration fix: preserve an
+  in-flight decision lock across approval inspect projections so a pending poll
+  cannot re-enable controls. Current Host behavior is still fail closed—the
+  existing Core contract rejects stale duplicate decisions—but this test-only
+  QA branch directly proves only that the duplicate transport request is
+  issued and a Host-compatible stale response is handled safely. It
+  intentionally records the regression without changing production source or
+  generated assets.
+
 ## GUI G4 Approval End-to-End Wiring — 2026-07-31
 
 - Branch `codex/gui-g4-approval-wiring` is a linear isolated descendant of
