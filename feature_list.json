@@ -231,6 +231,14 @@
       "dependencies": ["gui-g4-approval-wiring"],
       "status": "done",
       "evidence": "2026-07-31 isolated integration branch codex/gui-g4-approval-wiring-integration-eval merged feature tip e6963e2 from main 9403ab0 as f0c7823 without conflicts. Integration tree exactly matched the reviewed feature tree. Node 20.19.5 check and GUI build passed; the focused inherited gate passed 8 files / 92 tests; ./init.sh passed typecheck, 28 files / 387 deterministic offline tests, and FakeModel demo; a separate safety gate passed 8 files / 164 tests. Generated assets remained reproducible, diff hygiene and feature JSON passed, harness validation scored 100/100, and G5 persistence plus ToolRegistry/controlled-tool/AgentSession authority files remained unchanged. Independent integration review found no remaining P0/P1/P2/P3: Core v2 exact opaque bindings, one-shot semantics, fixed five-minute exact-input GUI grants, static deny/protected-tool enforcement, retry/recovery fresh-only behavior, and renderer capability boundaries remain fail-closed. Default GUI remains read-only and process-local; no Electron, external network, live provider, persistent/permanent grants, push, fetch, or remote mutation was used."
+    },
+    {
+      "id": "gui-g4-approval-browser-concurrency-qa",
+      "name": "GUI G4 Browser and Concurrency QA Hardening",
+      "description": "Add deterministic browser-level approval concurrency and lifecycle regressions without changing production authority or capability boundaries",
+      "dependencies": ["gui-g4-approval-wiring"],
+      "status": "done",
+      "evidence": "2026-07-31 test-only QA branch codex/gui-g4-approval-wiring-qa-hardening at 4640244 adds deterministic coverage over the real constrained transport/decoder/reducer/UiNode presentation for concurrent out-of-order inspect, expiry/revocation during presentation, deny/cancel, stale in-flight bindings, double actions, and approval-not-execution wording. Node 20.19.5 typecheck, 9 files / 95 focused tests, full ./init.sh with 29 files / 393 tests plus FakeModel demo, GUI asset zero diff, harness 100/100, and independent read-only review pass. Review identified one production P2 integration blocker: a concurrent pending inspect can clear browser busy during an in-flight decision and expose a duplicate transport request; the Host-compatible stale response remains fail closed, but production app orchestration and generated assets require a separate repair before integration."
     }
   ]
 }
