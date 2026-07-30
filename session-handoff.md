@@ -1,5 +1,23 @@
 # Session Handoff
 
+## GUI G4 Approval Concurrency Repair Integration — 2026-07-31
+
+- Branch `codex/gui-g4-approval-qa-fix-integration` starts from local main
+  `00b41d9`. QA tip `4640244` merged as `cd86ec8` with three additive evidence
+  conflicts; repair commit `a743a3e` preserves the in-flight decision lock.
+- Production behavior: approval projection no longer clears `busy`; beginning
+  a decision invalidates any older inspect; new safe inspect is skipped while
+  busy; and action completion clears the lock in success, stale, and failure
+  paths. Tests assert the second decision transport request is never sent.
+- Verification: Node 20.19.5 check/build; focused 9 files / 99 tests; full
+  `./init.sh` 29 files / 394 tests plus FakeModel demo; independent 5 files /
+  57 safety tests; reproducible GUI assets; valid feature JSON; diff and
+  renderer-capability scans; harness 100/100.
+- Independent review found no remaining P0/P1/P2/P3. Core v2 binding,
+  one-shot/grant/static-deny/protected-tool/fresh-only semantics and G5 are
+  unchanged. Safe to update local main after committing this evidence if main
+  remains `00b41d9` and the user-owned untracked roadmap hash is unchanged.
+
 ## GUI G4 Approval Wiring Integration Evaluation — 2026-07-31
 
 - Integration branch `codex/gui-g4-approval-wiring-integration-eval` is based

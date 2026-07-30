@@ -1,5 +1,24 @@
 # Session Progress Log
 
+## GUI G4 Approval Concurrency Repair Integration — 2026-07-31
+
+- QA tip `4640244` merged into isolated branch
+  `codex/gui-g4-approval-qa-fix-integration` as `cd86ec8`; the only conflicts
+  were additive feature/progress/handoff evidence. Production repair
+  `a743a3e` is separate and reviewable.
+- The P2 is fixed at the browser orchestration boundary: projections preserve
+  `busy`, decision start invalidates older inspect generations, busy sessions
+  suppress new safe refreshes, and every action completion releases the lock.
+  A concurrent projection cannot re-enable controls; an older inspect is
+  superseded; no duplicate decision request is sent.
+- Gates pass on Node 20.19.5: check, GUI build, 9 files / 99 focused tests,
+  full `./init.sh` with 29 files / 394 tests plus FakeModel demo, and an
+  independent 5 files / 57 safety regression. Assets are reproducible,
+  harness is 100/100, and diff/capability/authority scans pass.
+- Review found no remaining P0/P1/P2/P3. Approval Core/Host/tool/session,
+  fixed transport bindings, and G5 persistence stay unchanged. Renderer still
+  has no path/raw IO/internal grant/Node/Electron/external-network authority.
+
 ## GUI G4 Approval Wiring Integration Evaluation — 2026-07-31
 
 - Status: safe isolated integration on
