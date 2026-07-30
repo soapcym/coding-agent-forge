@@ -571,8 +571,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
 contract、constrained same-origin transport source、optional Host-owned local
 Core endpoint、read-only browser list/open wiring 与 renderer-memory-only
-display preference browser wiring 也已完成。以上里程碑仍未接入 Session
-checkpoint writer、default runtime catalog 或任何 live runtime。
+display preference browser wiring 也已完成；default local Host runtime 现已
+注入固定私有目录的 read-only catalog。以上里程碑仍未接入 Session checkpoint
+writer、executable recovery 或 live provider runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -773,9 +774,31 @@ checkpoint writer、default runtime catalog 或任何 live runtime。
   independent replay/Host/Approval 10 files / 105 tests 均通过。GUI build/
   manifest、固定 endpoint、scope/capability/diff 与 harness 100/100 通过；最终
   无剩余 P0/P1/P2/P3。
-- default `main.ts` 仍未注入 catalog，Session/Event Core 仍未写 checkpoint；
-  executable resume、delete/export、settings persistence、Electron、外网与 live
-  provider 继续缺席。
+- browser 接线完成时 default `main.ts` 尚未注入 catalog；后续 default Host
+  composition 见下一节。Session/Event Core 仍未写 checkpoint；executable
+  resume、delete/export、settings persistence、Electron、外网与 live provider
+  继续缺席。
+
+### Default Host-owned read-only replay runtime 证据与边界
+
+- 新增不打开 socket 的 Host resource composer：沿用现有 project grant store，
+  并从受信 Host storage root 下固定私有 `session-checkpoints` 子目录打开
+  `HostCheckpointReplayCatalog`。renderer request 无法选择或获得该 path。
+- default `main.ts` 只接收 composer 返回的 Host 与 inspector。startup failure
+  清理已获取资源；shutdown 先关闭 Host/catalog 再关闭 grant store；close 幂等，
+  cleanup failure 不会被成功退出码掩盖，signal 只输出 generic local diagnostic。
+- 真实 sealed checkpoint 经 default composition 的 exact project/grant-bound
+  list/open 成功往返，response 不含 storage root 且 model/tool/workspace/
+  resume/delete/export capability 固定 false。catalog lock contention 会释放 grant
+  lock；owner-lock close failure 仍先释放 replay lock 并显式失败。
+- focused gate 通过 3 files / 31 tests，继承 loopback endpoint 通过 1 / 5；
+  `./init.sh` 通过 typecheck、39 files / 475 deterministic offline tests 与
+  FakeModel demo；独立 runtime/endpoint/catalog/store/Core/Approval/renderer
+  safety gate 通过 8 files / 98。GUI build zero asset diff，shared-hotspot/
+  capability/Harness gates 通过，复核无剩余 P0/P1/P2/P3。
+- 默认 catalog 只读取已 seal evidence；Session/Event Core 仍无 checkpoint
+  writer，因此 fresh install 为空。没有 executable resume、delete/export、
+  settings persistence、Electron、外网或 live provider。
 
 ### 前置依赖
 

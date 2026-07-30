@@ -1,5 +1,37 @@
 # Session Progress Log
 
+## GUI G5 Default Host-owned Read-only Replay Runtime — 2026-07-31
+
+- Status: complete on isolated branch
+  `codex/gui-g5-default-replay-runtime`, based on local `main` `ec99a8c`;
+  implementation commit `b99c195`.
+- Added a socket-free Host resource composer. It opens the existing grant store
+  and read-only checkpoint catalog from the fixed private
+  `session-checkpoints` child beneath the trusted Host storage root, then
+  injects only catalog list/open/close into `LocalGuiCoreHost`. Renderer input
+  cannot choose or observe that path.
+- Default `main.ts` now uses the composed Host and inspector. Startup failure
+  closes every acquired resource; shutdown closes Host/catalog before grants;
+  both surface cleanup failures, close is idempotent, and signal failure writes
+  only a generic local diagnostic with exit code 1.
+- A sealed checkpoint round-trips through the default exact grant-bound
+  list/open path and exposes no storage path or execution capability. Catalog
+  lock contention releases the grant lock; a forged close lock proves replay
+  lock release and fail-closed shutdown error propagation.
+- Focused typecheck plus runtime/catalog/store gate passes 3 files / 31 tests;
+  the loopback endpoint passes 1 file / 5 after removing the restricted
+  sandbox's known `listen EPERM`. Final `./init.sh` passes Node 20.19.5
+  typecheck, 39 files / 475 deterministic offline tests and FakeModel demo.
+  Independent runtime/endpoint/catalog/store/Core/Approval/renderer safety
+  regression passes 8 files / 98 tests.
+- GUI build has zero asset diff. Shared Session/Approval/Tools/renderer/replay/
+  persistence sources stay unchanged; diff/capability/JSON/protected-roadmap
+  and harness 100/100 gates pass. Independent review found no remaining
+  P0/P1/P2/P3.
+- The default catalog can read already sealed evidence, but Session/Event Core
+  still writes none. Executable resume, delete/export, settings persistence,
+  Electron, external network and live providers remain absent.
+
 ## GUI G5 In-memory Display Preferences Browser Wiring — 2026-07-31
 
 - Status: complete on isolated branch

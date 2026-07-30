@@ -1,5 +1,27 @@
 # Session Handoff
 
+## GUI G5 Default Host-owned Read-only Replay Runtime — 2026-07-31
+
+- Branch `codex/gui-g5-default-replay-runtime` starts from local main
+  `ec99a8c`; implementation commit `b99c195` adds socket-free resource
+  composition, default main wiring, lifecycle hardening and four tests.
+- Required invariant: the Host alone fixes the private `session-checkpoints`
+  child; renderer requests never supply/receive it; catalog access remains
+  exact grant-bound list/open only; shutdown closes Host/catalog before grants
+  and never hides cleanup failure.
+- Verification passes: focused runtime/catalog/store 3 files / 31; inherited
+  endpoint 1 / 5 outside the restricted sandbox after known loopback `EPERM`;
+  full `./init.sh` 39 files / 475 plus FakeModel demo; independent eight-file
+  runtime/replay/Core/Approval/renderer safety gate 98; GUI build zero asset
+  diff, shared-hotspot zero-diff, capability/protected-roadmap and harness
+  100/100. No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `ec99a8c` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- No Session checkpoint writer exists, so a fresh install still lists an empty
+  catalog. Do not add persistence writes, executable resume, delete/export or
+  shared settings before the future Context/Resume Core contract.
+
 ## GUI G5 In-memory Display Preferences Browser Wiring — 2026-07-31
 
 - Branch `codex/gui-g5-display-preferences-browser-wiring` starts from local
