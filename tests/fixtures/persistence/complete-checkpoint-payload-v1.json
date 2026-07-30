@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "checkpoint-session-demo-2",
+  "projectId": "project-demo",
+  "sessionId": "session-demo",
+  "sequence": 2,
+  "createdAt": "2026-07-30T12:00:00.000Z",
+  "reason": "terminal",
+  "session": {
+    "lifecycle": "idle",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Inspect the repository state.",
+        "contentSafety": "sensitive_possible",
+        "runId": "run-1"
+      },
+      {
+        "role": "assistant",
+        "content": "The read-only inspection completed.",
+        "contentSafety": "sensitive_possible",
+        "runId": "run-1"
+      }
+    ],
+    "omittedMessageCount": 0,
+    "contextBoundaries": [],
+    "runReferences": [
+      {
+        "runId": "run-1",
+        "stopReason": "completed",
+        "terminalAt": "2026-07-30T11:59:59.000Z",
+        "evidence": "trajectory_reference",
+        "trajectoryRunId": "run-1"
+      }
+    ]
+  },
+  "replay": {
+    "capability": "read_only_replay",
+    "source": "session_checkpoint",
+    "checkpointId": "checkpoint-session-demo-2",
+    "historyStatus": "complete",
+    "issues": [],
+    "executesModel": false,
+    "executesTools": false,
+    "mutatesWorkspace": false
+  },
+  "recoveryCandidates": [],
+  "privacy": {
+    "providerStatePersisted": false,
+    "toolCallInputsPersisted": false,
+    "approvalStatePersisted": false,
+    "workspaceGrantPersisted": false,
+    "environmentPersisted": false,
+    "contentMayContainSensitiveData": true
+  }
+}

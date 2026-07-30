@@ -86,6 +86,41 @@
   command must validate exact request/session/run/digest/expiry/policy/grant
   binding before any allow/deny/cancel/session-grant control is enabled.
 
+## GUI G5 Context/Resume Persistence Prework — 2026-07-30
+
+- Status: complete on isolated branch `codex/gui-g5-persistence-prework`,
+  based on current local `main` `6f4221d`; local commits only, no merge/push.
+- Added `src/persistence/session-checkpoint.ts` as a standalone schema-v1
+  contract. It validates exact JSON shapes, canonical timestamps and opaque
+  identifiers, integrity/reference consistency, dense JSON-only arrays and
+  objects, individual/aggregate byte caps, and cross-checkpoint
+  project/sequence/chronology consistency.
+- Read-only replay is a cloned inspection projection with model, tool and
+  workspace mutation capabilities fixed to false. The module exports no
+  resume/restore/execute or file-writer API.
+- Crash candidates are fixed to blocked execution and require a new run,
+  explicit user confirmation, a fresh instruction, fresh approvals, workspace
+  and grant revalidation. They cannot restore provider state, approvals or
+  grants and cannot replay old tool calls.
+- Retention is deterministic newest-first and bounded by 20 sessions, 10
+  checkpoints/session, 100 retained checkpoints, 16 MiB, and 200 candidates
+  inspected per call. Duplicate IDs/sequences, cross-project session reuse and
+  backward chronology fail closed.
+- Three local JSON fixtures cover a complete checkpoint, crash boundary, and
+  malicious executable-authority attempt. Focused verification passes 1 file /
+  20 tests; final Node 20.19.5 `./init.sh` passes typecheck, 25 files / 349
+  deterministic offline tests, and the FakeModel demo. GUI build and `git diff
+  --check` pass.
+- Independent read-only review found and verified fixes for aggregate sealing
+  limits, cross-checkpoint identity/chronology, terminal-run crash references,
+  untrusted error reflection, bounded retention input, and ambiguous `-0` /
+  sparse / symbol / accessor JS values. No P0/P1/P2/P3 remains.
+- Zero-diff scope audit covers AgentSession/events, GUI transport/Core
+  contract/Core state, local Core Host, renderer and generated GUI assets.
+  There is no file-backed store, settings/migration/delete/export, live runtime
+  wiring, cross-process resume execution, Electron, network, MiniMax, merge,
+  or push.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Status: complete on isolated branch

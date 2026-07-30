@@ -209,6 +209,41 @@ export type {
   WorkspaceSnapshotCapture,
   WorkspaceSnapshotEntry,
 } from "./trajectory/workspace-diff.js";
+export {
+  decodeSessionCheckpointJson,
+  readSessionCheckpointReplay,
+  retainSessionCheckpoints,
+  sealSessionCheckpoint,
+  serializeSessionCheckpoint,
+  SESSION_CHECKPOINT_LIMITS,
+  SESSION_CHECKPOINT_RETENTION_LIMITS,
+  SESSION_CHECKPOINT_SCHEMA_VERSION,
+  validateSessionCheckpoint,
+} from "./persistence/session-checkpoint.js";
+export type {
+  CrashRecoveryCandidate,
+  ReadOnlyCheckpointReplayDescriptor,
+  SessionCheckpointContextBoundary,
+  SessionCheckpointEviction,
+  SessionCheckpointEvictionReason,
+  SessionCheckpointIntegrity,
+  SessionCheckpointMessage,
+  SessionCheckpointPayload,
+  SessionCheckpointPrivacy,
+  SessionCheckpointReason,
+  SessionCheckpointReplayIssueCode,
+  SessionCheckpointReplayResult,
+  SessionCheckpointReplayView,
+  SessionCheckpointRetentionPolicy,
+  SessionCheckpointRetentionResult,
+  SessionCheckpointRunReference,
+  SessionCheckpointState,
+  SessionCheckpointStopReason,
+  SessionCheckpointV1,
+  SessionCheckpointValidationIssue,
+  SessionCheckpointValidationIssueCode,
+  SessionCheckpointValidationResult,
+} from "./persistence/session-checkpoint.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";

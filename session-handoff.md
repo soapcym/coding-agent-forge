@@ -65,6 +65,44 @@
   no Node/Electron/network privilege, no command/write authority, and no change
   to Core/Host/transport/generated assets.
 
+## GUI G5 Context/Resume Persistence Prework — 2026-07-30
+
+- Branch: `codex/gui-g5-persistence-prework`, based on current local `main`
+  `6f4221d`. Delivery is local commits only; do not merge or push without
+  separate authorization.
+- `src/persistence/session-checkpoint.ts` is independently integrable and
+  exported from `src/index.ts`, but no current Session, event, Host, transport,
+  state, renderer, generated GUI asset, trajectory or live runtime imports it.
+- Schema v1 contains only opaque project/session/run/checkpoint references,
+  bounded display history/context summaries, read-only replay metadata, and
+  blocked crash-recovery candidates. Structured provider state, tool-call
+  inputs, approval state, workspace grants and environment data are excluded;
+  persisted message content remains explicitly sensitive-possible.
+- Recovery metadata never authorizes execution. A future owner must allocate a
+  new run, obtain explicit user confirmation plus a fresh instruction, re-read
+  workspace state, revalidate the current project grant and permissions, and
+  request fresh approval for every ask-capable tool. Old provider state,
+  approvals, grants and tool calls are never restored or replayed.
+- Retention hard caps: 200 candidates inspected per call, 20 sessions, 10
+  checkpoints/session, 100 checkpoints total and 16 MiB retained. Checkpoints
+  are individually capped at 512 KiB with nested message/context/run/recovery
+  limits and deterministic SHA-256 corruption detection. The digest is not a
+  signature or authenticity proof.
+- Fixtures: `tests/fixtures/persistence/complete-checkpoint-payload-v1.json`,
+  `crash-checkpoint-payload-v1.json`, and
+  `invalid-executable-candidate-payload-v1.json`.
+- Verification: focused `tests/session-checkpoint.test.ts` passes 20 tests;
+  final Node 20.19.5 `./init.sh` passes typecheck, 25 files / 349 tests and the
+  FakeModel demo; `npm run build:gui` and `git diff --check` pass. Independent
+  read-only review found no remaining P0/P1/P2/P3.
+- Exact future integration touchpoints are documented in
+  `src/persistence/README.md`: `agent-session.ts`, `events.ts`, Action 6
+  `trajectory/replay.ts`, trusted `local-core-host.ts`, then separate
+  versioned GUI list/read-replay and resume-intent commands/state/view.
+- Still absent: file-backed store, atomic writes/lock/durability, restore
+  constructor, executable cross-process resume, settings/migration/delete/
+  export, GUI transport/state/renderer changes, Electron, network and MiniMax.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Active branch: `codex/gui-g2-g3-integration-eval`; base/local `main` remains
