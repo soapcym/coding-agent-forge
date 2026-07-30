@@ -108,7 +108,39 @@
   process-local/read-only with fixed five-minute grants; persistence,
   permanent deny/grants, Electron, live provider/network, G5 wiring, merge,
   push, and remote changes remain out of scope.
+## GUI G5 File-backed Checkpoint Store — 2026-07-31
 
+- Branch `codex/gui-g5-file-checkpoint-store` is based on local `main`
+  `9403ab0`. Local commits: implementation `51c9f86`, deterministic
+  failure/recovery tests `d7f636a`; the final Harness evidence commit follows
+  these. Do not merge or push without separate authorization.
+- `FileSessionCheckpointStore` is a standalone Host-owned storage abstraction
+  beneath `session-checkpoint.ts`. It owns exact local modes, a full-lifetime
+  owner lock, in-process serialization, atomic no-clobber writes, tombstone
+  deletes, fsync/recovery, corruption quarantine, deterministic CRUD/retention,
+  and an explicit metadata migration boundary.
+- Unknown positive metadata versions fail `MIGRATION_REQUIRED` before any v1
+  transaction cleanup, quarantine or permission repair. Only an explicit
+  migrator may return the exact current metadata shape.
+- Checkpoint data remains inspection-only. The store does not restore a Session
+  or provider state, approvals, grants or tool calls; it cannot execute replay
+  or resume and exposes no renderer filesystem path.
+- Verification: Node 20.19.5 typecheck; focused persistence 2 files / 38 tests;
+  final `./init.sh` 28 files / 395 deterministic tests plus FakeModel demo; GUI
+  build; diff/JSON/Harness/scope gates. Independent read-only safety review
+  reports no remaining P0/P1/P2/P3.
+- Eventual integration order remains separately reviewed:
+  1. `src/session/agent-session.ts` creates complete sealed payloads.
+  2. `src/session/events.ts` projects only bounded availability metadata.
+  3. `src/trajectory/replay.ts` resolves opaque run references read-only.
+  4. trusted `src/gui-host/local-core-host.ts` chooses the private root and owns
+     store lifecycle, then separately revalidates grants/permissions.
+  5. versioned GUI list/read-replay and resume-intent contracts are added only
+     after Host/Core review; renderer never receives paths or old authority.
+- Still absent: runtime wiring, executable cross-process resume, settings,
+  export, Electron, provider/network access, persistent grants, merge and push.
+  Local plaintext sensitivity, non-authenticating SHA-256, manual stale-lock/
+  full-quarantine handling, and Node pathname TOCTOU remain explicit limits.
 ## GUI G4 Core + Renderer and G5 Persistence Integration — 2026-07-30
 
 - Integration branch: `codex/gui-g4-g5-integration-eval`, based on local main
