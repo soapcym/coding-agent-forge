@@ -1,5 +1,30 @@
 # Session Progress Log
 
+## GUI G5 Constrained Replay Transport — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-replay-transport`,
+  based on local `main` `45881b8`; implementation commit `264c13f`.
+- Added exact schema-v1 project-grant-bound list/open commands and exact
+  request-correlated success/error envelopes. Open carries only the current
+  project/grant plus session/checkpoint/digest binding; errors carry one closed
+  code and user-facing copy is local.
+- `HttpGuiCheckpointReplayTransport` exposes only `listSessions` and
+  `openReplay`, posts to fixed `/api/checkpoint-replay`, uses POST with
+  same-origin mode/credentials, rejects redirects, disables cache, requires
+  JSON, and reads fatal UTF-8 through a 520-KiB streaming cap.
+- Response request ID, kind, current project/binding, limits, semantics and
+  disabled capabilities pass the strict replay decoder before return. Abort
+  signals are forwarded and no fallback endpoint exists.
+- Independent review found and fixed cross-origin redirect risk and response-
+  read cancellation mapping. Final review found no remaining P0/P1/P2/P3.
+- Node 20.19.5 focused check plus 2 files / 18 tests pass. Full `./init.sh`
+  passes typecheck, 35 files / 452 deterministic offline tests and FakeModel
+  demo; GUI build has zero asset diff. Independent contract/transport/catalog/
+  presentation/Approval transport gate passes 5 files / 34 tests.
+- Every `fetch` is mocked; there is no Host endpoint, browser state/view, real
+  socket, Session writer, resume/delete/export, Electron or live provider.
+  Fixed-endpoint/diff/shared-runtime/protected-roadmap and harness 100/100 pass.
+
 ## GUI G5 Browser-safe Replay Contract — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g5-replay-safe-contract`,

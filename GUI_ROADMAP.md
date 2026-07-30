@@ -569,8 +569,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
 完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
-contract 也已完成。以上里程碑均尚未接入 Session、local Core runtime、
-transport、browser app 或任何 live runtime。
+contract、constrained same-origin transport source 也已完成。以上里程碑均
+尚未接入 Session、local Core runtime endpoint、browser app 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -689,6 +689,21 @@ transport、browser app 或任何 live runtime。
   34 files / 445 deterministic offline tests 与 FakeModel demo；GUI build 无
   asset diff；独立五文件 safety gate 通过 62 tests。复核最终无剩余
   P0/P1/P2/P3。
+
+### Constrained replay transport 证据与边界
+
+- 新增 exact schema-v1 command/response envelope：list/open 都绑定 unique
+  requestId 与 current project/grant，open 再绑定 session/checkpoint/digest；
+  response 必须匹配 kind 和完整 current request。
+- renderer transport 只有 `listSessions`/`openReplay`，固定 POST
+  `/api/checkpoint-replay`，`mode`/credentials same-origin、redirect error、
+  cache no-store；JSON body 以 fatal UTF-8 streaming reader 限制在 520 KiB。
+- Host error 只有 closed code，显示文案由 renderer 本地生成。响应仍经过 strict
+  catalog/replay decoder；AbortSignal 贯穿，且不存在备用/external endpoint。
+- 所有 `fetch` 测试均为 mock；当前没有 Host endpoint、browser app import 或
+  socket。Node 20.19.5 focused gate 通过 2 files / 18 tests；`./init.sh` 通过
+  typecheck、35 files / 452 offline tests 与 FakeModel demo；独立五文件
+  transport safety gate 通过 34 tests。复核最终无剩余 P0/P1/P2/P3。
 
 ### 前置依赖
 

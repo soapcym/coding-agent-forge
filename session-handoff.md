@@ -1,5 +1,24 @@
 # Session Handoff
 
+## GUI G5 Constrained Replay Transport — 2026-07-31
+
+- Branch `codex/gui-g5-replay-transport` starts from local main `45881b8`;
+  implementation commit `264c13f` adds exact command/response envelopes, fixed
+  same-origin transport, bounded reader and mocked-fetch tests.
+- Required boundary: only `/api/checkpoint-replay`; POST; same-origin mode and
+  credentials; redirect error; no-store; JSON; strict UTF-8 streaming cap;
+  exact requestId/project/grant/list-or-open binding; closed Host error codes.
+- Verification passes: focused 2 files / 18; full `./init.sh` 35 files / 452
+  plus FakeModel demo; GUI build zero asset diff; independent five-file
+  transport safety gate 34 tests; diff/fixed-endpoint/protected-file and harness
+  100/100. No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `45881b8` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- No Host endpoint or browser import exists. Future endpoint wiring must decode
+  the command, revalidate project grant, call only Host catalog list/open, and
+  return the exact envelope. Session writing and executable resume stay absent.
+
 ## GUI G5 Browser-safe Replay Contract — 2026-07-31
 
 - Branch `codex/gui-g5-replay-safe-contract` starts from local main `522d11d`;
