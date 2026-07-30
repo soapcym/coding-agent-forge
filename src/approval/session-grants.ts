@@ -200,7 +200,7 @@ export class SessionApprovalManager {
           reason: request.reason,
           requestedAt: requestedAt.toISOString(),
           expiresAt: expiresAt.toISOString(),
-          choices: ["allow_once", "allow_session", "deny"],
+          choices: ["allow_once", "allow_session", "deny", "cancel"],
         },
         request,
         signal: options.signal,
@@ -321,7 +321,9 @@ export class SessionApprovalManager {
         command.grantDurationMs!,
       );
     }
-    const approved = command.decision !== "deny";
+    const approved =
+      command.decision === "allow_once" ||
+      command.decision === "allow_session";
     if (command.decision === "allow_once") {
       this.rememberOneShotAuthorization(pending);
     }
