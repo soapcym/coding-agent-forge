@@ -10,7 +10,10 @@ import type {
   AgentResult,
   Message,
 } from "../core/types.js";
-import type { ApprovalCallback } from "../approval/approval.js";
+import type {
+  ApprovalAuthorizationValidator,
+  ApprovalCallback,
+} from "../approval/approval.js";
 import {
   sanitizeAgentEventText,
   type AgentEvent,
@@ -68,9 +71,12 @@ export interface SessionRecoveryCandidate {
 export interface AgentSessionRunOptions {
   signal?: AbortSignal;
   approvalCallback?: ApprovalCallback;
+  approvalAuthorizationValidator?: ApprovalAuthorizationValidator;
+  allowSessionGrants?: boolean;
 }
 
-export interface AgentSessionResumeOptions extends AgentSessionRunOptions {
+export interface AgentSessionResumeOptions
+  extends Omit<AgentSessionRunOptions, "allowSessionGrants"> {
   sourceRunId: string;
   confirmed: boolean;
 }
@@ -363,6 +369,12 @@ export class AgentSession {
         contextMessages: context.retained,
         observer,
         approvalCallback: options.approvalCallback,
+        approvalAuthorizationValidator:
+          options.approvalAuthorizationValidator,
+        approvalSessionId: this.sessionId,
+        allowSessionGrants:
+          recoveryFromRunId === undefined &&
+          options.allowSessionGrants === true,
       });
 
       if (result.stopReason === "completed") {

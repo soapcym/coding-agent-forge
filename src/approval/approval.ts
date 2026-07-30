@@ -6,6 +6,10 @@ export interface ApprovalRequest {
   requestId: string;
   toolName: string;
   callDigest: string;
+  /**
+   * Approval Core v2 policy fingerprint. Legacy one-shot callers may omit it.
+   */
+  policyDigest?: string;
   summary: string;
   reason: string;
 }
@@ -14,10 +18,33 @@ export interface ApprovalResponse {
   requestId: string;
   callDigest: string;
   decision: ApprovalDecision;
+  authorization?: ApprovalAuthorization;
+}
+
+export type ApprovalAuthorization =
+  | {
+      mode: "one_shot";
+    }
+  | {
+      mode: "session_grant";
+      sessionGrantId: string;
+    };
+
+export interface ApprovalExecutionBinding {
+  schemaVersion: 2;
+  sessionId: string;
+  runId: string;
+  toolCallId: string;
+  sessionGrantMode: "eligible" | "fresh_only";
 }
 
 export interface ApprovalCallbackOptions {
   signal: AbortSignal;
+  /**
+   * Host/Core-only execution binding. Legacy one-shot callbacks may ignore it;
+   * reusable session-grant providers must require and validate every field.
+   */
+  binding?: ApprovalExecutionBinding;
 }
 
 export type ApprovalCallback = (
@@ -25,8 +52,19 @@ export type ApprovalCallback = (
   options: ApprovalCallbackOptions,
 ) => Promise<ApprovalResponse>;
 
+export interface ApprovalAuthorizationValidation {
+  request: ApprovalRequest;
+  binding: ApprovalExecutionBinding;
+  authorization: ApprovalAuthorization;
+}
+
+export type ApprovalAuthorizationValidator = (
+  validation: ApprovalAuthorizationValidation,
+) => boolean;
+
 export type ApprovalResolutionReason =
   | "approved"
+  | "session_grant"
   | "user_denied"
   | "missing_callback"
   | "cancelled"

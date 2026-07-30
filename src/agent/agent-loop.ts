@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type {
+  ApprovalAuthorizationValidator,
   ApprovalCallback,
   ApprovalEvent,
 } from "../approval/approval.js";
@@ -45,6 +46,17 @@ export interface AgentLoopOptions {
 export interface AgentRunOptions {
   signal?: AbortSignal;
   approvalCallback?: ApprovalCallback;
+  approvalAuthorizationValidator?: ApprovalAuthorizationValidator;
+  /**
+   * Core-owned session binding for Approval Core v2. UI adapters must not
+   * synthesize this identifier.
+   */
+  approvalSessionId?: string;
+  /**
+   * Defaults fail closed. Retry/recovery hosts keep this false so an existing
+   * session grant cannot replace their required fresh approval.
+   */
+  allowSessionGrants?: boolean;
   runId?: string;
   /**
    * Prior conversation messages, excluding the loop-owned system prompt and
@@ -343,6 +355,24 @@ export class AgentLoop {
           cwd: this.cwd,
           signal: options.signal,
           approvalCallback: options.approvalCallback,
+          approvalAuthorizationValidator:
+            options.approvalAuthorizationValidator,
+          ...(options.approvalSessionId
+            ? {
+                approvalBinding: {
+                  schemaVersion: 2 as const,
+                  sessionId: options.approvalSessionId,
+                  runId,
+                  sessionGrantMode:
+                    options.allowSessionGrants === true
+                      ? "eligible" as const
+                      : "fresh_only" as const,
+                  toolCallIds: response.toolCalls.map((_call, index) =>
+                    eventToolCallId(step, index),
+                  ),
+                },
+              }
+            : {}),
           approvalEventListener: (event) => {
             observe(
               options.observer,

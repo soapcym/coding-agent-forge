@@ -3,10 +3,40 @@ export {
   sanitizeApprovalSummary,
   snapshotApprovalInput,
 } from "./approval/approval.js";
+export {
+  APPROVAL_CORE_LIMITS,
+  APPROVAL_CORE_SCHEMA_VERSION,
+  ApprovalContractDecodeError,
+  decodeApprovalCoreCommand,
+  decodeApprovalCoreResponse,
+} from "./approval/approval-contract.js";
+export type {
+  ApprovalCoreCommand,
+  ApprovalCoreDecision,
+  ApprovalCoreErrorCode,
+  ApprovalCorePendingRequest,
+  ApprovalCoreResponse,
+  ApprovalCoreResponseData,
+  ApprovalCoreSessionGrant,
+  ApprovalCoreState,
+} from "./approval/approval-contract.js";
+export {
+  SessionApprovalError,
+  SessionApprovalManager,
+} from "./approval/session-grants.js";
+export type {
+  SessionApprovalCloseResult,
+  SessionApprovalManagerOptions,
+  SessionApprovalResolution,
+} from "./approval/session-grants.js";
 export type {
   ApprovalCallback,
   ApprovalCallbackOptions,
+  ApprovalAuthorization,
+  ApprovalAuthorizationValidation,
+  ApprovalAuthorizationValidator,
   ApprovalDecision,
+  ApprovalExecutionBinding,
   ApprovalEvent,
   ApprovalEventListener,
   ApprovalInputBinding,
