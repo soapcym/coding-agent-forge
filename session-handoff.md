@@ -1,5 +1,25 @@
 # Session Handoff
 
+## GUI G5 In-memory Display Preferences Browser Wiring — 2026-07-31
+
+- Branch `codex/gui-g5-display-preferences-browser-wiring` starts from local
+  main `676892b`; implementation commit `db809d4` adds exact display-change
+  decoding, fixed controls/styles, browser build wiring and generated assets.
+- Required invariant: display preferences live only in renderer memory; every
+  DOM key/value is exact and closed-enum; malformed input replaces the complete
+  display projection with a fresh safe default; reset touches display only.
+- Verification passes: preference/browser/prototype 3 files / 27; full
+  `./init.sh` 38 files / 471 plus FakeModel demo; independent eight-file
+  preference/replay/G4/Host safety gate 98; GUI build/manifest, capability,
+  shared-hotspot, protected-roadmap and harness 100/100. No P0/P1/P2/P3
+  remains.
+- Safe local integration requires main still `676892b` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Do not persist these preferences or reinterpret them as Core settings without
+  a separate Host-owned schema, migration, write-safety and concurrency review.
+  Electron, external network and live providers remain absent.
+
 ## GUI G5 Read-only Replay Browser Wiring — 2026-07-31
 
 - Branch `codex/gui-g5-replay-browser-wiring` starts from local main `0228da6`;

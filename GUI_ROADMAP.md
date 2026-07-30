@@ -570,8 +570,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 只读 replay presentation 与 renderer-only display preference contract 同日
 完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
 contract、constrained same-origin transport source、optional Host-owned local
-Core endpoint 与 read-only browser list/open wiring 也已完成。以上里程碑仍未
-接入 Session checkpoint writer、default runtime catalog 或任何 live runtime。
+Core endpoint、read-only browser list/open wiring 与 renderer-memory-only
+display preference browser wiring 也已完成。以上里程碑仍未接入 Session
+checkpoint writer、default runtime catalog 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -653,6 +654,27 @@ Core endpoint 与 read-only browser list/open wiring 也已完成。以上里程
   browser byte counter 与诊断/version-order 问题，最终无剩余 P0/P1/P2/P3。
 - persistence/migration/atomic write/concurrent window merge、settings 页面与共享
   business schema 仍等待未来独立 Core/Host review。
+
+### In-memory display preference browser wiring 证据与边界
+
+- browser prototype 只在 renderer 内存保存一份 display projection，并提供固定
+  theme、font scale、panel layout 枚举按钮与 display-only reset；页面重载后按
+  设计回到 safe default。
+- 所有 DOM-originated change 必须是 exact `key`/`value` 两字段且命中闭合枚举。
+  forged key/value、extra field、getter 或无效 current state 都整份替换为 fresh
+  safe default；不保留 partial value，也不修改 Core state。
+- view 只发出固定 `data-gui-theme`、`data-gui-font-scale` 与
+  `data-gui-panel-layout`；CSS 仅实现 deterministic light/dark/system theme、
+  font scale、balanced/focused layout 与 mobile single-column override，不接受
+  任意 CSS/HTML。
+- GUI build 显式编译 Node-free preference source。focused gate 通过 3 files /
+  27 tests；`./init.sh` 通过 typecheck、38 files / 471 deterministic offline
+  tests 与 FakeModel demo；独立 preference/replay/G4/Host safety gate 通过
+  8 files / 98 tests。build/manifest/diff/shared-hotspot/capability/Harness gates
+  通过，复核无剩余 P0/P1/P2/P3。
+- 本里程碑没有 local/browser/file storage、shared settings persistence、
+  migration、Host/Core/session/checkpoint/approval/grant/provider/tool mutation、
+  Electron、外部网络或 live provider。
 
 ### Host-only checkpoint replay catalog 证据与边界
 

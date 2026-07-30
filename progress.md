@@ -1,5 +1,33 @@
 # Session Progress Log
 
+## GUI G5 In-memory Display Preferences Browser Wiring — 2026-07-31
+
+- Status: complete on isolated branch
+  `codex/gui-g5-display-preferences-browser-wiring`, based on local `main`
+  `676892b`; implementation commit `db809d4`.
+- The browser now owns one renderer-memory-only display projection with fixed
+  theme, font-scale and panel-layout enum controls plus display-only reset.
+  Settings intentionally return to safe defaults on reload.
+- DOM changes pass an exact two-field key/value decoder. Forged keys, values,
+  extra fields, getters or invalid current state replace the complete display
+  projection with a fresh safe default; no partial value survives and Core
+  state is not modified.
+- Rendering emits only fixed enumerated `data-gui-*` attributes. Deterministic
+  CSS covers light/dark/system theme, font scale, balanced/focused layout and a
+  mobile single-column override; no arbitrary CSS/HTML is accepted.
+- GUI build explicitly compiles the Node-free preference source. Generated
+  assets contain no browser/file storage, Node, path, provider, network, tool
+  or approval capability.
+- Focused preference/browser/prototype verification passes 3 files / 27 tests.
+  Final `./init.sh` passes Node 20.19.5 typecheck, 38 files / 471 deterministic
+  offline tests and FakeModel demo; independent preference/replay/G4/Host
+  safety regression passes 8 files / 98 tests.
+- Build/manifest/diff/shared-hotspot/forbidden-capability/protected-roadmap
+  gates and harness 100/100 pass. Independent review found no remaining
+  P0/P1/P2/P3. Shared settings persistence, migration, Host/Core/session/
+  checkpoint mutation, Electron, external network and live providers remain
+  outside this renderer-only milestone.
+
 ## GUI G5 Read-only Replay Browser Wiring — 2026-07-31
 
 - Status: complete on isolated branch
