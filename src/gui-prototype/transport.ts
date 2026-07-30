@@ -4,9 +4,20 @@ import {
   type GuiCoreCommand,
   type GuiCoreResponseData,
 } from "./core-contract.js";
+import {
+  GUI_INSPECTOR_SCHEMA_VERSION,
+  decodeGuiInspectorResponse,
+  type GuiInspectorCommand,
+  type GuiInspectorResponseData,
+} from "./inspector-contract.js";
 
 type CommandInput = GuiCoreCommand extends infer Command
   ? Command extends GuiCoreCommand
+    ? Omit<Command, "schemaVersion" | "requestId">
+    : never
+  : never;
+type InspectorCommandInput = GuiInspectorCommand extends infer Command
+  ? Command extends GuiInspectorCommand
     ? Omit<Command, "schemaVersion" | "requestId">
     : never
   : never;
@@ -85,6 +96,93 @@ export class HttpGuiTransport {
       );
     }
     return decoded.data;
+  }
+}
+
+export class HttpGuiInspectorTransport {
+  async command(
+    input: InspectorCommandInput,
+    signal?: AbortSignal,
+  ): Promise<GuiInspectorResponseData> {
+    const requestId = `inspector-request-${crypto.randomUUID()}`;
+    let response: Response;
+    try {
+      response = await fetch("/api/inspector", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
+          requestId,
+          ...input,
+        }),
+        signal,
+      });
+    } catch {
+      throw new GuiTransportError(
+        "HOST_UNAVAILABLE",
+        "本地只读 Inspector 不可用或请求已取消。",
+      );
+    }
+    if (!response.ok) {
+      throw new GuiTransportError(
+        "HOST_UNAVAILABLE",
+        "本地只读 Inspector 拒绝了连接。",
+      );
+    }
+    let decoded;
+    try {
+      decoded = decodeGuiInspectorResponse(await response.json());
+    } catch {
+      throw new GuiTransportError(
+        "UNKNOWN_SCHEMA",
+        "本地 Inspector 协议无效或版本不受支持。",
+      );
+    }
+    if (decoded.requestId !== requestId) {
+      throw new GuiTransportError(
+        "INVALID_REQUEST",
+        "本地 Inspector 响应与请求不匹配。",
+      );
+    }
+    if (!decoded.ok) {
+      throw new GuiTransportError(decoded.error.code, decoded.error.message);
+    }
+    if (
+      decoded.data.projectId !== input.projectId ||
+      !inspectorResponseMatchesCommand(input, decoded.data)
+    ) {
+      throw new GuiTransportError(
+        "INVALID_REQUEST",
+        "本地 Inspector 响应与命令目标不匹配。",
+      );
+    }
+    return decoded.data;
+  }
+}
+
+export function inspectorResponseMatchesCommand(
+  command: InspectorCommandInput,
+  data: GuiInspectorResponseData,
+): boolean {
+  switch (command.command) {
+    case "open_workspace_inspector":
+      return data.kind === "workspace_inspector_opened";
+    case "inspect_entry":
+      return (
+        (data.kind === "directory_inspected" &&
+          data.directory.inspectionId === command.inspectionId &&
+          data.directory.directoryId === command.entryId) ||
+        (data.kind === "file_inspected" &&
+          data.preview.inspectionId === command.inspectionId &&
+          data.preview.entryId === command.entryId)
+      );
+    case "inspect_diff":
+      return (
+        data.kind === "diff_inspected" &&
+        data.diff.inspectionId === command.inspectionId &&
+        data.diff.previewId === command.previewId
+      );
   }
 }
 

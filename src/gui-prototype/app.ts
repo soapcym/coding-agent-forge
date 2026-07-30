@@ -1,6 +1,7 @@
 import { buildCoreGuiView } from "./core-view.js";
 import {
   applyCoreEvents,
+  applyInspectorData,
   createCoreGuiState,
   mergeCoreSnapshot,
   selectCoreProject,
@@ -8,11 +9,17 @@ import {
   setEventGapFailure,
   setHostFailure,
   setSelectedNotice,
+  setProjectInspectorBusy,
+  setProjectInspectorError,
   updateSelectedDraft,
   type CoreGuiState,
 } from "./core-state.js";
 import { mountGuiView } from "./dom-renderer.js";
-import { GuiTransportError, HttpGuiTransport } from "./transport.js";
+import {
+  GuiTransportError,
+  HttpGuiInspectorTransport,
+  HttpGuiTransport,
+} from "./transport.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -20,6 +27,7 @@ if (root === null) {
 }
 
 const transport = new HttpGuiTransport();
+const inspectorTransport = new HttpGuiInspectorTransport();
 let state: CoreGuiState = {
   projects: [],
   connection: "disconnected",
@@ -61,6 +69,24 @@ async function runAction(action: () => Promise<void>): Promise<void> {
       error.code === "EVENT_GAP"
         ? setEventGapFailure(state, message)
         : setHostFailure(state, message);
+  }
+  render();
+}
+
+async function runInspectorAction(
+  projectId: string,
+  action: () => Promise<void>,
+): Promise<void> {
+  state = setProjectInspectorBusy(state, projectId, true);
+  render();
+  try {
+    await action();
+  } catch (error) {
+    const message =
+      error instanceof GuiTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地只读 Inspector 操作失败。";
+    state = setProjectInspectorError(state, projectId, message);
   }
   render();
 }
@@ -122,6 +148,55 @@ root.addEventListener("click", (event) => {
   }
   const project = selectedCoreProject(state);
   if (!project) {
+    return;
+  }
+  if (action === "open-inspector") {
+    void runInspectorAction(project.projectId, async () => {
+      state = applyInspectorData(
+        state,
+        await inspectorTransport.command({
+          command: "open_workspace_inspector",
+          projectId: project.projectId,
+          grantId: project.grantId,
+        }),
+      );
+    });
+    return;
+  }
+  if (action === "inspect-entry" && project.inspector) {
+    const entryId = button.dataset.entryId;
+    if (!entryId) return;
+    void runInspectorAction(project.projectId, async () => {
+      state = applyInspectorData(
+        state,
+        await inspectorTransport.command({
+          command: "inspect_entry",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          inspectionId: project.inspector!.inspectionId,
+          entryId,
+        }),
+      );
+    });
+    return;
+  }
+  if (
+    action === "inspect-diff" &&
+    project.inspector?.preview?.availability === "available"
+  ) {
+    const previewId = project.inspector.preview.previewId;
+    void runInspectorAction(project.projectId, async () => {
+      state = applyInspectorData(
+        state,
+        await inspectorTransport.command({
+          command: "inspect_diff",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          inspectionId: project.inspector!.inspectionId,
+          previewId,
+        }),
+      );
+    });
     return;
   }
   if (action === "request-new-session") {

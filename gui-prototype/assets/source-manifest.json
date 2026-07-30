@@ -1,29 +1,31 @@
 {
   "schemaVersion": 1,
   "sources": {
-    "app.ts": "86f3d4692aa944b7d0b3ce818fc2a94f253d89337efb6b02b3d20ab9ebb4ede1",
+    "app.ts": "bf833705b0b465379c70f20e08ccecc981632869144378c23df242d21e73c6e3",
     "contract.ts": "b5b910f4158b76154d84579828e0d09db304e944e687bbc6a2e07618a57e0fbe",
     "core-contract.ts": "dc01d6469caa4eb1e7f9ef89389d39b7e332adc5af9a253e20f3245520cfbbe5",
-    "core-state.ts": "e02ed46d8796b6d7bcd60a334bf2bc0b64acf3bd1882a5b5d4cad94a64d8ec43",
-    "core-view.ts": "b81918df8029e24226625268b7614921140fddb2f46dab6a0279c65fe68a1515",
+    "core-state.ts": "fd19b49e9c1941e18ad902b382adc25697bd032fc9a784502a47d47a89011bb0",
+    "core-view.ts": "700059b8deffac275fa6e852389aa13d0702752ae986196cf27092c6746a2cc7",
     "decode.ts": "33f4f1ca2878bc3f614f3f3c63902d5dd301a4dd03b1db4d9d75e0b0697fd3ef",
     "dom-renderer.ts": "6ffe6245967cc8431864991b1c89eeab8fc9f47434a1c7fdb2fca4c81bda09c8",
     "fixtures.ts": "03c4c369df0f198e756224b1b183ab7d11ba2a6f604ff1d91f74fff5ee2b41f1",
+    "inspector-contract.ts": "ca2ad2d02f169ae337592768531f849bbcc0804b31d913455446f5695c8f4433",
     "state.ts": "9f13096b65e65cef90c098d32375263e3447ffbc8c7dbc698c36b751d9639f36",
-    "transport.ts": "0d65be67c7febbd0ed2ac2a57aa7d9d9808e2c599e343fbff4744b6320382921",
-    "view.ts": "6a9ca0c24e274574373214277a9c9f6a8b62c60977b58c9d31d0ca1c8f9c3854"
+    "transport.ts": "0cabb92f01152e685a5a570290fbf85821bcc10eb6dd78a2db89a0534e3f766c",
+    "view.ts": "070dc7be68a4866257f6c2058f984da6cce1a0a186e98ad0b6016e6f22b0f1d7"
   },
   "outputs": {
-    "app.js": "ac9be6c263861c638d559cbf82ba6020ad4bfa6d27780682aad5ddbaea9b3cdb",
+    "app.js": "a06faec6e374ae79f6e453d12058be5860a8849dfa5843ded5a8d8ac6647e2da",
     "contract.js": "9c28f3858d09567a80e3b697dd0ae6fa4768a76e9f3c4ae6bd0c821ce8760215",
     "core-contract.js": "351555dcf4d872e466526c929c99c620fe18f64f32fabc1a6d691821e5eadd89",
-    "core-state.js": "00ea0c966a09659d57fd404a5df29f61eaee010ef0cfbca5a0885dc6bfaa3984",
-    "core-view.js": "89f6fbad213fc661be7847746ef5a0f43ef8c300428c54e61667b89adbeadd45",
+    "core-state.js": "13553911089f2561ef9022c512771fd65068f9418c22b16b9fbe7e63be9e0796",
+    "core-view.js": "cbae7368d4e259edb7ef9942718383bc29492df471a932cfcf486445584dba1e",
     "decode.js": "63d7c1d3b6280ab0e5d120654b0ae1d2cfebbaa2afd7253e6c135599f7c46cec",
     "dom-renderer.js": "49e150e787e69674419b19672ff84eef1210a7d927f06e720cf480c5a5bbc141",
     "fixtures.js": "b65b6038e7b47494ab688cd2d5a71c03ad1787dd67ba4a8e9e49f7aba27f6e5a",
+    "inspector-contract.js": "cca8ce205c7c9cf4fb8a905495a0a6dac4cd50380a3641fa216cd8e09c6c704f",
     "state.js": "48bacc4536f7ad1608d1fea35d20ab67e9a9d4889fa434b597b6eecc09e91c15",
-    "transport.js": "9f4e6d657fef60d93c89f932dc675ece9acd0926ffda0c6fd81e4583194373a2",
+    "transport.js": "6710a39018077dd8b6d5bab97f96d16b33f50a9b37b4c4508b05e15365a0db0b",
     "view.js": "89291dfa7548ff795a12997fff639c9456e7ad4a8ed33fbe962c92d6dfee15cd"
   }
 }
