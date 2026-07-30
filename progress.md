@@ -1,5 +1,25 @@
 # Session Progress Log
 
+## GUI G4 Approval Wiring Integration Evaluation — 2026-07-31
+
+- Status: safe isolated integration on
+  `codex/gui-g4-approval-wiring-integration-eval`. Feature tip `e6963e2`
+  merged from local `main` `9403ab0` as `f0c7823` with no conflicts; the
+  integration tree exactly matches the reviewed feature tree.
+- Node 20.19.5 `npm run check`, `npm run build:gui`, focused 8 files / 92
+  tests, full `./init.sh` with 28 files / 387 tests plus offline FakeModel
+  demo, and an independent 8 files / 164 safety regression all pass.
+- `git diff --check`, generated-asset parity, fixed-endpoint renderer
+  capability scans, G5/ToolRegistry/controlled-tool/AgentSession zero-diff
+  checks, valid feature JSON, and harness validation 100/100 pass.
+- Independent integration review found no P0/P1/P2/P3. Core retains exact
+  approval/session/run/tool-call/digest/expiry authority, one-shot and
+  fresh-only semantics, static deny/protected-tool enforcement, and Host
+  liveness checks. Renderer controls remain a bounded safe projection.
+- No feature worktree, remote, network, Electron, live provider, or external
+  side effect was used. Local-main fast-forward is authorized after this
+  evidence commit; preserve the untracked `ACTIONS_0_TO_8_ROADMAP.md`.
+
 ## GUI G4 Approval End-to-End Wiring — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g4-approval-wiring`, based on

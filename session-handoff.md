@@ -1,5 +1,25 @@
 # Session Handoff
 
+## GUI G4 Approval Wiring Integration Evaluation — 2026-07-31
+
+- Integration branch `codex/gui-g4-approval-wiring-integration-eval` is based
+  on local `main` `9403ab0`; feature tip `e6963e2` merged as `f0c7823`
+  without conflicts. The merged source tree is identical to the feature tip.
+- Gates pass on Node 20.19.5: GUI build, focused 8 files / 92 tests, full
+  `./init.sh` with 28 files / 387 tests and FakeModel demo, independent
+  safety regression 8 files / 164 tests, diff/asset/scope scans, and harness
+  validation 100/100.
+- Review found no remaining P0/P1/P2/P3. Core v2 remains fail-closed for exact
+  bindings, one-shot/session-grant authorization, static denies, protected
+  tools, project/Host liveness, and retry/recovery `fresh_only`; renderer has
+  no paths, raw IO, internal grant ID, Node/Electron, external endpoint, or
+  execution authority.
+- Authorized next step: commit this integration evidence and fast-forward
+  local `main` only if its head is still `9403ab0`, its only worktree change
+  is the intentional untracked `ACTIONS_0_TO_8_ROADMAP.md`, and that file's
+  SHA-256 remains
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+
 ## GUI G4 Approval End-to-End Wiring — 2026-07-31
 
 - Branch `codex/gui-g4-approval-wiring` is a linear isolated descendant of
