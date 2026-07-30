@@ -574,7 +574,8 @@ Core endpoint、read-only browser list/open wiring 与 renderer-memory-only
 display preference browser wiring 也已完成；default local Host runtime 现已
 注入固定私有目录的 read-only catalog，renderer-memory replay session filter
 也已完成。以上里程碑仍未接入 Session checkpoint writer、executable recovery
-或 live provider runtime。
+或 live provider runtime。当前授权下可安全独立推进的 pre-Context/Resume Web
+slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下文。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -820,6 +821,25 @@ display preference browser wiring 也已完成；default local Host runtime 现�
 - 本项只是 presentation filter；没有 Session checkpoint writer、server-side
   search、executable resume、delete/export、settings persistence、Electron、
   外网或 live provider。
+
+### 剩余 Roadmap 的依赖与授权停止边界
+
+- 当前 `feature_list.json` 的 43 个已命名条目均为 `done`，但这只表示已定义的
+  local milestone 已完成，不表示未来 G5–G7 产品范围自动完成或获得授权。
+- GUI 与 TUI Roadmap 都明确把 Session checkpoint writer、共享 settings
+  business schema/migration/concurrent write、Core-owned session delete 与
+  executable cross-process resume 推迟到未来 Context/Resume Core。GUI 不能自行
+  发明第二份 session/settings authority 或把 read-only replay 升级为 resume。
+- export 仍缺 Core-owned allowed fields、redaction guarantee、size bound 与用户
+  可见 file/download side-effect 决策；当前不应以 renderer serializer 或下载
+  按钮代替缺失的产品/安全契约。
+- G6 的任务本身是 Electron packaging，而当前执行授权明确禁止 Electron；
+  G7 又以 G6 全部通过为前置，并包含 package/restart/recovery E2E。因此当前没有
+  另一个已说明且获授权的 GUI implementation slice。
+- 可恢复工作需至少满足一项：未来 Context/Resume Core 已版本化并分配 Action；
+  export 获得单独产品/安全契约与副作用授权；或用户明确授权 G6 Electron。
+  在此之前保持 checkpoint replay 只读、display preference 仅 renderer memory，
+  且不新增 delete/export/resume/settings persistence。
 
 ### 前置依赖
 

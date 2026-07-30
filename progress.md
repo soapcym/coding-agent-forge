@@ -1,5 +1,31 @@
 # Session Progress Log
 
+## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
+
+- Status: terminal planning boundary reached after local main `116fab9`.
+  `feature_list.json` contains 43 features and no status other than `done`;
+  this is not a claim that all future G5–G7 product scope is implemented.
+- Completed pre-Context/Resume work now includes strict checkpoint contract and
+  store, Host catalog/endpoint/default runtime, explicit read-only browser
+  list/filter/open, renderer-memory display preferences, G4 approval, G3
+  inspection, and all inherited deterministic evidence.
+- Remaining G5 mutations are explicitly dependency-blocked by both GUI and TUI
+  roadmaps: Session checkpoint writing, the single shared settings business
+  schema with migration/write concurrency, Core-owned session deletion, and
+  executable cross-process resume all wait for a future Context/Resume Core.
+  Implementing any of them in GUI would create a second fact/authority source.
+- Export is not safe to infer: no Core contract currently defines allowed
+  fields, redaction guarantees, size limits, or the user-visible file/download
+  side effect. It requires a product/security decision and separate authority.
+- G6 is Electron packaging and is prohibited by the current no-Electron
+  authorization. G7 requires G6 and includes Electron/package/restart/recovery
+  E2E, so it cannot start under the same boundary.
+- Safe restart condition: obtain a versioned shared Context/Resume Core
+  contract and Action assignment before resuming G5 mutation work, or obtain
+  explicit Electron authority before G6. Until then, preserve replay as
+  read-only, keep display preferences renderer-memory-only, and do not add an
+  export surrogate.
+
 ## GUI G5 Renderer-only Replay Session Filter — 2026-07-31
 
 - Status: complete on isolated branch

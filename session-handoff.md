@@ -1,5 +1,30 @@
 # Session Handoff
 
+## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
+
+- Local main reached `116fab9` with all 43 currently tracked features marked
+  `done`; the protected untracked Action Roadmap remains unchanged at SHA-256
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Do not interpret an empty tracker queue as permission to invent the remaining
+  G5–G7 contracts. GUI/TUI roadmaps both defer persistent checkpoint writes,
+  shared settings schema/migration, Core-owned session deletion, and
+  executable cross-process resume to a future Context/Resume Core.
+- Export also needs a new Core-owned allowed-field/redaction/size contract and
+  explicit file/download side-effect decision. Renderer replay currently has
+  no export control by design.
+- G6 requires Electron, which this run explicitly forbids. G7 depends on G6 and
+  its package/restart/recovery E2E, so there is no authorized next GUI
+  implementation slice.
+- Resume only after one of these material inputs exists:
+  1. a versioned future Context/Resume Core Action/contract with shared TUI/GUI
+     ownership and acceptance tests;
+  2. an explicit export product/security contract plus side-effect authority;
+     or
+  3. explicit authorization to begin G6 Electron work.
+- Until then: no checkpoint writer, settings persistence, delete/export,
+  executable resume, Electron, network, live provider, fetch/push, or remote
+  change.
+
 ## GUI G5 Renderer-only Replay Session Filter — 2026-07-31
 
 - Branch `codex/gui-g5-replay-session-filter` starts from local main
