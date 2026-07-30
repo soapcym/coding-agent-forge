@@ -1,5 +1,37 @@
 # Session Progress Log
 
+## GUI Roadmap G3 Workspace/File/Diff Inspector — 2026-07-30
+
+- Status: implementation complete on isolated branch
+  `codex/gui-g3-inspector`; independent read-only safety review found no
+  remaining P0/P1/P2/P3 after review-driven fixes.
+- Added a separate schema-v1 Inspector contract and loopback endpoint. Renderer
+  requests contain no paths or cwd, only G1B project/grant IDs plus Host-issued
+  inspection/entry/preview IDs.
+- Host-only resolution revalidates the canonical project grant on every
+  operation, fails closed for forged/stale IDs and file identity replacement,
+  rejects symlink traversal, and locks ignored/protected/special entries.
+- Lazy directory pages are bounded to 100 returned / 1,000 visited entries and
+  1,000 registered entries per inspection. Regular UTF-8 previews and unified
+  diffs are each capped at 64 KiB.
+- Binary, invalid UTF-8, and oversized files return bounded unavailable
+  metadata. Diff evidence distinguishes unified text from content-free status
+  and marks the prior preview stale after detected changes.
+- Renderer content uses the existing `textContent` view model and same-origin
+  CSP. There are no edit, approval, Shell, Git, resume, Electron, provider, or
+  network controls.
+- Current verification: Node 20.19.5 `npm run build:gui` and typecheck passed;
+  GUI focused gate passed 3 files / 46 tests; final `./init.sh` passed 22 files
+  / 321 deterministic offline tests plus the FakeModel demo; `git diff
+  --check` passed.
+- Independent verification: Node 20 typecheck, 7 safety-focused files / 163
+  tests, `git diff --check`, and direct ignore/control-character probes passed.
+- Residual scope: no tool/trajectory inspector, workspace-wide/Git diff,
+  write-triggered invalidation event, descriptor-relative race elimination,
+  persistent inspector state, or live provider validation. `.gitignore` uses a
+  bounded conservative subset, and Inspector operations are hard-bounded but
+  have no separate user cancel control. No merge or push.
+
 ## GUI Roadmap G1B Local Core Integration Contract and Host — 2026-07-29
 
 - Status: merged into `main`; source integration preserves the Action 17 live

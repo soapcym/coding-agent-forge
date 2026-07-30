@@ -1,4 +1,4 @@
-# G1B local GUI Core Host
+# G1B local GUI Core Host + G3 read-only Inspector
 
 G1B connects the two-column Projects + Chat renderer to the shared
 `AgentSession` / `AgentEvent` Core through a versioned, fail-closed local
@@ -43,11 +43,21 @@ process; the renderer never supplies or receives the directory path.
   request body. Static assets are served from a small allowlisted path shape.
 - The renderer mounts all untrusted text with `textContent`. CSP allows only
   same-origin scripts, styles, and Core requests, with no remote resources.
+- G3 uses a separate strict Inspector schema. Requests contain no `path` or
+  `cwd`: only the project/grant and Host-generated inspection/entry/preview
+  IDs. Each operation revalidates the project grant and performs all path,
+  containment, protected/ignored, symlink, identity, encoding, and byte-limit
+  checks in the Host.
+- The Inspector defaults closed and does not read the workspace until opened.
+  Directory pages, file previews, and diffs are bounded. Binary, invalid UTF-8,
+  and oversized files return unavailable metadata rather than content.
 
 ## Deliberate limits
 
-- No Electron packaging, file tree, diff/terminal/trajectory inspector, Git
-  view, plugins, or live-provider setup.
+- No Electron packaging, terminal/tool/trajectory inspector, Git view,
+  plugins, edit controls, approval actions, or live-provider setup.
+- G3 diff is bound to a Host file-preview baseline. It is not a Git diff,
+  trajectory proof, task-correctness proof, or workspace-wide snapshot.
 - Session history remains process-local. Only authorized project references are
   persisted; session/chat/event history is not.
 - G1B cancel is cooperative through the existing `AbortSignal` Core path. A

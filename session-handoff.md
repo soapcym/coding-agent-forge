@@ -1,5 +1,31 @@
 # Session Handoff
 
+## GUI G3 Workspace/File/Diff Inspector — 2026-07-30
+
+- Branch: `codex/gui-g3-inspector`, based on merged G1B. Do not merge or push
+  without separate authorization.
+- The new Inspector contract is independent from G1B session/event and from
+  planned G2/G4. Renderer requests never contain path/cwd; Host-issued opaque
+  IDs bind project grant, inspection, entry, and preview state.
+- Host revalidates project grants and containment for every request. It exposes
+  bounded lazy metadata, regular UTF-8 preview, and preview-baseline diff only.
+  Protected/ignored/symlink/special entries are non-expandable; stale/forged
+  grants and replaced identities fail closed.
+- The renderer adds a third read-only panel and mounts all untrusted names,
+  content, errors, and diff text through `textContent`. No edit/approval/Shell/
+  Git/resume/Electron/live-provider capability was added.
+- Verification: Node 20.19.5 build/typecheck, 3 files / 46 focused GUI tests,
+  final `./init.sh` with 22 files / 321 offline tests plus FakeModel demo, and
+  `git diff --check`.
+- Independent read-only review passed typecheck, 7 safety-focused files / 163
+  tests, diff hygiene, and direct ignore/newline/bidi probes with no remaining
+  P0/P1/P2/P3.
+- Residuals: selected-file preview-baseline diff only, no workspace-wide/Git
+  diff, tool/trajectory inspector, write-triggered invalidation, persistent
+  inspector state, or descriptor-relative traversal guarantee. `.gitignore`
+  support is a bounded conservative subset; unsupported syntax fails closed.
+  Inspector requests are hard-bounded but lack a separate user cancel control.
+
 ## GUI G1B Local Core Host — 2026-07-29
 
 - Integrated boundary: `npm run start:gui` starts the loopback-only GUI Host.
