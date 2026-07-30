@@ -1,5 +1,26 @@
 # Session Handoff
 
+## GUI G5 Host-owned Checkpoint Replay Endpoint — 2026-07-31
+
+- Branch `codex/gui-g5-replay-host-endpoint` starts from local main `36c0737`;
+  implementation commit `4a53843` injects the optional catalog into the Host
+  and exposes only the fixed capability-gated loopback replay route.
+- Required invariant: strict command decode; exact project/grant revalidation
+  before and after list/open; close/revocation wins before sensitive response;
+  closed errors only; Host owns and awaits catalog close. Missing injection is
+  `STORE_UNAVAILABLE`, not an implicit store path.
+- Verification passes: focused 4 files / 32 tests; full `./init.sh` 36 files /
+  457 plus FakeModel demo; GUI build zero asset diff; independent seven-file
+  Host/Approval/store/replay safety gate 92 tests; diff/scope/asset/protected
+  roadmap and harness 100/100. Sandbox loopback `EPERM` was environmental and
+  the same local-only test passed outside that restriction. No P0/P1/P2/P3.
+- Safe local integration requires main still `36c0737` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Default `main.ts` still constructs no catalog; browser application and
+  Session/Event Core remain unwired. Session checkpoint writing, executable
+  resume, delete/export, Electron, network and live providers remain absent.
+
 ## GUI G5 Constrained Replay Transport — 2026-07-31
 
 - Branch `codex/gui-g5-replay-transport` starts from local main `45881b8`;

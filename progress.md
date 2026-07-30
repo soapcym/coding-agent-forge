@@ -1,5 +1,33 @@
 # Session Progress Log
 
+## GUI G5 Host-owned Checkpoint Replay Endpoint — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-replay-host-endpoint`,
+  based on local `main` `36c0737`; implementation commit `4a53843`.
+- `LocalGuiCoreHost` now strictly decodes only checkpoint list/open commands.
+  The optional catalog is Host-owned, and default construction still has no
+  checkpoint store or path. Missing injection returns `STORE_UNAVAILABLE`.
+- Every operation revalidates the exact project/grant before and after the
+  potentially slow catalog read. Forged/revoked/invalid grants return only
+  `PROJECT_GRANT_REQUIRED`; revocation or Host close during a read withholds
+  replay content. Catalog errors remain a closed code with no raw path/error.
+- Host close is idempotent, waits for catalog lock release, and is awaited
+  alongside loopback server shutdown. `/api/checkpoint-replay` reuses exact
+  Host, Origin, JSON content type, HttpOnly capability cookie, 64-KiB request
+  body, loopback-only and no-store gates.
+- Focused Host/transport/contract/catalog verification passes 4 files / 32
+  tests. Final `./init.sh` passes Node 20.19.5 typecheck, 36 files / 457
+  deterministic offline tests and FakeModel demo; GUI build has zero asset
+  diff. Independent Host/Approval/store/replay gate passes 7 files / 92 tests.
+  The restricted sandbox initially denied local listen with `EPERM`; the exact
+  loopback-only gate passed after removing that sandbox restriction.
+- Diff/exact-route/capability/shared-runtime/generated-asset/protected-roadmap
+  gates and harness 100/100 pass. Independent review found no remaining
+  P0/P1/P2/P3.
+- No browser app import, Session checkpoint writer, executable resume,
+  delete/export, Electron, external network, live provider, remote change or
+  push was added.
+
 ## GUI G5 Constrained Replay Transport — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g5-replay-transport`,

@@ -569,8 +569,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
 完成，Host-only checkpoint list/open catalog 与 browser-safe strict replay
-contract、constrained same-origin transport source 也已完成。以上里程碑均
-尚未接入 Session、local Core runtime endpoint、browser app 或任何 live runtime。
+contract、constrained same-origin transport source、optional Host-owned local
+Core endpoint 也已完成。以上里程碑仍未接入 Session checkpoint writer、
+browser app 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -704,6 +705,29 @@ contract、constrained same-origin transport source 也已完成。以上里程�
   socket。Node 20.19.5 focused gate 通过 2 files / 18 tests；`./init.sh` 通过
   typecheck、35 files / 452 offline tests 与 FakeModel demo；独立五文件
   transport safety gate 通过 34 tests。复核最终无剩余 P0/P1/P2/P3。
+
+### Host-owned replay endpoint 证据与边界
+
+- `LocalGuiCoreHost` 只严格解码 list/open replay command；catalog 通过可选
+  Host-only dependency 注入，默认 runtime 不构造 store、不接受 renderer path。
+  未注入时固定返回 `STORE_UNAVAILABLE`。
+- 每次 list/open 在 catalog read 前后都重校验完全相同的 project/grant。
+  forged、revoked、invalid 或 grant store close 都只映射为
+  `PROJECT_GRANT_REQUIRED`；read 中 revoke/Host close 赢得竞态时不返回敏感
+  replay projection。
+- catalog 生命周期归 Host；幂等 async close 释放 owner lock，HTTP shutdown
+  同时等待 Host/catalog 与 server close。catalog/store 内部错误只出 closed
+  code，不泄露 path、原始错误或未验证内容。
+- 固定 `/api/checkpoint-replay` 复用现有 loopback-only exact Host/Origin、
+  JSON content type、HttpOnly SameSite capability cookie、64 KiB request body
+  与 no-store response gate。没有备用 endpoint 或 external URL。
+- focused 4 files / 32 tests、`./init.sh` 36 files / 457 deterministic offline
+  tests 与 FakeModel demo、GUI build zero asset diff、independent Host/
+  Approval/store/replay 7 files / 92 tests 均通过。受限 sandbox 首次因本地
+  loopback listen `EPERM` 失败，同一纯本地门禁解除限制后通过；最终无剩余
+  P0/P1/P2/P3。
+- browser app 仍未 import replay transport；Session/Event Core 未写 checkpoint。
+  executable resume、delete/export、Electron、外网与 live provider 继续缺席。
 
 ### 前置依赖
 
