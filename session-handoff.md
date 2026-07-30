@@ -1,5 +1,26 @@
 # Session Handoff
 
+## GUI G5 Read-only Replay Presentation — 2026-07-31
+
+- Branch `codex/gui-g5-read-only-replay-ui` starts from local main `a443b88`;
+  implementation commit `5bd1c5b` adds only `src/gui-replay`, one test, and
+  the public source export.
+- The view consumes an already validated `SessionCheckpointReplayResult` and
+  produces inert `UiNode` evidence. It does not read files, resolve trajectory,
+  create/resume a run, answer approval, send transport commands, or mutate
+  Session, workspace, provider, grant, or renderer storage.
+- Verification: check; focused 2 files / 24 tests; full `./init.sh` 31 files /
+  416 tests plus FakeModel demo; GUI build with zero asset diff; independent
+  checkpoint/store/view 4 files / 54 tests; diff/scope/JSON/protected-file and
+  harness 100/100. No P0/P1/P2/P3 remains.
+- Safe integration is a local fast-forward after evidence commit if main is
+  still `a443b88` and the untracked `ACTIONS_0_TO_8_ROADMAP.md` hash remains
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Next G5 work must separately define a Host-owned bounded list/open projection
+  before browser wiring. Do not add executable resume, settings business
+  schema, delete/export, Electron, external network, live provider, or
+  persistent approval/grant authority in this presentation slice.
+
 ## GUI G5 File Store Integration Evaluation — 2026-07-31
 
 - Integration branch `codex/gui-g5-file-checkpoint-store-integration` is based

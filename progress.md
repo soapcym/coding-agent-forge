@@ -1,5 +1,32 @@
 # Session Progress Log
 
+## GUI G5 Read-only Replay Presentation — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-read-only-replay-ui`,
+  based on local `main` `a443b88`; implementation commit `5bd1c5b`.
+- Added a source-only `src/gui-replay` view over the existing validated
+  `SessionCheckpointReplayResult`. It renders complete/partial recovered
+  messages, checkpoint issues, context boundaries, run stop/evidence state,
+  visibly blocked recovery candidates, and issue-only invalid checkpoints.
+- Presentation is inert: every root declares no model/tool/workspace execution;
+  there are no buttons, action attributes, paths, storage calls, trajectory
+  resolution, approval response, export, provider config, or resume function.
+  Invalid raw content and candidate IDs are not rendered. User/session content
+  uses `UiNode.text` and is explicitly labeled sensitive-possible.
+- The checkpoint schema has no diff payload, so the view says that diff
+  evidence is unavailable here and must come from a separately reviewed,
+  Host-owned read-only inspector instead of inventing a summary.
+- Node 20.19.5 check plus 2 files / 24 focused tests pass. Full `./init.sh`
+  passes typecheck, 31 files / 416 deterministic offline tests and FakeModel
+  demo; GUI build produces zero generated-asset diff. Independent checkpoint/
+  store/view safety gate passes 4 files / 54 tests.
+- Diff/capability/shared-contract/JSON/protected-roadmap gates and harness
+  100/100 pass. Independent review found no remaining P0/P1/P2/P3.
+- Residual boundary: this module is not wired to the file store, Host, browser
+  app, transport, Session/Event Core, or trajectory reader. Controlled
+  list/open, runtime replay integration, settings, delete/export and executable
+  resume remain separate future review boundaries.
+
 ## GUI G5 File Store Integration Evaluation — 2026-07-31
 
 - Isolated branch `codex/gui-g5-file-checkpoint-store-integration` started at

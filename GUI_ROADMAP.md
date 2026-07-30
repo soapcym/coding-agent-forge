@@ -566,8 +566,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 **状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
-2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证。二者均尚未接入
-Session、Host runtime、transport、renderer 或任何 live runtime。
+2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
+只读 replay presentation 同日完成。三者均尚未接入 Session、Host runtime、
+transport、browser app 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -613,6 +614,25 @@ Session、Host runtime、transport、renderer 或任何 live runtime。
 - 该 store 仍未被 `agent-session.ts`、`events.ts`、GUI transport/state/renderer、
   `local-core-host.ts`、trajectory 或 live runtime 导入；没有 resume executor、
   settings、export、Electron、provider/network 或 persistent grants。
+
+### Read-only replay presentation 证据与边界
+
+- 新增独立 `src/gui-replay` source-only 视图，只消费既有严格验证后的
+  `SessionCheckpointReplayResult`。它显示 recovered message、context boundary、
+  run stop/evidence availability、replay issue 和 blocked recovery candidate。
+- complete、partial、corrupt/unknown-version 都有诚实状态；无效输入只显示 decoder
+  issue，不显示原始 payload。消息通过 `UiNode.text` 挂载并标注可能敏感。
+- 每个根视图固定声明不执行 model/tool、不修改 workspace；没有 button、
+  `data-action`、path、store/trajectory/approval/export/provider API 或 resume
+  function。checkpoint 没有 diff 字段时明确说明需未来 Host read-only inspector，
+  不伪造 diff summary。
+- Node 20.19.5 focused gate 通过 2 files / 24 tests；`./init.sh` 通过 typecheck、
+  31 files / 416 deterministic offline tests 与 FakeModel demo；GUI build 无
+  asset diff；独立 checkpoint/store/view gate 通过 4 files / 54 tests。静态
+  capability/shared-contract/Harness gates 通过，复核无剩余 P0/P1/P2/P3。
+- 该视图尚未接入 browser app、Host、transport、Session/Event、file store 或
+  trajectory reader，也不提供 controlled list/open、settings、delete/export
+  或 executable resume。
 
 ### 前置依赖
 
