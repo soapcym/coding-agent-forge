@@ -485,9 +485,27 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G5：Persistence、Replay 与 Settings
 
-**状态：** 计划中
+**状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
+已于 2026-07-30 在隔离分支完成，尚未接入 Session、Host、transport、renderer
+或任何运行时。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
+
+### Context/Resume persistence prework 证据与边界
+
+- 新增 schema-v1 checkpoint 数据模型、严格解码、规范化 SHA-256 损坏检测、
+  有界 retention、只读 replay 投影和 crash-recovery candidate 表示。
+- replay 的模型、工具和工作区写能力固定为 false；模块没有
+  resume/restore/execute 或文件写入 API。
+- crash candidate 固定为 blocked，要求新 run、明确确认、新指令、新审批、
+  workspace/grant 重校验；不恢复 provider state、approval、grant，也不重放旧
+  tool call。
+- 最终门禁通过 Node 20.19.5 typecheck、1 file / 20 focused tests、
+  `./init.sh` 25 files / 349 deterministic offline tests、FakeModel demo、GUI
+  build 和 diff hygiene。独立只读复核无剩余 P0/P1/P2/P3。
+- 该预研不包含 file-backed store、原子写/锁/持久 durability、settings、
+  migration、delete/export、真实 cross-process resume、GUI 接入、Electron、
+  网络或 MiniMax。下方完整 G5 验收项仍保持未完成。
 
 ### 前置依赖
 

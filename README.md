@@ -326,6 +326,7 @@ src/
 ├── config/         # Secret-safe live model configuration
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
+├── persistence/    # Isolated future-G5 checkpoint schema and read-only replay prework
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
@@ -449,6 +450,28 @@ grants, or replay old tool calls. Reset/new clears the candidate. A
 non-cooperative in-process resource still cannot be hard-killed.
 `max_steps` is separately observable as `interrupted`/`run_stopped`; it is not
 reported as completed and does not create a cancelled-run recovery candidate.
+
+## Future G5 checkpoint persistence prework
+
+`src/persistence/session-checkpoint.ts` adds an independently integrable,
+schema-versioned checkpoint data model without changing any current Session,
+Host, GUI, trajectory, or live runtime behavior. It provides strict decoding,
+deterministic SHA-256 corruption detection, hard message/context/run/recovery
+and total-byte limits, bounded newest-first retention, and local fixtures.
+
+Checkpoint replay is an inspection-only projection with model/tool/workspace
+execution fixed to `false`. A crash-recovery candidate is metadata only:
+execution stays blocked and requires a new run, explicit user confirmation, a
+fresh instruction, fresh approvals, and workspace/grant revalidation. It never
+restores provider state, approvals, or grants and never replays old tool calls.
+There is no file-backed store, restore/resume executor, migration, deletion,
+settings, export, transport, renderer, Electron, or provider wiring yet.
+
+The payload digest is not an authenticity mechanism. Persisted message content
+may still contain sensitive task or tool text even though structured provider
+state, tool-call inputs, approval state, grants, and environment data are
+excluded. See [`src/persistence/README.md`](src/persistence/README.md) for the
+future integration boundaries.
 
 ## Bounded read-only Repo Map and context selection
 

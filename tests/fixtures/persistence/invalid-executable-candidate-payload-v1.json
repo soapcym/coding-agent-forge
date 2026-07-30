@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "checkpoint-invalid-executable",
+  "projectId": "project-demo",
+  "sessionId": "session-demo",
+  "sequence": 4,
+  "createdAt": "2026-07-30T12:10:00.000Z",
+  "reason": "crash_boundary",
+  "session": {
+    "lifecycle": "interrupted",
+    "messages": [],
+    "omittedMessageCount": 0,
+    "contextBoundaries": [],
+    "runReferences": []
+  },
+  "replay": {
+    "capability": "read_only_replay",
+    "source": "session_checkpoint",
+    "checkpointId": "checkpoint-invalid-executable",
+    "historyStatus": "partial",
+    "issues": [
+      "unclean_shutdown"
+    ],
+    "executesModel": false,
+    "executesTools": false,
+    "mutatesWorkspace": false
+  },
+  "recoveryCandidates": [
+    {
+      "kind": "crash_recovery",
+      "candidateId": "recovery-run-3",
+      "sourceCheckpointId": "checkpoint-invalid-executable",
+      "sourceRunId": "run-3",
+      "createdAt": "2026-07-30T12:10:00.000Z",
+      "reason": "unclean_shutdown",
+      "executionState": "authorized",
+      "requiresNewRun": false,
+      "requiresUserConfirmation": false,
+      "requiresFreshInstruction": false,
+      "requiresFreshApproval": false,
+      "requiresWorkspaceRevalidation": false,
+      "requiresGrantRevalidation": false,
+      "restoresProviderState": true,
+      "restoresApprovals": true,
+      "restoresWorkspaceGrant": true,
+      "replaysToolCalls": true,
+      "stateMayHaveChanged": false
+    }
+  ],
+  "privacy": {
+    "providerStatePersisted": false,
+    "toolCallInputsPersisted": false,
+    "approvalStatePersisted": false,
+    "workspaceGrantPersisted": false,
+    "environmentPersisted": false,
+    "contentMayContainSensitiveData": true
+  }
+}

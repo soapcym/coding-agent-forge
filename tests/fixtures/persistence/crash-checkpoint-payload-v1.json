@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "checkpoint-session-demo-3",
+  "projectId": "project-demo",
+  "sessionId": "session-demo",
+  "sequence": 3,
+  "createdAt": "2026-07-30T12:05:00.000Z",
+  "reason": "crash_boundary",
+  "session": {
+    "lifecycle": "interrupted",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Inspect the repository state.",
+        "contentSafety": "sensitive_possible",
+        "runId": "run-1"
+      },
+      {
+        "role": "assistant",
+        "content": "The read-only inspection completed.",
+        "contentSafety": "sensitive_possible",
+        "runId": "run-1"
+      }
+    ],
+    "omittedMessageCount": 0,
+    "contextBoundaries": [],
+    "runReferences": [
+      {
+        "runId": "run-1",
+        "stopReason": "completed",
+        "terminalAt": "2026-07-30T11:59:59.000Z",
+        "evidence": "trajectory_reference",
+        "trajectoryRunId": "run-1"
+      }
+    ]
+  },
+  "replay": {
+    "capability": "read_only_replay",
+    "source": "session_checkpoint",
+    "checkpointId": "checkpoint-session-demo-3",
+    "historyStatus": "partial",
+    "issues": [
+      "unclean_shutdown",
+      "tool_calls_omitted",
+      "provider_state_omitted"
+    ],
+    "executesModel": false,
+    "executesTools": false,
+    "mutatesWorkspace": false
+  },
+  "recoveryCandidates": [
+    {
+      "kind": "crash_recovery",
+      "candidateId": "recovery-run-2",
+      "sourceCheckpointId": "checkpoint-session-demo-3",
+      "sourceRunId": "run-2",
+      "createdAt": "2026-07-30T12:05:00.000Z",
+      "reason": "unclean_shutdown",
+      "executionState": "blocked",
+      "requiresNewRun": true,
+      "requiresUserConfirmation": true,
+      "requiresFreshInstruction": true,
+      "requiresFreshApproval": true,
+      "requiresWorkspaceRevalidation": true,
+      "requiresGrantRevalidation": true,
+      "restoresProviderState": false,
+      "restoresApprovals": false,
+      "restoresWorkspaceGrant": false,
+      "replaysToolCalls": false,
+      "stateMayHaveChanged": true
+    }
+  ],
+  "privacy": {
+    "providerStatePersisted": false,
+    "toolCallInputsPersisted": false,
+    "approvalStatePersisted": false,
+    "workspaceGrantPersisted": false,
+    "environmentPersisted": false,
+    "contentMayContainSensitiveData": true
+  }
+}
