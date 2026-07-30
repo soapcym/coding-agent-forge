@@ -541,8 +541,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 ## G5：Persistence、Replay 与 Settings
 
 **状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
-已于 2026-07-30 在隔离分支完成，尚未接入 Session、Host、transport、renderer
-或任何运行时。
+已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
+2026-07-31 在隔离分支完成。二者均尚未接入 Session、Host runtime、transport、
+renderer 或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -561,6 +562,33 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 - 该预研不包含 file-backed store、原子写/锁/持久 durability、settings、
   migration、delete/export、真实 cross-process resume、GUI 接入、Electron、
   网络或 MiniMax。下方完整 G5 验收项仍保持未完成。
+
+### File-backed checkpoint store 证据与边界
+
+- 在现有 schema-v1 contract 下新增独立本地 store：只接受已 seal 的
+  checkpoint，并提供确定性的 write/list/read/delete/retention；列表只返回
+  opaque ID 与有界 metadata，不返回 storage path。
+- storage/checkpoint/quarantine 目录固定 mode-0700，metadata/owner-lock/data/
+  temp/tombstone/quarantine 文件固定 mode-0600。跨进程单 owner lock 对 live
+  owner 和 stale lock 都 fail closed；进程内所有操作通过同一 barrier 串行化。
+- checkpoint 写入使用同目录 exclusive temp + file fsync + 原子 no-clobber
+  commit + directory fsync；删除先原子改名为 tombstone。启动时丢弃未提交 temp、
+  完成 tombstone 清理，commit 后清理失败显式标记 `committed: true`。
+- 每次 scan/read 都重新验证文件类型、权限、UTF-8、大小、strict schema、
+  cross-reference 和 SHA-256 integrity；损坏 checkpoint 与异常 regular entry
+  在返回前移入最多 200 files/16 MiB 的私有 quarantine。retention 复用既有
+  hard caps 和 newest-first 排序，不扩大 checkpoint 上限。
+- store metadata 单独版本化：malformed metadata 隔离后只重建已知 v1 envelope；
+  未知正整数版本默认 `MIGRATION_REQUIRED`，只有显式 migrator 返回严格当前
+  metadata 才能继续；version/migration 检查先于 v1 temp/tombstone/quarantine
+  与权限修复。
+- Node 20.19.5 focused gate 通过 2 files / 38 tests；最终 `./init.sh` 通过
+  typecheck、28 files / 395 deterministic offline tests 与 FakeModel demo。
+  GUI build、diff/JSON/Harness/scope gates 通过；独立只读复核最终无剩余
+  P0/P1/P2/P3。
+- 该 store 仍未被 `agent-session.ts`、`events.ts`、GUI transport/state/renderer、
+  `local-core-host.ts`、trajectory 或 live runtime 导入；没有 resume executor、
+  settings、export、Electron、provider/network 或 persistent grants。
 
 ### 前置依赖
 

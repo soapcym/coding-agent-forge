@@ -1,5 +1,49 @@
 # Session Progress Log
 
+## GUI G5 File-backed Checkpoint Store — 2026-07-31
+
+- Status: complete on isolated branch `codex/gui-g5-file-checkpoint-store`,
+  based on local `main` `9403ab0`; implementation commit `51c9f86`, deterministic
+  failure/recovery tests `d7f636a`. Local commits only; no merge or push.
+- Added `src/persistence/file-session-checkpoint-store.ts` beneath the existing
+  schema-v1 contract. The Host supplies one private root; public operations
+  accept opaque IDs and return metadata or cloned checkpoints, never storage
+  paths. The module is exported for a future trusted Host owner but is not
+  imported by any Session, event, GUI, trajectory, provider, or live runtime.
+- Storage directories enforce exact mode-0700 and files exact mode-0600,
+  including rejection of special bits, symlinks and extra hard links. One
+  owner-token lock excludes other Host processes; stale locks require manual
+  recovery. Every in-process operation is serialized and revalidates the lock.
+- Writes use an exclusive same-directory temp, file fsync, atomic no-clobber
+  hard-link commit and directory fsync. Deletes use atomic tombstones. Startup
+  and later operations recover uncommitted temps/tombstones; injected metadata,
+  write, delete, quarantine, retention, close and owner-lock failures preserve
+  explicit `committed`/manual-recovery semantics.
+- Scan/read revalidate UTF-8, file/type/mode/link/byte bounds, strict schema,
+  references and SHA-256 before returning content. Corrupt checkpoints and
+  unexpected regular entries move to a 200-file/16-MiB private quarantine with
+  source and destination directory fsync. Existing checkpoint retention caps
+  and newest-first ordering remain unchanged.
+- Metadata version validation or explicit migration runs before v1 cleanup,
+  quarantine or permission repair. The unknown-v2 fixture proves root and
+  checkpoint transaction artifacts remain byte-for-byte untouched when
+  migration is absent.
+- Final Node 20.19.5 focused gate passed typecheck plus 2 files / 38 tests.
+  `./init.sh` passed typecheck, 28 files / 395 deterministic offline tests and
+  the FakeModel demo. GUI build, `git diff --check`, feature JSON, Harness
+  100/100, prohibited-import scan, and exact zero diff in AgentSession/events,
+  GUI contracts/transport/state/renderer, local Core Host and generated assets
+  passed.
+- Independent read-only review found and verified fixes for version-gate
+  ordering, partial-commit reporting, lock EEXIST/stranding, temp cleanup,
+  quarantine durability/bounds, scan bounds and exact permissions. Final review
+  found no remaining P0/P1/P2/P3.
+- Residual boundaries: sensitive-possible content is local plaintext; SHA-256
+  detects corruption but not authorship; stale locks and full quarantine need
+  operator handling; Node path APIs do not eliminate same-account TOCTOU; no
+  executable resume, settings UI, export, Electron, network/provider or
+  persistent grants were added.
+
 ## GUI G4 Core + Renderer and G5 Persistence Integration — 2026-07-30
 
 - Status: complete on isolated branch `codex/gui-g4-g5-integration-eval`, based
