@@ -284,6 +284,21 @@ export type {
   GuiPanelLayoutPreference,
   GuiThemePreference,
 } from "./gui-preferences/renderer-display-preferences.js";
+export {
+  GUI_CHECKPOINT_REPLAY_CATALOG_SCHEMA_VERSION,
+  HostCheckpointReplayCatalog,
+  HostCheckpointReplayCatalogError,
+} from "./gui-host/checkpoint-replay-catalog.js";
+export type {
+  GuiCheckpointReplayBinding,
+  GuiCheckpointReplayOpenRequest,
+  GuiCheckpointReplayProjection,
+  GuiCheckpointReplayRecoveryBoundary,
+  GuiCheckpointReplayRunProjection,
+  GuiCheckpointSessionCatalogProjection,
+  GuiCheckpointSessionSummary,
+  HostCheckpointReplayCatalogErrorCode,
+} from "./gui-host/checkpoint-replay-catalog.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
