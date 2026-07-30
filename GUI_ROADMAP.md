@@ -503,8 +503,10 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
   protected-path/command/schema/atomic-write 检查仍在审批后执行。Host 在异步授权/
   grant revalidation 后、handler 进入前再次检查 lifecycle 与 abort；Host close
   赢得新 project-grant commit 竞态时会回滚新记录，关闭竞态默认拒绝。
-- 尚未实现 renderer approval cards、键盘/焦点与仿冒视觉测试、分层规则优先级、
-  permanent deny、持久 grant、Electron 或 live provider。G4 整体因此仍未完成。
+- Host/Core 分支自身未接 renderer；下节的 renderer-only cards 已独立完成，
+  但安全投影 transport、真实决策接线、键盘/焦点与仿冒视觉测试仍未实现。
+  分层规则优先级、permanent deny、持久 grant、Electron 和 live provider
+  也继续延后，G4 整体因此仍未完成。
 
 ### G4 renderer-only 预工作证据与保留边界
 
