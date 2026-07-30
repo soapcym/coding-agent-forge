@@ -1,5 +1,25 @@
 # Session Handoff
 
+## GUI G5 Renderer-only Replay Session Filter — 2026-07-31
+
+- Branch `codex/gui-g5-replay-session-filter` starts from local main
+  `e2114ea`; implementation commit `4371283` adds the closed in-memory filter,
+  view controls/styles, deterministic assets and five tests.
+- Required invariant: filtering consumes only the current strictly decoded
+  catalog; fixed values are all/complete/partial/interrupted; it causes no Host
+  call or generation change; scope change resets; forged values become all;
+  open selection must exist in the currently represented list.
+- Verification passes: focused 3 files / 25; full `./init.sh` 40 files / 480
+  plus FakeModel demo; independent eight-file replay/Host/Approval/renderer
+  safety gate 73; GUI build/manifest, authority-hotspot zero-diff, capability,
+  protected-roadmap and harness 100/100. No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `e2114ea` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- This is not a Session query or authority boundary. Do not add server-side
+  search, checkpoint writes, executable resume, delete/export or shared
+  settings before the future Context/Resume Core contract.
+
 ## GUI G5 Default Host-owned Read-only Replay Runtime — 2026-07-31
 
 - Branch `codex/gui-g5-default-replay-runtime` starts from local main

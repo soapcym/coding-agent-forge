@@ -572,8 +572,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 contract、constrained same-origin transport source、optional Host-owned local
 Core endpoint、read-only browser list/open wiring 与 renderer-memory-only
 display preference browser wiring 也已完成；default local Host runtime 现已
-注入固定私有目录的 read-only catalog。以上里程碑仍未接入 Session checkpoint
-writer、executable recovery 或 live provider runtime。
+注入固定私有目录的 read-only catalog，renderer-memory replay session filter
+也已完成。以上里程碑仍未接入 Session checkpoint writer、executable recovery
+或 live provider runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -799,6 +800,26 @@ writer、executable recovery 或 live provider runtime。
 - 默认 catalog 只读取已 seal evidence；Session/Event Core 仍无 checkpoint
   writer，因此 fresh install 为空。没有 executable resume、delete/export、
   settings persistence、Electron、外网或 live provider。
+
+### Renderer-memory replay session filter 证据与边界
+
+- 在当前 project 严格 decode 后的 catalog 上新增固定 filter：
+  `all`、complete history、partial history、interrupted lifecycle。筛选只发生在
+  renderer memory，不调用 Host、不修改 Core state 或 operation generation。
+- 同一 exact project/grant refresh 保留 filter；project/grant 切换重置为 all。
+  forged 或 runtime-unknown value 回退 all 且不保留；open binding 只能从当前
+  filter 实际代表的列表重建。
+- DOM 按钮只带 closed filter enum，不带 path、grant、digest、session authority
+  或 message content，也不新增 resume/delete/export/approval/send/model/tool/
+  workspace action。
+- focused gate 通过 3 files / 25 tests；`./init.sh` 通过 typecheck、40 files /
+  480 deterministic offline tests 与 FakeModel demo；独立 filter/browser/
+  contract/transport/Host/runtime/Approval/prototype safety gate 通过 8 files /
+  73。GUI build/manifest、authority-hotspot zero-diff、capability/Harness gates
+  通过，复核无剩余 P0/P1/P2/P3。
+- 本项只是 presentation filter；没有 Session checkpoint writer、server-side
+  search、executable resume、delete/export、settings persistence、Electron、
+  外网或 live provider。
 
 ### 前置依赖
 

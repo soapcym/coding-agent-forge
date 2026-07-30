@@ -1,5 +1,32 @@
 # Session Progress Log
 
+## GUI G5 Renderer-only Replay Session Filter — 2026-07-31
+
+- Status: complete on isolated branch
+  `codex/gui-g5-replay-session-filter`, based on local `main` `e2114ea`;
+  implementation commit `4371283`.
+- Added a renderer-memory-only filter over the already strictly decoded
+  current-project catalog: all, complete history, partial history, or
+  interrupted lifecycle. It issues no Host request and does not mutate
+  operation generation or Core state.
+- Filter choice survives catalog refresh only within the exact project/grant
+  and resets to all on a scope change. Forged or runtime-unknown values become
+  all and are not retained. Open reconstructs a binding only from the currently
+  represented filtered list.
+- Fixed buttons carry only the closed filter enum. They contain no path, grant,
+  digest, session authority, message content, or resume/delete/export/
+  approval/send/model/tool/workspace operation.
+- Focused state/view/browser/prototype gate passes 3 files / 25 tests. Final
+  `./init.sh` passes Node 20.19.5 typecheck, 40 files / 480 deterministic
+  offline tests and FakeModel demo; independent filter/browser/contract/
+  transport/Host/runtime/Approval/prototype safety regression passes 8 files /
+  73 tests.
+- GUI build/manifest are deterministic. Host/Session/Approval/Tools/
+  Persistence/Core contract sources stay unchanged; generated assets contain
+  no Node, storage, provider, path or write/recovery capability. Diff/JSON/
+  protected-roadmap and harness 100/100 gates pass. Independent review found
+  no remaining P0/P1/P2/P3.
+
 ## GUI G5 Default Host-owned Read-only Replay Runtime — 2026-07-31
 
 - Status: complete on isolated branch
