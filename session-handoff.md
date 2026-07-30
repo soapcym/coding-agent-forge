@@ -1,5 +1,26 @@
 # Session Handoff
 
+## GUI G5 Renderer-only Display Preferences — 2026-07-31
+
+- Branch `codex/gui-g5-renderer-display-preferences` starts from local main
+  `fad0449`; implementation commit `f57caea` adds only `src/gui-preferences`,
+  one test, and public source exports.
+- Schema-v1 owns theme/font/layout display enums only. Every decode failure
+  returns the whole default; projection is fixed attributes and reset is a
+  fresh display-only value with no Core or storage side effect.
+- Review fixed Node-only byte counting and untrusted diagnostic/version-order
+  behavior. Verification passes: check; focused 1 file / 9; full `./init.sh`
+  32 files / 425 plus FakeModel demo; GUI build zero asset diff; independent
+  presentation 4 files / 39; diff/scope/secret/protected-file and harness
+  100/100. No P0/P1/P2/P3 remains.
+- Safe local integration requires main still `fad0449` and the intentional
+  untracked roadmap SHA-256 still
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+- Do not treat this as the shared settings business schema. Persistence,
+  migration, atomic/recoverable writes, concurrent-window merge, settings UI,
+  Host/session/provider/tool/approval configuration, Electron, network and
+  live provider remain separate future boundaries.
+
 ## GUI G5 Read-only Replay Presentation — 2026-07-31
 
 - Branch `codex/gui-g5-read-only-replay-ui` starts from local main `a443b88`;

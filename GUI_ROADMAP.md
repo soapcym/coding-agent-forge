@@ -567,8 +567,9 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 **状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
-只读 replay presentation 同日完成。三者均尚未接入 Session、Host runtime、
-transport、browser app 或任何 live runtime。
+只读 replay presentation 与 renderer-only display preference contract 同日
+完成。以上里程碑均尚未接入 Session、Host runtime、transport、browser app
+或任何 live runtime。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -633,6 +634,23 @@ transport、browser app 或任何 live runtime。
 - 该视图尚未接入 browser app、Host、transport、Session/Event、file store 或
   trajectory reader，也不提供 controlled list/open、settings、delete/export
   或 executable resume。
+
+### Renderer-only display preference 证据与边界
+
+- 新增独立 `src/gui-preferences` schema-v1，只包含闭合枚举的 theme、font scale
+  与 panel layout，JSON 上限 4 KiB。它不是共享 Core/provider/tool settings。
+- malformed、oversized、unknown-version/field、missing、invalid 都整份回退到
+  fresh safe default；不保留部分有效值。unknown version 先于当前 v1 字段处理，
+  issue 不回显不受信字段名/值。
+- projection 只生成固定 `data-*` enum attribute；reset 只返回新的显示默认值，
+  不删除或修改 Core session/checkpoint。实现无 `Buffer`/Node、任意 CSS/HTML、
+  path/key、storage、IPC/HTTP、Host 或 capability API。
+- Node 20.19.5 focused gate 通过 1 file / 9 tests；`./init.sh` 通过 typecheck、
+  32 files / 425 deterministic offline tests 与 FakeModel demo；GUI build 无
+  asset diff；独立 presentation gate 通过 4 files / 39 tests。复核发现并修复
+  browser byte counter 与诊断/version-order 问题，最终无剩余 P0/P1/P2/P3。
+- persistence/migration/atomic write/concurrent window merge、settings 页面与共享
+  business schema 仍等待未来独立 Core/Host review。
 
 ### 前置依赖
 

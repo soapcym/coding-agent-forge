@@ -1,5 +1,30 @@
 # Session Progress Log
 
+## GUI G5 Renderer-only Display Preferences — 2026-07-31
+
+- Status: complete on isolated branch
+  `codex/gui-g5-renderer-display-preferences`, based on local `main`
+  `fad0449`; implementation commit `f57caea`.
+- Added a 4-KiB exact schema-v1 for renderer display only: theme, font scale,
+  and panel layout are closed enums. Decode failure returns a complete fresh
+  safe default; no partially valid value survives. Reset cannot touch a Core
+  session, checkpoint, approval, grant, provider, tool policy, or workspace.
+- Projection emits only fixed `data-*` enum attributes. There is no arbitrary
+  CSS/HTML, path, key, provider setting, tool/approval capability, storage,
+  IPC/HTTP, Host, browser-app, migration, or concurrent-window behavior.
+- Independent review found and fixed a browser-incompatible `Buffer` byte
+  counter plus untrusted unknown-field diagnostic/version-ordering gaps.
+  Browser-safe `TextEncoder`, version-first failure, and controlled issue paths
+  now preserve the intended renderer boundary. No P0/P1/P2/P3 remains.
+- Node 20.19.5 focused check plus 1 file / 9 tests pass. Full `./init.sh`
+  passes typecheck, 32 files / 425 deterministic offline tests and FakeModel
+  demo; GUI build has zero asset diff. Independent preference/replay/prototype/
+  approval presentation gate passes 4 files / 39 tests.
+- Diff, secret-canary, capability, shared-contract, protected-roadmap and
+  harness 100/100 gates pass. Persistence/atomic write/migration, settings
+  page, shared business settings, Electron, network and live provider remain
+  outside this display-only milestone.
+
 ## GUI G5 Read-only Replay Presentation — 2026-07-31
 
 - Status: complete on isolated branch `codex/gui-g5-read-only-replay-ui`,
