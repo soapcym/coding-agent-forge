@@ -1,5 +1,32 @@
 # Session Handoff
 
+## GUI G4 Renderer-only Approval UX — 2026-07-30
+
+- Active branch: `codex/gui-g4-approval-renderer`, based on local `main`
+  `6f4221d`. Implementation and gates pass; independent read-only safety review
+  is the current review boundary. Do not merge or push.
+- `src/gui-approval` is intentionally outside the current browser build root.
+  It contains only types, a schema-v1 display adapter and monotonic state
+  reducer, inert `UiNode` cards, deterministic FakeModel fixtures, and its
+  integration contract. Existing generated GUI assets remain untouched.
+- Approval Core v2 placeholders are explicit for parameter digest, expiry,
+  grant scope, structured risk, and decision transport. Schema-v1 free-form
+  approval summaries are not displayed by the G4 card. All pending controls are
+  disabled and have no action attribute.
+- Integration interface: a future strict Host/Core decoder maps only a safe
+  projection into `ApprovalCardModel`; `applyApprovalCardProjection` binds the
+  opaque approval/tool-call/session/run identity and prevents an available
+  digest from changing or becoming unavailable. `renderApprovalCard` remains
+  presentation-only. Enabling decisions is a separate reviewed Host/Core task.
+- Verification: Node 20.19.5 focused G4 1 file / 8 tests; combined GUI 6 files /
+  62 tests; final `./init.sh` 25 files / 337 deterministic offline tests plus
+  FakeModel demo; diff hygiene, JSON parse, capability scan, and forbidden-file
+  zero-diff checks pass.
+- Residual boundary: no live allow/deny/cancel/session grant, no renderer
+  filesystem location or raw tool data, no provider state, no persistence,
+  no Node/Electron/network privilege, no command/write authority, and no change
+  to Core/Host/transport/generated assets.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Active branch: `codex/gui-g2-g3-integration-eval`; base/local `main` remains

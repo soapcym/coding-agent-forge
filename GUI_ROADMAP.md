@@ -416,7 +416,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G4：Approval 与 Command Safety UX
 
-**状态：** 计划中
+**状态：** renderer-only 卡片/状态/FakeModel fixture 预工作已完成；
+Approval Core v2、Host transport 与真实决策仍等待独立集成
 
 **目标：** 把 Core 的权限决策准确呈现为不可伪造、可取消、参数绑定的审批体验，而不是在 GUI 中另建权限系统。
 
@@ -480,6 +481,31 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 - **可并行：** 使用静态 approval fixture 设计卡片、风险层级和可访问性。
 - **必须等待：** 任何真实 allow/deny、session grant 或 command approval 必须等待 Action 12/13 Core contract 稳定。
 - **禁止 GUI 自治：** 若 Core 不支持某种 grant，GUI 不得自行实现或缓存。
+
+### G4 renderer-only 预工作证据与保留边界
+
+- `src/gui-approval` 独立定义安全卡片 model、单调状态 reducer、UiNode
+  renderer 与确定性 FakeModel fixture，覆盖 pending / approved / denied /
+  expired / revoked。该目录故意不进入当前 `src/gui-prototype` build root，
+  因而没有改动或伪装生成 GUI assets。
+- 当前 schema-v1 适配器只使用 opaque approval/tool-call/session/run ID、
+  Core tool label 与 lifecycle decision。v1 缺少 digest、expiry、grant
+  scope、结构化风险和 GUI response command，因此均显示为 Approval Core
+  v2 unavailable；旧 free-form summary 不进入 G4 卡片。
+- 状态更新按完整 opaque identity 关联。已有 digest 可由 v1 placeholder
+  升级，但不能降级或换值；terminal rollback、identity/category/tool
+  冲突均保留原卡并记录有界 issue。
+- pending fixture 仅渲染 disabled、无 `data-action` 的 allow-once/deny
+  控件；policy denial、approved、denied、expired、revoked 都没有绕过入口。
+  approved 只表示 Core 审批事实，不声称工具已执行。
+- 卡片继续走现有 `UiNode` / `textContent` 路径，并对控制/bidi/Unicode
+  separator、凭据模式和 UTF-8 字节长度做二次安全处理。模块无 transport、
+  persistence、Node/Electron、filesystem、provider、network 或 write
+  capability。
+- 真实按钮接线必须等待 Approval Core v2/Host 提供严格 decoder、精确
+  request/session/run/digest/expiry/policy/grant 绑定与 Core-owned response
+  command，并作为单独安全评审变更；本分支不会改写
+  `core-contract.ts`、`core-state.ts`、`local-core-host.ts` 或 transport。
 
 ---
 

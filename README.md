@@ -640,3 +640,22 @@ text under the existing same-origin CSP.
 G3 adds no edit, approval, Shell, Git, resume, Electron, provider, or network
 capability. Tool/trajectory inspection and write-triggered Repo Map/file-tree
 invalidation remain future work.
+
+## Renderer-only G4 approval presentation prework
+
+GUI Roadmap G4 now has a separate source-only presentation layer under
+`src/gui-approval`. It models `pending`, `approved`, `denied`, `expired`, and
+`revoked` as Core-owned facts, renders system-distinguished inert cards, and
+provides deterministic FakeModel fixtures. Current schema-v1 approval events
+can be adapted for display, but their free-form summary is withheld from the G4
+card and unavailable digest/expiry/grant fields remain explicit Approval Core
+v2 placeholders.
+
+This prework is intentionally not wired into the current browser bundle,
+transport, Host, or generated GUI assets. It has no approval response command,
+write action, persistence, Node/Electron API, filesystem location, raw tool
+input/output, provider state, or network capability. Pending fixture controls
+are disabled and carry no action identifier. Real allow/deny/cancel or limited
+session-grant behavior still requires a separately reviewed Approval Core v2
+and Host integration that validates the exact request/session/run/digest and
+keeps execution authority in Core.

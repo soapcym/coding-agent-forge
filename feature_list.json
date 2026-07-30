@@ -183,6 +183,14 @@
       "dependencies": ["gui-g2", "gui-g3"],
       "status": "done",
       "evidence": "2026-07-30 local integration branch codex/gui-g2-g3-integration-eval is based on main f281408. G2 tip 5d62bd5 merged first without conflict as merge commit 6b30019 and passed Node 20.19.5 typecheck, its 3-file/40-test GUI gate, GUI build, and diff hygiene. G3 tip 62f17d1 then required 10 additive conflicts: five evidence/docs files, two renderer source files, and three generated assets. Resolution preserved G2 per-session timeline/actions and G3 per-project Inspector/actions; generated assets and manifest were rebuilt from the combined TypeScript. A dedicated G2+G3 snapshot/session/Inspector/rendering regression was added. Combined typecheck, GUI build, 5 files/54 focused tests, final ./init.sh with 24 files/329 deterministic offline tests plus FakeModel demo, git diff --check, exact G2/G3 authority-file parity checks, and renderer/Host forbidden-capability scans passed. No original feature worktree or local main was modified; no .env, live MiniMax, external network, Electron, merge-to-main, or push was used. Safe to merge into local main while retaining the documented process-local, read-only, bounded-subset, and TOCTOU limits."
+    },
+    {
+      "id": "gui-g4-renderer-approval-ux",
+      "name": "GUI G4 Renderer-only Approval Presentation",
+      "description": "Add a pure renderer approval card/state/fixture layer with explicit lifecycle states and Approval Core v2 feature-gated placeholders, without Host decisions or execution authority",
+      "dependencies": ["gui-g2", "action-12", "action-13"],
+      "status": "in_progress",
+      "evidence": "2026-07-30 GUI G4 renderer-only prework on codex/gui-g4-approval-renderer: source-only src/gui-approval modules model pending/approved/denied/expired/revoked, monotonic opaque request/session/run/tool-call/digest binding, non-overridable policy denial, inert UiNode cards, bounded sanitization, and deterministic FakeModel fixtures. Current Core v1 events adapt display-only; unavailable digest/expiry/grant/risk/response fields remain explicit Approval Core v2 placeholders, sensitive free-form summary is withheld, and approved never claims execution. The layer is intentionally outside the current browser build root, so transport, Host/Core contracts/state, command semantics, styles, and generated GUI assets remain unchanged. Node 20.19.5 focused G4 passed 1 file / 8 tests; combined GUI regression passed 6 files / 62 tests; ./init.sh passed typecheck, 25 files / 337 deterministic tests, and offline FakeModel demo; git diff --check and forbidden-authority zero-diff checks passed. Independent read-only safety review is pending. Real allow/deny/cancel/session-grant wiring remains a separate Core v2/Host integration. No network, live provider, Electron, merge, or push."
     }
   ]
 }
