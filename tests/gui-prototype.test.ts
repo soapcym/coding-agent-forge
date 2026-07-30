@@ -307,6 +307,12 @@ describe("G1A GUI fixture renderer", () => {
           .filter((entry) => entry.endsWith(".ts"))
           .map((entry) => join(directory, entry)),
       ),
+      ...[
+        "replay-browser-state.ts",
+        "replay-browser-view.ts",
+        "replay-contract.ts",
+        "replay-transport.ts",
+      ].map((entry) => join(sourceRoot, "gui-replay", entry)),
       join(sourceRoot, "approval", "approval-contract.ts"),
     ].sort();
     const assetDirectory = join(process.cwd(), "gui-prototype", "assets");
@@ -366,10 +372,16 @@ describe("G1A GUI fixture renderer", () => {
     expect(browserBundle).not.toMatch(
       /(?:ToolRegistry|AgentLoop|AnthropicCompatibleModel|MiniMax|process\.env|node:fs|node:child_process)/u,
     );
+    expect(browserBundle).not.toMatch(
+      /(?:node:crypto|Buffer|session-checkpoint|file-session-checkpoint-store)/u,
+    );
     expect(browserBundle).not.toContain("canonicalPath");
     expect(browserBundle).not.toContain("grant-vault-v1.json");
     expect(browserBundle).not.toMatch(
       /(?:localStorage|sessionStorage|indexedDB|rawOutput|providerState)/u,
     );
+    expect(browserBundle).toContain("/api/checkpoint-replay");
+    expect(browserBundle).toContain('action === "replay-list"');
+    expect(browserBundle).toContain('action === "replay-open"');
   });
 });

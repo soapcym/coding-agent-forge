@@ -4,6 +4,8 @@ import { mountGuiView } from "./dom-renderer.js";
 import { GuiTransportError, HttpGuiInspectorTransport, HttpGuiTransport, } from "./transport.js";
 import { applyApprovalGuiGrantRevoked, applyApprovalGuiResolution, applyApprovalGuiStateProjection, approvalActionBinding, approvalCardKey, createApprovalRendererState, setApprovalBusy, setApprovalError, } from "./approval-card.js";
 import { ApprovalTransportError, HttpGuiApprovalTransport, } from "./approval-transport.js";
+import { applyGuiCheckpointReplayCatalog, applyGuiCheckpointReplayOpen, beginGuiCheckpointReplayCatalogList, beginGuiCheckpointReplayOpen, bindGuiCheckpointReplayBrowserState, failGuiCheckpointReplayOperation, isGuiCheckpointReplayBrowserBusy, } from "./replay-browser-state.js";
+import { GuiCheckpointReplayTransportError, HttpGuiCheckpointReplayTransport, } from "./replay-transport.js";
 const root = document.querySelector("#app");
 if (root === null) {
     throw new Error("Missing GUI prototype root.");
@@ -11,20 +13,34 @@ if (root === null) {
 const transport = new HttpGuiTransport();
 const inspectorTransport = new HttpGuiInspectorTransport();
 const approvalTransport = new HttpGuiApprovalTransport();
+const replayTransport = new HttpGuiCheckpointReplayTransport();
 const approvalsBySession = new Map();
 const approvalRefreshGenerationBySession = new Map();
+let replayState;
 let state = {
     projects: [],
     connection: "disconnected",
 };
 let pollInFlight = false;
 function render(focusKey) {
-    mountGuiView(root, buildCoreGuiView(state, selectedApprovalState()));
+    mountGuiView(root, buildCoreGuiView(state, selectedApprovalState(), selectedReplayState()));
     root?.removeAttribute("aria-busy");
     if (focusKey !== undefined) {
         const target = Array.from(root?.querySelectorAll("[data-focus-key]") ?? []).find((element) => element.dataset.focusKey === focusKey);
         target?.focus();
     }
+}
+function selectedReplayState() {
+    const project = selectedCoreProject(state);
+    if (!project) {
+        replayState = undefined;
+        return undefined;
+    }
+    replayState = bindGuiCheckpointReplayBrowserState(replayState, {
+        projectId: project.projectId,
+        grantId: project.grantId,
+    });
+    return replayState;
 }
 function selectedApprovalState() {
     const project = selectedCoreProject(state);
@@ -43,7 +59,7 @@ function advanceApprovalRefreshGeneration(sessionId) {
     approvalRefreshGenerationBySession.set(sessionId, next);
     return next;
 }
-function pruneApprovalStates() {
+function pruneRendererStates() {
     const retainedSessionIds = new Set(state.projects.flatMap((project) => project.sessionStates.map((session) => session.sessionId)));
     for (const sessionId of approvalsBySession.keys()) {
         if (!retainedSessionIds.has(sessionId)) {
@@ -54,6 +70,11 @@ function pruneApprovalStates() {
         if (!retainedSessionIds.has(sessionId)) {
             approvalRefreshGenerationBySession.delete(sessionId);
         }
+    }
+    if (replayState &&
+        !state.projects.some((project) => project.projectId === replayState.project.projectId &&
+            project.grantId === replayState.project.grantId)) {
+        replayState = undefined;
     }
 }
 async function refreshSelectedApprovalState() {
@@ -115,7 +136,7 @@ async function refreshSnapshot() {
         state.projects.length === 0
             ? createCoreGuiState(data.snapshot)
             : mergeCoreSnapshot(state, data.snapshot);
-    pruneApprovalStates();
+    pruneRendererStates();
 }
 async function syncSelectedSession(mode = "latest") {
     const project = selectedCoreProject(state);
@@ -207,6 +228,72 @@ async function runApprovalAction(sessionId, action) {
     }
     render();
 }
+async function refreshReplayCatalog(project) {
+    const current = replayState;
+    if (current === undefined ||
+        current.project.projectId !== project.projectId ||
+        current.project.grantId !== project.grantId ||
+        isGuiCheckpointReplayBrowserBusy(current)) {
+        return;
+    }
+    const started = beginGuiCheckpointReplayCatalogList(current);
+    replayState = started.state;
+    render();
+    try {
+        const catalog = await replayTransport.listSessions({
+            projectId: project.projectId,
+            grantId: project.grantId,
+        });
+        const latest = replayState;
+        if (latest) {
+            replayState = applyGuiCheckpointReplayCatalog(latest, started.token, catalog);
+        }
+    }
+    catch (error) {
+        const latest = replayState;
+        if (latest) {
+            replayState = failGuiCheckpointReplayOperation(latest, started.token, replayErrorCode(error));
+        }
+    }
+    render("replay-list");
+}
+async function openCheckpointReplay(project, checkpointId) {
+    const current = replayState;
+    if (current === undefined ||
+        current.project.projectId !== project.projectId ||
+        current.project.grantId !== project.grantId ||
+        isGuiCheckpointReplayBrowserBusy(current)) {
+        return;
+    }
+    const started = beginGuiCheckpointReplayOpen(current, checkpointId);
+    replayState = started.state;
+    render();
+    if (!started.token || !started.binding) {
+        return;
+    }
+    try {
+        const replay = await replayTransport.openReplay({
+            projectId: project.projectId,
+            grantId: project.grantId,
+        }, started.binding);
+        const latest = replayState;
+        if (latest) {
+            replayState = applyGuiCheckpointReplayOpen(latest, started.token, replay);
+        }
+    }
+    catch (error) {
+        const latest = replayState;
+        if (latest) {
+            replayState = failGuiCheckpointReplayOperation(latest, started.token, replayErrorCode(error));
+        }
+    }
+    render(`replay-${started.binding.checkpointId}`);
+}
+function replayErrorCode(error) {
+    return error instanceof GuiCheckpointReplayTransportError
+        ? error.code
+        : "HOST_UNAVAILABLE";
+}
 root.addEventListener("input", (event) => {
     const target = event.target;
     if (target instanceof HTMLTextAreaElement &&
@@ -259,6 +346,19 @@ root.addEventListener("click", (event) => {
     }
     const project = selectedCoreProject(state);
     if (!project) {
+        return;
+    }
+    if (action === "replay-list") {
+        void refreshReplayCatalog(project);
+        return;
+    }
+    if (action === "replay-open") {
+        const checkpointId = button.dataset.replayCheckpointId;
+        if (!checkpointId ||
+            !window.confirm("打开只读 checkpoint？内容可能包含敏感任务文本，但不会恢复、执行、删除或导出。")) {
+            return;
+        }
+        void openCheckpointReplay(project, checkpointId);
         return;
     }
     const selectedSession = selectedCoreSession(project);

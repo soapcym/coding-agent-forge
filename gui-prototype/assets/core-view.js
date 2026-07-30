@@ -1,4 +1,5 @@
 import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
+import { renderGuiCheckpointReplayBrowserPanel } from "./replay-browser-view.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {
     return { tag, ...options };
@@ -19,7 +20,7 @@ const streamLabels = {
     partial: "部分历史",
     disconnected: "Core 已断开",
 };
-export function buildCoreGuiView(state, approvals) {
+export function buildCoreGuiView(state, approvals, replay) {
     const selected = selectedCoreProject(state);
     return node("div", {
         attrs: { class: "app-shell" },
@@ -28,11 +29,11 @@ export function buildCoreGuiView(state, approvals) {
             selected
                 ? chatPanel(selected, state, approvals)
                 : emptyChat(state),
-            inspectorPanel(selected),
+            inspectorPanel(selected, replay),
         ],
     });
 }
-function inspectorPanel(project) {
+function inspectorPanel(project, replay) {
     if (!project) {
         return node("aside", {
             attrs: { class: "inspector-panel", "aria-label": "Workspace Inspector" },
@@ -55,6 +56,9 @@ function inspectorPanel(project) {
             ...(inspector?.busy ? { "aria-busy": "true" } : {}),
         },
         children: [
+            ...(replay
+                ? [renderGuiCheckpointReplayBrowserPanel(replay)]
+                : []),
             node("header", {
                 attrs: { class: "inspector-header" },
                 children: [

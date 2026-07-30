@@ -13,6 +13,8 @@ import {
   renderApprovalGrant,
   type ApprovalRendererState,
 } from "../gui-approval/approval-card.js";
+import type { GuiCheckpointReplayBrowserState } from "../gui-replay/replay-browser-state.js";
+import { renderGuiCheckpointReplayBrowserPanel } from "../gui-replay/replay-browser-view.js";
 import {
   selectedCoreProject,
   selectedCoreSession,
@@ -47,6 +49,7 @@ const streamLabels: Record<GuiStreamState, string> = {
 export function buildCoreGuiView(
   state: CoreGuiState,
   approvals?: ApprovalRendererState,
+  replay?: GuiCheckpointReplayBrowserState,
 ): UiNode {
   const selected = selectedCoreProject(state);
   return node("div", {
@@ -56,12 +59,15 @@ export function buildCoreGuiView(
       selected
         ? chatPanel(selected, state, approvals)
         : emptyChat(state),
-      inspectorPanel(selected),
+      inspectorPanel(selected, replay),
     ],
   });
 }
 
-function inspectorPanel(project: CoreProjectState | undefined): UiNode {
+function inspectorPanel(
+  project: CoreProjectState | undefined,
+  replay?: GuiCheckpointReplayBrowserState,
+): UiNode {
   if (!project) {
     return node("aside", {
       attrs: { class: "inspector-panel", "aria-label": "Workspace Inspector" },
@@ -84,6 +90,9 @@ function inspectorPanel(project: CoreProjectState | undefined): UiNode {
       ...(inspector?.busy ? { "aria-busy": "true" } : {}),
     },
     children: [
+      ...(replay
+        ? [renderGuiCheckpointReplayBrowserPanel(replay)]
+        : []),
       node("header", {
         attrs: { class: "inspector-header" },
         children: [

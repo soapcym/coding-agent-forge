@@ -13,6 +13,12 @@ import { tmpdir } from "node:os";
 
 const root = process.cwd();
 const assetDirectory = join(root, "gui-prototype", "assets");
+const browserReplaySourceFiles = [
+  "replay-browser-state.ts",
+  "replay-browser-view.ts",
+  "replay-contract.ts",
+  "replay-transport.ts",
+].map((name) => join(root, "src", "gui-replay", name));
 const buildDirectory = mkdtempSync(join(tmpdir(), "studyai-gui-build-"));
 try {
   execFileSync(
@@ -31,6 +37,7 @@ try {
   for (const directory of [
     join(buildDirectory, "gui-prototype"),
     join(buildDirectory, "gui-approval"),
+    join(buildDirectory, "gui-replay"),
     join(buildDirectory, "approval"),
   ]) {
     for (const name of readdirSync(directory).filter((entry) =>
@@ -44,6 +51,7 @@ try {
       const compiled = readFileSync(join(directory, name), "utf8")
         .replaceAll("../gui-approval/", "./")
         .replaceAll("../gui-prototype/", "./")
+        .replaceAll("../gui-replay/", "./")
         .replaceAll("../approval/", "./");
       writeFileSync(join(assetDirectory, outputName), compiled, "utf8");
     }
@@ -60,6 +68,7 @@ try {
 const sourceFiles = [
   ...sourcePaths(join(root, "src", "gui-prototype")),
   ...sourcePaths(join(root, "src", "gui-approval")),
+  ...browserReplaySourceFiles,
   join(root, "src", "approval", "approval-contract.ts"),
 ];
 const hashes = Object.fromEntries(

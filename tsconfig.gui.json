@@ -10,6 +10,10 @@
   "include": [
     "src/gui-prototype/**/*.ts",
     "src/gui-approval/**/*.ts",
+    "src/gui-replay/replay-browser-state.ts",
+    "src/gui-replay/replay-browser-view.ts",
+    "src/gui-replay/replay-contract.ts",
+    "src/gui-replay/replay-transport.ts",
     "src/approval/approval-contract.ts"
   ]
 }
