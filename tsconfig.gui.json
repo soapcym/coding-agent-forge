@@ -4,8 +4,12 @@
     "lib": ["ES2022", "DOM"],
     "noEmit": false,
     "outDir": "gui-prototype/assets",
-    "rootDir": "src/gui-prototype",
+    "rootDir": "src",
     "types": []
   },
-  "include": ["src/gui-prototype/**/*.ts"]
+  "include": [
+    "src/gui-prototype/**/*.ts",
+    "src/gui-approval/**/*.ts",
+    "src/approval/approval-contract.ts"
+  ]
 }

@@ -9,6 +9,11 @@ import type {
   GuiStreamState,
 } from "./core-state.js";
 import {
+  renderApprovalCard,
+  renderApprovalGrant,
+  type ApprovalRendererState,
+} from "../gui-approval/approval-card.js";
+import {
   selectedCoreProject,
   selectedCoreSession,
 } from "./core-state.js";
@@ -39,13 +44,18 @@ const streamLabels: Record<GuiStreamState, string> = {
   disconnected: "Core 已断开",
 };
 
-export function buildCoreGuiView(state: CoreGuiState): UiNode {
+export function buildCoreGuiView(
+  state: CoreGuiState,
+  approvals?: ApprovalRendererState,
+): UiNode {
   const selected = selectedCoreProject(state);
   return node("div", {
     attrs: { class: "app-shell" },
     children: [
       projectsPanel(state),
-      selected ? chatPanel(selected, state) : emptyChat(state),
+      selected
+        ? chatPanel(selected, state, approvals)
+        : emptyChat(state),
       inspectorPanel(selected),
     ],
   });
@@ -353,6 +363,7 @@ function emptyChat(state: CoreGuiState): UiNode {
 function chatPanel(
   project: CoreProjectState,
   state: CoreGuiState,
+  approvals?: ApprovalRendererState,
 ): UiNode {
   const session = selectedCoreSession(project);
   const active =
@@ -377,7 +388,7 @@ function chatPanel(
           ]
         : []),
       session
-        ? timelinePanel(session)
+        ? timelinePanel(session, approvals)
         : node("section", {
             attrs: { class: "timeline" },
             children: [
@@ -492,7 +503,10 @@ function sessionStrip(project: CoreProjectState): UiNode {
   });
 }
 
-function timelinePanel(session: CoreSessionState): UiNode {
+function timelinePanel(
+  session: CoreSessionState,
+  approvals?: ApprovalRendererState,
+): UiNode {
   const visible =
     session.viewMode === "history"
       ? session.events.slice(0, session.renderLimit)
@@ -503,6 +517,9 @@ function timelinePanel(session: CoreSessionState): UiNode {
     attrs: { class: "timeline-scroll" },
     children: [
       streamBanner(session),
+      ...(approvals
+        ? [approvalPanel(approvals)]
+        : []),
       node("section", {
         attrs: {
           class: "chat-feed",
@@ -536,6 +553,61 @@ function timelinePanel(session: CoreSessionState): UiNode {
       }),
       timelineControls(session),
     ],
+  });
+}
+
+export function approvalPanel(state: ApprovalRendererState): UiNode {
+  const controlsUnavailable =
+    state.busy || state.error !== undefined;
+  const hasContent =
+    state.cards.length > 0 ||
+    state.grants.length > 0 ||
+    state.error !== undefined;
+  return node("section", {
+    attrs: {
+      class: "approval-center",
+      "aria-label": "Core approval decisions and session grants",
+      ...(state.busy ? { "aria-busy": "true" } : {}),
+    },
+    children: hasContent
+      ? [
+          node("div", {
+            attrs: { class: "approval-center-heading" },
+            children: [
+              node("h3", { text: "System approvals" }),
+              node("p", {
+                attrs: { class: "event-meta" },
+                text: "仅显示 Host/Core v2 安全投影；原始路径、参数与 tool output 不跨边界。",
+              }),
+            ],
+          }),
+          ...(state.error
+            ? [
+                node("p", {
+                  attrs: {
+                    class: "boundary-notice",
+                    role: "alert",
+                  },
+                  text: state.error,
+                }),
+              ]
+            : []),
+          ...state.cards.map((card) =>
+            renderApprovalCard(card, {
+              interactive: !controlsUnavailable,
+              busy: controlsUnavailable,
+            }),
+          ),
+          ...state.grants.map((grant) =>
+            renderApprovalGrant(grant, controlsUnavailable),
+          ),
+        ]
+      : [
+          node("p", {
+            attrs: { class: "event-meta" },
+            text: "当前没有待处理审批或 session grant。",
+          }),
+        ],
   });
 }
 

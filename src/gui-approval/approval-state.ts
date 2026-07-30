@@ -1,12 +1,20 @@
 import type { GuiEventEnvelope } from "../gui-prototype/core-contract.js";
+import type {
+  ApprovalCoreDecision,
+  ApprovalGuiPendingRequest,
+  ApprovalGuiSessionGrant,
+  ApprovalGuiState,
+} from "../approval/approval-contract.js";
 import {
   GUI_APPROVAL_CARD_LIMIT,
   GUI_APPROVAL_PRESENTATION_VERSION,
+  type ApprovalActionBinding,
   type ApprovalCardBinding,
   type ApprovalCardCategory,
   type ApprovalCardModel,
   type ApprovalCardState,
   type ApprovalCoreField,
+  type ApprovalGrantModel,
   type ApprovalRendererState,
   type ApprovalStateIssue,
 } from "./approval-types.js";
@@ -24,7 +32,7 @@ type ApprovalResolvedEvent = Extract<
 >;
 
 export function createApprovalRendererState(): ApprovalRendererState {
-  return { cards: [], issues: [] };
+  return { cards: [], grants: [], issues: [], busy: false };
 }
 
 export function approvalCardKey(binding: ApprovalCardBinding): string {
@@ -47,10 +55,10 @@ export function applyApprovalCardProjection(
   );
   if (index < 0) {
     return {
+      ...state,
       cards: [...state.cards, next].slice(
         -GUI_APPROVAL_CARD_LIMIT,
       ),
-      issues: state.issues,
     };
   }
 
@@ -85,7 +93,10 @@ export function applyApprovalCardProjection(
 
   const cards = [...state.cards];
   cards[index] = next;
-  return { cards, issues: state.issues };
+  return {
+    ...state,
+    cards,
+  };
 }
 
 export function adaptCoreV1ApprovalEvents(
@@ -105,6 +116,184 @@ export function adaptCoreV1ApprovalEvents(
   return state;
 }
 
+export function applyApprovalGuiStateProjection(
+  state: ApprovalRendererState,
+  projection: ApprovalGuiState,
+): ApprovalRendererState {
+  if (
+    state.lastObservedAt !== undefined &&
+    Date.parse(projection.observedAt) <
+      Date.parse(state.lastObservedAt)
+  ) {
+    return appendIssue(state, {
+      code: "STALE_PROJECTION",
+      approvalKey: projection.sessionId,
+    });
+  }
+  let next: ApprovalRendererState = {
+    ...state,
+    grants: projection.grants.map(guiGrantModel),
+    busy: false,
+    lastObservedAt: projection.observedAt,
+    error: undefined,
+  };
+  const pendingKeys = new Set<string>();
+  for (const pending of projection.pending) {
+    const card = guiPendingCard(pending);
+    next = applyApprovalCardProjection(next, card);
+    const key = approvalCardKey(card.binding);
+    const accepted = next.cards.find(
+      (candidate) => approvalCardKey(candidate.binding) === key,
+    );
+    const binding = accepted
+      ? approvalActionBinding(accepted)
+      : undefined;
+    if (
+      binding?.toolName === pending.toolName &&
+      binding.callDigest === pending.callDigest &&
+      binding.policyDigest === pending.policyDigest &&
+      binding.requestExpiresAt === pending.expiresAt
+    ) {
+      pendingKeys.add(key);
+    }
+  }
+  for (const card of next.cards) {
+    if (
+      card.source !== "core_v2_projection" ||
+      card.state !== "pending" ||
+      card.binding.sessionId !== projection.sessionId ||
+      pendingKeys.has(approvalCardKey(card.binding))
+    ) {
+      continue;
+    }
+    next = applyApprovalCardProjection(next, {
+      ...card,
+      state:
+        card.expiresAt.availability === "available" &&
+        Date.parse(card.expiresAt.value) <=
+          Date.parse(projection.observedAt)
+          ? "expired"
+          : "withdrawn",
+    });
+  }
+  return next;
+}
+
+export function approvalActionBinding(
+  card: ApprovalCardModel,
+): ApprovalActionBinding | undefined {
+  const callDigest = card.binding.parameterDigest;
+  const policyDigest = card.binding.policyDigest;
+  const requestExpiresAt = card.binding.requestExpiresAt;
+  if (
+    card.source !== "core_v2_projection" ||
+    card.coreV2Gate !== "active" ||
+    card.state !== "pending" ||
+    card.policyDisposition !== "core_owned" ||
+    callDigest.availability !== "available" ||
+    policyDigest.availability !== "available" ||
+    requestExpiresAt.availability !== "available"
+  ) {
+    return undefined;
+  }
+  return {
+    approvalId: card.binding.approvalId,
+    sessionId: card.binding.sessionId,
+    runId: card.binding.runId,
+    toolCallId: card.binding.toolCallId,
+    toolName: card.toolLabel,
+    callDigest: callDigest.value,
+    policyDigest: policyDigest.value,
+    requestExpiresAt: requestExpiresAt.value,
+  };
+}
+
+export function applyApprovalGuiResolution(
+  state: ApprovalRendererState,
+  binding: ApprovalActionBinding,
+  decision: ApprovalCoreDecision,
+  grant?: ApprovalGuiSessionGrant,
+): ApprovalRendererState {
+  const key = [
+    binding.sessionId,
+    binding.runId,
+    binding.approvalId,
+    binding.toolCallId,
+  ].join(":");
+  const index = state.cards.findIndex(
+    (card) => approvalCardKey(card.binding) === key,
+  );
+  if (index < 0) {
+    return appendIssue(state, {
+      code: "ORPHANED_RESOLUTION",
+      approvalKey: key,
+    });
+  }
+  const current = state.cards[index]!;
+  const currentBinding = approvalActionBinding(current);
+  if (
+    !currentBinding ||
+    currentBinding.toolName !== binding.toolName ||
+    currentBinding.callDigest !== binding.callDigest ||
+    currentBinding.policyDigest !== binding.policyDigest ||
+    currentBinding.requestExpiresAt !== binding.requestExpiresAt
+  ) {
+    return appendIssue(state, {
+      code: "BINDING_MISMATCH",
+      approvalKey: key,
+    });
+  }
+  const cards = [...state.cards];
+  cards[index] = {
+    ...current,
+    state:
+      decision === "allow_once" || decision === "allow_session"
+        ? "approved"
+        : decision === "cancel"
+          ? "cancelled"
+          : "denied",
+  };
+  return {
+    ...state,
+    cards,
+    grants: grant
+      ? upsertGrant(state.grants, guiGrantModel(grant))
+      : state.grants,
+    busy: false,
+    error: undefined,
+  };
+}
+
+export function applyApprovalGuiGrantRevoked(
+  state: ApprovalRendererState,
+  grant: ApprovalGuiSessionGrant,
+): ApprovalRendererState {
+  return {
+    ...state,
+    grants: upsertGrant(state.grants, guiGrantModel(grant)),
+    busy: false,
+    error: undefined,
+  };
+}
+
+export function setApprovalBusy(
+  state: ApprovalRendererState,
+  busy: boolean,
+): ApprovalRendererState {
+  return { ...state, busy };
+}
+
+export function setApprovalError(
+  state: ApprovalRendererState,
+  error: string,
+): ApprovalRendererState {
+  return {
+    ...state,
+    busy: false,
+    error: sanitizeApprovalLabel(error),
+  };
+}
+
 export function sanitizeApprovalLabel(value: string): string {
   const controlsVisible = value.replace(
     /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu,
@@ -118,6 +307,92 @@ export function sanitizeApprovalLabel(value: string): string {
       "$1: [REDACTED]",
     );
   return truncateUtf8(redacted, GUI_APPROVAL_LABEL_BYTES);
+}
+
+function guiPendingCard(
+  pending: ApprovalGuiPendingRequest,
+): ApprovalCardModel {
+  const summaryLabel =
+    pending.category === "write"
+      ? "Core 请求一次受控写入审批；路径和原始参数未进入 renderer。"
+      : pending.category === "command"
+        ? "Core 请求一次结构化受控命令审批；argv、cwd 和原始参数未进入 renderer。"
+        : "Core 请求一次受控工具审批；原始参数未进入 renderer。";
+  return sanitizeCard({
+    presentationVersion: GUI_APPROVAL_PRESENTATION_VERSION,
+    source: "core_v2_projection",
+    state: "pending",
+    category: pending.category,
+    toolLabel: pending.toolName,
+    summaryLabel,
+    riskLabel:
+      "允许只授权当前精确输入；工具内部 policy、protected-path 与 schema 检查仍会再次执行。",
+    policyLabel:
+      "Core policy digest 已绑定；static deny 不会生成可绕过控件。",
+    policyDisposition: "core_owned",
+    binding: {
+      approvalId: pending.approvalId,
+      toolCallId: pending.toolCallId,
+      sessionId: pending.sessionId,
+      runId: pending.runId,
+      parameterDigest: {
+        availability: "available",
+        value: pending.callDigest,
+      },
+      policyDigest: {
+        availability: "available",
+        value: pending.policyDigest,
+      },
+      requestExpiresAt: {
+        availability: "available",
+        value: pending.expiresAt,
+      },
+    },
+    expiresAt: {
+      availability: "available",
+      value: pending.expiresAt,
+    },
+    grantScope: {
+      availability: "available",
+      value: "仅本次，或同 session/同工具/同精确输入的 5 分钟授权",
+    },
+    coreV2Gate: "active",
+  });
+}
+
+function guiGrantModel(
+  grant: ApprovalGuiSessionGrant,
+): ApprovalGrantModel {
+  return {
+    revocationId: grant.revocationId,
+    sessionId: grant.sessionId,
+    toolLabel: sanitizeApprovalLabel(grant.toolName),
+    category: grant.category,
+    callDigest: grant.callDigest,
+    policyDigest: grant.policyDigest,
+    scopeLabel: "同 session / 同工具 / 同精确输入与 policy",
+    createdAt: grant.createdAt,
+    expiresAt: grant.expiresAt,
+    status: grant.status,
+    ...(grant.terminalReason
+      ? { terminalReason: grant.terminalReason }
+      : {}),
+  };
+}
+
+function upsertGrant(
+  grants: readonly ApprovalGrantModel[],
+  incoming: ApprovalGrantModel,
+): ApprovalGrantModel[] {
+  const index = grants.findIndex(
+    (grant) => grant.revocationId === incoming.revocationId,
+  );
+  if (index < 0) {
+    return [...grants, incoming].slice(-GUI_APPROVAL_CARD_LIMIT);
+  }
+  const next = [...grants];
+  next[index] = incoming;
+  return next;
 }
 
 function coreV1RequestCard(event: ApprovalRequestedEvent): ApprovalCardModel {
@@ -139,6 +414,8 @@ function coreV1RequestCard(event: ApprovalRequestedEvent): ApprovalCardModel {
       sessionId: event.sessionId,
       runId: event.runId,
       parameterDigest: unavailableField("等待 Approval Core v2"),
+      policyDigest: unavailableField("等待 Approval Core v2"),
+      requestExpiresAt: unavailableField("等待 Approval Core v2"),
     },
     expiresAt: unavailableField("等待 Approval Core v2"),
     grantScope: unavailableField("等待 Approval Core v2"),
@@ -155,7 +432,9 @@ function applyCoreV1Resolution(
     toolCallId: event.toolCallId,
     sessionId: event.sessionId,
     runId: event.runId,
-    parameterDigest: unavailableField("等待 Approval Core v2"),
+      parameterDigest: unavailableField("等待 Approval Core v2"),
+      policyDigest: unavailableField("等待 Approval Core v2"),
+      requestExpiresAt: unavailableField("等待 Approval Core v2"),
   });
   const current = state.cards.find(
     (card) => approvalCardKey(card.binding) === key,
@@ -192,6 +471,10 @@ function sanitizeCard(card: ApprovalCardModel): ApprovalCardModel {
       sessionId: sanitizeApprovalLabel(card.binding.sessionId),
       runId: sanitizeApprovalLabel(card.binding.runId),
       parameterDigest: sanitizeCoreField(card.binding.parameterDigest),
+      policyDigest: sanitizeCoreField(card.binding.policyDigest),
+      requestExpiresAt: sanitizeCoreField(
+        card.binding.requestExpiresAt,
+      ),
     },
     expiresAt: sanitizeCoreField(card.expiresAt),
     grantScope: sanitizeCoreField(card.grantScope),
@@ -219,14 +502,19 @@ function digestCompatible(
   current: ApprovalCardModel,
   incoming: ApprovalCardModel,
 ): boolean {
-  const left = current.binding.parameterDigest;
-  const right = incoming.binding.parameterDigest;
-  if (left.availability === "unavailable") {
-    return true;
-  }
   return (
-    right.availability === "available" &&
-    left.value === right.value
+    coreFieldCompatible(
+      current.binding.parameterDigest,
+      incoming.binding.parameterDigest,
+    ) &&
+    coreFieldCompatible(
+      current.binding.policyDigest,
+      incoming.binding.policyDigest,
+    ) &&
+    coreFieldCompatible(
+      current.binding.requestExpiresAt,
+      incoming.binding.requestExpiresAt,
+    )
   );
 }
 
@@ -237,8 +525,10 @@ function presentationCompatible(
   const isV2FixtureUpgrade =
     current.source === "core_v1_adapter" &&
     current.coreV2Gate === "unavailable" &&
-    incoming.source === "fake_model_core_v2_fixture" &&
-    incoming.coreV2Gate === "fixture_only";
+    ((incoming.source === "fake_model_core_v2_fixture" &&
+      incoming.coreV2Gate === "fixture_only") ||
+      (incoming.source === "core_v2_projection" &&
+        incoming.coreV2Gate === "active"));
   const samePresentation =
     current.source === incoming.source &&
     current.coreV2Gate === incoming.coreV2Gate &&
@@ -290,6 +580,7 @@ function appendIssue(
   issue: ApprovalStateIssue,
 ): ApprovalRendererState {
   return {
+    ...state,
     cards: state.cards,
     issues: [...state.issues, issue].slice(-GUI_APPROVAL_ISSUE_LIMIT),
   };

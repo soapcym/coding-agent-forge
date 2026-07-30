@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import {
   GUI_FIXTURE_CONTRACT_VERSION,
@@ -296,7 +296,19 @@ describe("G1A GUI fixture renderer", () => {
   });
 
   it("keeps committed browser assets in sync with TypeScript sources", () => {
-    const sourceDirectory = join(process.cwd(), "src", "gui-prototype");
+    const sourceRoot = join(process.cwd(), "src");
+    const sourceDirectories = [
+      join(sourceRoot, "gui-prototype"),
+      join(sourceRoot, "gui-approval"),
+    ];
+    const sourcePaths = [
+      ...sourceDirectories.flatMap((directory) =>
+        readdirSync(directory)
+          .filter((entry) => entry.endsWith(".ts"))
+          .map((entry) => join(directory, entry)),
+      ),
+      join(sourceRoot, "approval", "approval-contract.ts"),
+    ].sort();
     const assetDirectory = join(process.cwd(), "gui-prototype", "assets");
     const manifest = JSON.parse(
       readFileSync(
@@ -309,13 +321,13 @@ describe("G1A GUI fixture renderer", () => {
       outputs?: Record<string, string>;
     };
     expect(manifest.schemaVersion).toBe(1);
-    const sourceNames = readdirSync(sourceDirectory)
-      .filter((entry) => entry.endsWith(".ts"))
-      .sort();
+    const sourceNames = sourcePaths.map((path) =>
+      relative(sourceRoot, path),
+    );
     expect(Object.keys(manifest.sources ?? {}).sort()).toEqual(sourceNames);
-    for (const name of sourceNames) {
+    for (const [index, name] of sourceNames.entries()) {
       const actualHash = createHash("sha256")
-        .update(readFileSync(join(sourceDirectory, name)))
+        .update(readFileSync(sourcePaths[index]!))
         .digest("hex");
       expect(
         manifest.sources?.[name],
@@ -326,7 +338,11 @@ describe("G1A GUI fixture renderer", () => {
       .filter((entry) => entry.endsWith(".js"))
       .sort();
     expect(outputNames).toEqual(
-      sourceNames.map((name) => name.replace(/\.ts$/, ".js")),
+      sourceNames
+        .map((name) =>
+          basename(name).replace(/\.ts$/, ".js"),
+        )
+        .sort(),
     );
     expect(Object.keys(manifest.outputs ?? {}).sort()).toEqual(outputNames);
     for (const name of outputNames) {
