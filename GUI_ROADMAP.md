@@ -252,7 +252,7 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 ## G2：Session、Chat 与 Event Timeline
 
-**状态：** 计划中
+**状态：** G2 本地实现、独立安全复核与确定性离线门禁已完成（2026-07-30）
 
 **目标：** 基于共享 Session/Event Core，完成 MVP 的会话新建/重置、聊天流、内联工具活动、清晰错误、证据保留和安全重试。
 
@@ -292,16 +292,16 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 ### 验收标准
 
-- [ ] 多 session 切换不会串线或把事件归到错误 run。
-- [ ] 新建/重置会话都经过 Core Session protocol；重置保留旧 run 证据且产生新 session id。
-- [ ] gap、重复、乱序、断线重连和部分历史均有清晰 UI 状态。
-- [ ] cancelled、failed、max_steps 与 completed 不会显示成同一种成功状态。
-- [ ] 每个工具活动在聊天流中有有界内联摘要，状态由 Core Event protocol 驱动。
-- [ ] 错误卡片显示结构化错误、stop reason、保留证据和 evidence incomplete 状态。
-- [ ] 重试创建新 run 并重新走 Core 的 workspace/permission 检查，不重放旧 tool call。
-- [ ] context 截断/压缩和恢复候选可见且不会自动执行。
-- [ ] 超长 timeline 保持有界内存和可操作性。
-- [ ] renderer 刷新后从 Core 重新同步，不以本地缓存冒充真相。
+- [x] 多 session 切换不会串线或把事件归到错误 run。
+- [x] 新建/重置会话都经过 Core Session protocol；重置保留旧 run 证据且产生新 session id。
+- [x] gap、重复、乱序、断线重连和部分历史均有清晰 UI 状态。
+- [x] cancelled、failed、max_steps 与 completed 不会显示成同一种成功状态。
+- [x] 每个工具活动在聊天流中有有界内联摘要，状态由 Core Event protocol 驱动。
+- [x] 错误卡片显示结构化错误、stop reason、保留证据和 evidence incomplete 状态。
+- [x] 重试创建新 run 并重新走 Core 的 workspace/permission 检查，不重放旧 tool call。
+- [x] context 截断/压缩和恢复候选可见且不会自动执行。
+- [x] 超长 timeline 保持有界内存和可操作性。
+- [x] renderer 刷新后从 Core 重新同步，不以本地缓存冒充真相。
 
 ### 建议测试
 

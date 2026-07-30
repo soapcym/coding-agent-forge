@@ -1,9 +1,12 @@
-# G1B local GUI Core Host
+# G1B/G2 local GUI Core Host
 
 G1B connects the two-column Projects + Chat renderer to the shared
 `AgentSession` / `AgentEvent` Core through a versioned, fail-closed local
 transport. The standalone Host is offline by default and constructs only
 `FakeModel` plus the existing bounded read-only filesystem tools.
+G2 adds process-local multi-session navigation, bounded Chat + Event Timeline
+state, explicit gap/reconnect/partial-history markers, metadata-only tool
+activity, honest error/evidence cards, and Core-owned safe retry.
 
 Run with Node 20:
 
@@ -18,7 +21,8 @@ process; the renderer never supplies or receives the directory path.
 
 ## Trust boundary
 
-- `src/gui-prototype/core-contract.ts` is schema version `1`. Unknown versions,
+- `src/gui-prototype/core-contract.ts` remains additive schema version `1`.
+  Unknown versions,
   commands, response kinds, event types, missing fields, and extra fields fail
   closed.
 - Renderer requests contain only opaque `projectId`, `grantId`, `sessionId`,
@@ -34,8 +38,21 @@ process; the renderer never supplies or receives the directory path.
 - The Host owns `AgentLoop`, `FakeModel`, `ToolRegistry`, trajectory, directory
   paths, and cancellation controllers. None are part of the browser bundle.
 - The renderer consumes ordered, bounded GUI envelopes projected from the
-  shared Core `AgentEvent`. Duplicate events are ignored; gaps stop the stream
-  and are surfaced explicitly.
+  shared Core `AgentEvent`. Duplicate events are ignored; gaps stop incremental
+  polling until an explicit Core resync. Initial/reconnect pages report whether
+  history is complete, partial, or still has older retained pages.
+- The Host retains at most 20 navigable sessions, 500 events / 2 MiB per
+  session, 100 retry records per session, and 50 bounded archived terminal
+  evidence summaries per project. The renderer retains at most 500 events and
+  mounts at most 120 at a time unless the user asks to expand the window.
+- Retry requests contain only the current opaque session ID and a retained
+  source run ID. The Host retrieves the original task, allocates a different
+  run ID, revalidates the project grant, injects a re-read/revalidation/no-replay
+  directive, and uses fresh approval handling. Old tool calls and approvals are
+  never accepted from the renderer or replayed.
+- Tool cards contain only Core-projected tool name, state, bounded summary, safe
+  error code, and duration. Tool input/output, provider state, trajectory
+  content, and workspace diff content do not cross the renderer boundary.
 - G1B has no approval allow action. Any unexpected ask-capable tool request is
   denied by the Host.
 - The HTTP boundary requires the exact loopback Host and Origin, JSON content
@@ -48,8 +65,14 @@ process; the renderer never supplies or receives the directory path.
 
 - No Electron packaging, file tree, diff/terminal/trajectory inspector, Git
   view, plugins, or live-provider setup.
-- Session history remains process-local. Only authorized project references are
-  persisted; session/chat/event history is not.
+- Session history, retry candidates, run records, chat, and events remain
+  process-local. Renderer refresh resynchronizes from Core; only authorized
+  project references are persisted.
+- Error cards retain the opaque run reference but honestly mark trajectory and
+  workspace-diff evidence as `not_exposed` / incomplete. G2 does not add an
+  inspector and never treats timeline completeness as task correctness.
+- Approval cards are display-only. G2 still has no renderer allow action; G4
+  owns real GUI approval decisions.
 - G1B cancel is cooperative through the existing `AbortSignal` Core path. A
   non-cooperative in-process model/tool retains the documented Action 15 limit.
 - The backend grant vault necessarily contains the canonical directory

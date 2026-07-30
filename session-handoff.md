@@ -1,5 +1,38 @@
 # Session Handoff
 
+## GUI G2 Session, Chat, and Event Timeline — 2026-07-30
+
+- Active branch: `codex/gui-g2-session-timeline`, based on merged G1B. Do not
+  merge or push without separate authorization.
+- G2 keeps the Web renderer/Core schema additive at version 1. Renderer state
+  contains only opaque IDs, bounded display events, and the current UI draft;
+  directory grants, original retry tasks, session/run ownership, AgentLoop,
+  tools, model, and provider/filesystem boundaries remain Host-only.
+- Core synchronization supports ordered incremental polling plus explicit
+  bounded resync pages. Duplicate events are ignored; sequence gaps stop
+  incremental polling; reconnect/partial history is visible and renderer cache
+  is never presented as authoritative Core state.
+- Process-local limits: 20 navigable sessions/project, 500 events and 2 MiB per
+  session, 100 retained retry records/session, 50 archived terminal evidence
+  summaries/project, 500 renderer events, and a 120-event default DOM window.
+- Tool cards expose only safe metadata. Error cards retain an opaque run
+  reference and honestly report trajectory/diff evidence as not exposed /
+  incomplete. No file/diff/terminal/trajectory inspector was added.
+- Retry requires explicit confirmation and a retained terminal source run. Core
+  allocates a new run, revalidates the grant and permissions, requests fresh
+  approval handling, and forbids old tool-call/approval replay. Recovery
+  candidates remain display-only until confirmation.
+- Review-driven fixes reject non-contiguous or lying sync pages, require older
+  pages to join the current window exactly, preserve requested old pages when
+  the 500-event cache is full, pause polling during historical browsing, and
+  keep asynchronous poll errors on their originating project/session.
+- Final verification: Node 20.19.5 typecheck/GUI build; 3 files / 40 focused
+  GUI tests; final `./init.sh` with 22 files / 315 deterministic offline tests
+  plus the FakeModel demo; `git diff --check`, decoder attack probes, and
+  renderer forbidden-capability scan. Independent read-only review found no
+  remaining P0/P1/P2/P3.
+- No `.env`, network, MiniMax, Electron, merge, or push was used.
+
 ## GUI G1B Local Core Host — 2026-07-29
 
 - Integrated boundary: `npm run start:gui` starts the loopback-only GUI Host.

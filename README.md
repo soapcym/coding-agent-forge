@@ -581,7 +581,7 @@ always recorded as unauthorized and not run. The candidate is private and
 
 ## Local FakeModel GUI Host
 
-GUI Roadmap G1B adds a loopback-only local Web Host over the same
+GUI Roadmap G1B/G2 adds a loopback-only local Web Host over the same
 `AgentSession` and safe `AgentEvent` Core used by the CLI/TUI:
 
 ```bash
@@ -590,10 +590,15 @@ npm run start:gui
 ```
 
 The renderer can request a trusted native directory picker, select an authorized
-project, create/reset a process-local session, submit a task, poll ordered Core
-events, and cancel the exact active run. Its versioned schema contains only
-opaque project/grant/session/run identifiers and bounded display data; no
-renderer request accepts `path` or `cwd`.
+project and one of its bounded process-local sessions, create/reset a session,
+submit a task, synchronize/poll ordered Core events, and cancel the exact active
+run. G2 separates renderer drafts from Core-confirmed user messages, presents
+metadata-only tool activity and honest error/evidence cards, marks duplicate /
+gap / reconnect / partial-history state, and pages a 500-event renderer cache
+through a default 120-event DOM window. Its additive schema-v1 contract contains
+only opaque project/grant/session/run identifiers and bounded display data; no
+renderer request accepts `path`, `cwd`, tool input/output, provider state, or
+executable trajectory data.
 
 The Host stores the minimal project list separately from a mode-0600 backend
 grant vault and revalidates canonical path plus directory device/inode before
@@ -607,4 +612,10 @@ automatically taken over.
 Unknown schemas/fields fail closed, event duplicates are ignored, gaps are
 explicit, and ask-capable tools are denied by default. The HTTP transport binds
 `127.0.0.1` and requires exact Host/Origin plus a random HttpOnly same-site
-capability cookie. G1B does not read `.env` or enable MiniMax.
+capability cookie. A retry submits only a retained source run ID: the Host
+retrieves the original task, allocates a new run, revalidates the grant and
+permissions, injects the Core re-read/no-replay directive, and obtains fresh
+approval handling. It never accepts or replays old tool calls. Session, event,
+retry, and evidence state remains process-local; trajectory/diff content is
+reported as not exposed rather than inferred. G1B/G2 does not read `.env`,
+enable MiniMax, or add Electron/network functionality.
