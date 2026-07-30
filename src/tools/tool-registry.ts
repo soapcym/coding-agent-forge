@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 
 import type {
@@ -9,6 +9,8 @@ import type {
 import {
   sanitizeApprovalSummary,
   snapshotApprovalInput,
+  type ApprovalAuthorization,
+  type ApprovalExecutionBinding,
   type ApprovalRequest,
   type ApprovalResolutionReason,
 } from "../approval/approval.js";
@@ -20,6 +22,13 @@ import type {
 import { ToolExecutionError } from "./tool-error.js";
 
 const DEFAULT_APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
+
+interface AuthorizedApprovalPolicy {
+  authorizedPolicyDigest: string;
+  request: ApprovalRequest;
+  binding?: ApprovalExecutionBinding;
+  authorization?: ApprovalAuthorization;
+}
 
 export class ToolRegistry {
   private readonly tools = new Map<string, Tool>();
@@ -84,6 +93,7 @@ export class ToolRegistry {
     }
 
     let executableCall: ToolCall;
+    let approvalResolutionNotified = false;
     try {
       executableCall = {
         id: call.id,
@@ -100,11 +110,87 @@ export class ToolRegistry {
       context,
       callIndex,
     );
-    if (permission) {
+    if (
+      permission !== undefined &&
+      !("authorizedPolicyDigest" in permission)
+    ) {
       return permission;
+    }
+    const authorized =
+      permission !== undefined &&
+      "authorizedPolicyDigest" in permission
+        ? permission
+        : undefined;
+    if (permission === undefined) {
+      if (tool.permission.mode !== "allow") {
+        return approvalError(call, "PERMISSION_DENIED");
+      }
+    } else if (
+      authorized &&
+      !approvalPolicyMatches(
+        tool,
+        authorized.authorizedPolicyDigest,
+      )
+    ) {
+      return approvalError(call, "APPROVAL_STALE");
     }
 
     try {
+      await tool.preExecute?.({
+        cwd: context.cwd,
+        signal: context.signal,
+      });
+      if (context.signal?.aborted && authorized) {
+        notifyResolution(
+          context,
+          callIndex,
+          authorized.request,
+          "denied",
+          "cancelled",
+        );
+        return approvalError(call, "APPROVAL_CANCELLED");
+      }
+      if (authorized === undefined && tool.permission.mode !== "allow") {
+        return approvalError(call, "PERMISSION_DENIED");
+      }
+      if (authorized) {
+        if (
+          !approvalPolicyMatches(
+            tool,
+            authorized.authorizedPolicyDigest,
+          ) ||
+          !authorizationIsCurrent(context, authorized)
+        ) {
+          notifyResolution(
+            context,
+            callIndex,
+            authorized.request,
+            "denied",
+            "stale_response",
+          );
+          return approvalError(call, "APPROVAL_STALE");
+        }
+        notifyResolution(
+          context,
+          callIndex,
+          authorized.request,
+          "approved",
+          authorized.authorization?.mode === "session_grant"
+            ? "session_grant"
+            : "approved",
+        );
+        approvalResolutionNotified = true;
+        if (
+          context.signal?.aborted ||
+          !approvalPolicyMatches(
+            tool,
+            authorized.authorizedPolicyDigest,
+          ) ||
+          !authorizationIsCurrent(context, authorized)
+        ) {
+          return approvalError(call, "APPROVAL_STALE");
+        }
+      }
       const result = await tool.execute(executableCall.input, {
         cwd: context.cwd,
         signal: context.signal,
@@ -116,6 +202,17 @@ export class ToolRegistry {
         output: result.output,
       };
     } catch (error) {
+      if (authorized && !approvalResolutionNotified) {
+        notifyResolution(
+          context,
+          callIndex,
+          authorized.request,
+          "approved",
+          authorized.authorization?.mode === "session_grant"
+            ? "session_grant"
+            : "approved",
+        );
+      }
       const message = error instanceof Error ? error.message : String(error);
       return {
         toolCallId: call.id,
@@ -166,7 +263,9 @@ export class ToolRegistry {
     tool: Tool,
     context: ToolContext,
     callIndex: number,
-  ): Promise<ToolObservation | undefined> {
+  ): Promise<
+    ToolObservation | AuthorizedApprovalPolicy | undefined
+  > {
     if (tool.permission.mode === "allow") {
       return undefined;
     }
@@ -176,12 +275,16 @@ export class ToolRegistry {
 
     let snapshot;
     let summary: string;
+    let reason: string;
+    let policyDigest: string;
     try {
       snapshot = snapshotApprovalInput(call.input, {
         toolName: call.name,
         workspace: resolve(context.cwd),
       });
       summary = sanitizeApprovalSummary(tool.permission.summarize(snapshot.input));
+      reason = sanitizeApprovalSummary(tool.permission.reason);
+      policyDigest = approvalPolicyDigest(tool);
     } catch {
       return approvalError(call, "APPROVAL_INPUT_INVALID");
     }
@@ -189,9 +292,14 @@ export class ToolRegistry {
       requestId: randomUUID(),
       toolName: call.name,
       callDigest: snapshot.digest,
+      policyDigest,
       summary,
-      reason: sanitizeApprovalSummary(tool.permission.reason),
+      reason,
     };
+    const executionBinding = approvalExecutionBinding(
+      context,
+      callIndex,
+    );
     notifyApproval(context, {
       type: "approval_requested",
       callIndex,
@@ -221,6 +329,9 @@ export class ToolRegistry {
         .then(() =>
           context.approvalCallback?.(request, {
             signal: controller.signal,
+            ...(executionBinding
+              ? { binding: executionBinding }
+              : {}),
           }),
         )
         .then(
@@ -250,7 +361,8 @@ export class ToolRegistry {
       const response = outcome.response;
       if (
         response.requestId !== request.requestId ||
-        response.callDigest !== request.callDigest
+        response.callDigest !== request.callDigest ||
+        !validAuthorization(response.authorization)
       ) {
         notifyResolution(context, callIndex, request, "denied", "stale_response");
         return approvalError(call, "APPROVAL_STALE");
@@ -259,8 +371,18 @@ export class ToolRegistry {
         notifyResolution(context, callIndex, request, "denied", "user_denied");
         return approvalError(call, "APPROVAL_DENIED");
       }
-      notifyResolution(context, callIndex, request, "approved", "approved");
-      return undefined;
+      if (!approvalPolicyMatches(tool, policyDigest)) {
+        notifyResolution(context, callIndex, request, "denied", "stale_response");
+        return approvalError(call, "APPROVAL_STALE");
+      }
+      return {
+        authorizedPolicyDigest: policyDigest,
+        request,
+        ...(executionBinding ? { binding: executionBinding } : {}),
+        ...(response.authorization
+          ? { authorization: response.authorization }
+          : {}),
+      };
     } catch {
       const reason: ApprovalResolutionReason = context.signal?.aborted
         ? "cancelled"
@@ -281,6 +403,126 @@ export class ToolRegistry {
       context.signal?.removeEventListener("abort", onAbort);
     }
   }
+}
+
+function approvalPolicyDigest(tool: Tool): string {
+  const inputSchemaDigest = snapshotApprovalInput(
+    tool.definition.inputSchema,
+  ).digest;
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        version: 2,
+        toolName: tool.definition.name,
+        permissionMode: tool.permission.mode,
+        reason: tool.permission.reason,
+        inputSchemaDigest,
+        readOnly: tool.readOnly === true,
+        executionMode: tool.executionMode ?? "serial",
+      }),
+    )
+    .digest("hex");
+}
+
+function approvalPolicyMatches(
+  tool: Tool,
+  expectedDigest: string,
+): boolean {
+  return (
+    tool.permission.mode === "ask" &&
+    (() => {
+      try {
+        return approvalPolicyDigest(tool) === expectedDigest;
+      } catch {
+        return false;
+      }
+    })()
+  );
+}
+
+function authorizationIsCurrent(
+  context: ToolContext,
+  authorized: AuthorizedApprovalPolicy,
+): boolean {
+  if (authorized.authorization === undefined) {
+    return true;
+  }
+  if (
+    authorized.binding === undefined ||
+    context.approvalAuthorizationValidator === undefined
+  ) {
+    return false;
+  }
+  try {
+    return (
+      context.approvalAuthorizationValidator({
+        request: authorized.request,
+        binding: authorized.binding,
+        authorization: authorized.authorization,
+      }) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+function approvalExecutionBinding(
+  context: ToolContext,
+  callIndex: number,
+): ApprovalExecutionBinding | undefined {
+  const binding = context.approvalBinding;
+  const toolCallId = binding?.toolCallIds[callIndex];
+  if (
+    binding?.schemaVersion !== 2 ||
+    !isSafeIdentifier(binding.sessionId) ||
+    !isSafeIdentifier(binding.runId) ||
+    (binding.sessionGrantMode !== "eligible" &&
+      binding.sessionGrantMode !== "fresh_only") ||
+    !isSafeIdentifier(toolCallId)
+  ) {
+    return undefined;
+  }
+  return {
+    schemaVersion: 2,
+    sessionId: binding.sessionId,
+    runId: binding.runId,
+    toolCallId,
+    sessionGrantMode: binding.sessionGrantMode,
+  };
+}
+
+function validAuthorization(
+  value: unknown,
+): boolean {
+  if (value === undefined) {
+    return true;
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value)
+  ) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    record.mode === "one_shot" &&
+    Object.keys(record).length === 1
+  ) {
+    return true;
+  }
+  return (
+    record.mode === "session_grant" &&
+    Object.keys(record).length === 2 &&
+    isSafeIdentifier(record.sessionGrantId)
+  );
+}
+
+function isSafeIdentifier(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value)
+  );
 }
 
 function approvalTimeout(value: number | undefined): number {

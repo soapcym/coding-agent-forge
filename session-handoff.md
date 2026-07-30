@@ -1,5 +1,39 @@
 # Session Handoff
 
+## GUI G4 Host/Core Approval Safety Foundation — 2026-07-30
+
+- Branch: `codex/gui-g4-approval-core`, exact base/local `main` `6f4221d`.
+  Implementation is complete and locally committed; do not merge or push
+  without separate authorization.
+- Approval Core v2 is isolated in `src/approval/approval-contract.ts` and
+  `src/approval/session-grants.ts`; `/api/approval` is Host-only. Renderer
+  `src/gui-prototype/core-contract.ts`, renderer code, and generated assets are
+  intentionally unchanged for later G4 UI integration.
+- Integration must echo project/grant/session, approval/run/tool-call IDs,
+  exact call and policy digests, and request expiry. Renderer paths, cached
+  decisions, unknown durations, extra fields, stale responses, and cross-scope
+  replay remain invalid.
+- Session grants are process-local exact-input/exact-policy records with
+  5/15/30-minute durations, 8 pending/64-record caps, inspection, revocation,
+  expiration, and fail-closed close/reset/eviction lifecycle. Retry/recovery
+  never reuse old grants as fresh approval.
+- Handler linearization is security-sensitive: async trusted `preExecute`
+  completes first, then ToolRegistry synchronously validates current policy
+  and manager authorization, then enters the handler in the same JS turn.
+  Do not make the authorization validator asynchronous or expose it to a
+  renderer/tool handler.
+- Host close synchronously removes approval authority and project-grant
+  mutations use abort-aware persistence plus rollback of newly created records
+  when close wins. Keep the commit-phase close regression.
+- Final commands: `nvm use && ./init.sh`;
+  `npx --no-install vitest run tests/approval-core-v2.test.ts tests/approval.test.ts tests/agent-session.test.ts tests/gui-core-host.test.ts tests/gui-g2.test.ts tests/controlled-edit-tools.test.ts tests/apply-patch-tool.test.ts tests/gui-workspace-inspector.test.ts`;
+  harness validator; `git diff --check`.
+- Evidence: focused 8 files / 162 tests; full 25 files / 348 tests plus offline
+  FakeModel demo; harness 100/100; independent review found no remaining
+  P0/P1/P2 blocker. No Electron, external network, live MiniMax, merge, or push.
+- Deferred: renderer approval cards/accessibility/spoof tests, layered rule
+  precedence, permanent deny, persistent grants, and live-provider validation.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Active branch: `codex/gui-g2-g3-integration-eval`; base/local `main` remains

@@ -193,7 +193,7 @@
 
 ## Action 12：权限与审批
 
-**状态：** 基础审批门已完成；分层规则与 session grant 仍计划中
+**状态：** 基础审批门与 process-local exact-input session grant 生命周期已完成；分层规则与 permanent deny 仍计划中
 
 **一句目标：** 在扩展更多 Coding 工具之前建立 fail-closed、可解释、可审计的权限与审批管线，让每个有副作用的调用都经过明确策略。
 
@@ -227,8 +227,8 @@
 
 - [x] 未知工具/无效审批输入默认拒绝，所有现有写工具进入明确 `ask` 策略。
 - [ ] 规则优先级、冲突解释和 grant 生命周期均可测试。
-- [ ] protected path/命令无法被 session grant 绕过。
-- [ ] 非 TTY、超时和取消已 fail closed；显式 session close API 仍属未来生命周期范围。
+- [x] protected path/命令无法被 session grant 绕过。
+- [x] 非 TTY、超时、取消和显式 session/Host close 均 fail closed。
 - [x] 审批绑定输入摘要；外部参数变化不会改变获批后执行的快照。
 - [x] 同批调用包含 `ask`/写操作时仍保持现有串行屏障。
 
@@ -247,6 +247,16 @@
 - **6：** 记录决策摘要和结果，不记录密钥；trajectory 不授予权限。
 - **7：** 用隐藏 case 验证 allow/ask/deny，审批本身不计作任务成功。
 - **8：** Action 8 不授予运行权限；未来恢复 session 也不得恢复旧 grant。
+
+GUI G4 Host/Core 在独立 Approval Core schema version `2` 中补齐了剩余的
+process-local grant 生命周期：同 session/tool/workspace-bound exact-input digest 与
+tool-policy digest，
+固定 5/15/30 分钟期限，8 pending/64 records 上限，可检查、撤销、过期与
+session close。retry/recovery 强制 `fresh_only`，不会把旧 session grant 当作
+fresh approval；异步审批期间或复用前 policy 改变会使响应/grant 失效。现有 CLI
+one-shot callback 保持兼容；Host 在异步 tool preflight 后通过同步 Core validator
+复核授权活性，并在同一 JS turn 进入 handler；分层 global/project/user
+规则、permanent deny、持久 grant 和 renderer approval UX 仍未实现。
 
 ---
 

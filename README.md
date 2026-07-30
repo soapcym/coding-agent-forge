@@ -514,9 +514,43 @@ become consent. Approval waits are bounded and use the same AbortSignal as the
 Session and tool run.
 
 This scoped Action 12 baseline does not yet implement layered global/project/
-user rules, reusable session grants, grant inspection/revocation, or a
-permanent-deny store. Those broader policy-engine items remain roadmap work and
-must not be inferred from the callback gate.
+user rules or a permanent-deny store. Those broader policy-engine items remain
+roadmap work and must not be inferred from the callback gate.
+
+GUI G4's Host/Core foundation adds a separate, strict Approval Core schema
+version `2` without changing the renderer/Core schema-v1 bundle. The trusted
+Host exposes `/api/approval` for bounded inspection, exact response binding,
+revocation, and session close; the current renderer has no approval controls
+and no generated GUI asset was changed.
+
+Each process-local session retains at most 8 pending approvals and 64 grant
+records. A reusable grant is limited to one session, one tool, the exact
+workspace-bound Action 12 call digest, the exact current tool-policy digest,
+and one of the fixed 5/15/30-minute durations. The policy fingerprint covers
+the permission mode/reason, input schema, read-only classification, and
+execution mode. The decision command must echo the approval, session, run,
+safe tool-call, both digests, and request-expiry identifiers. Stale, replayed,
+cross-run, cross-session, expired, unknown, or extra fields fail closed.
+Revoked and expired states remain inspectable within the bounded record set.
+
+Normal runs may re-evaluate an active exact-input plus exact-policy grant on
+each `ask` call. The registry recomputes policy after an asynchronous approval
+wait. After trusted tool preflight, a synchronous Core validator rechecks that
+the one-shot authorization or exact session grant is still live, then the
+dispatcher enters the handler in the same JavaScript turn. Retry and recovery
+runs are marked `fresh_only`; recovery enforces this inside `AgentSession` even if a
+misconfigured caller supplies an old opt-in field, so an older session grant
+cannot replace promised fresh approval. Static `deny`, project-grant
+revalidation, protected-path/command checks, input/schema bounds, and atomic
+write checks remain authoritative after approval. Closing/resetting a session,
+evicting it, or closing the Host denies pending requests, revokes active
+grants, and aborts active work. The Host checks lifecycle and cancellation
+again after asynchronous grant revalidation and before entering a tool
+handler. A Host-close race during new project-grant persistence either aborts
+before commit or rolls back the newly created record before returning
+`HOST_UNAVAILABLE`. This foundation adds no global/project/user precedence, permanent
+deny, renderer approval card, Electron capability, provider, network, or
+persistent authorization.
 
 ## Interactive safe coding toolchain
 

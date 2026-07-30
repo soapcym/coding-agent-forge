@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
 
 import { AgentLoop } from "../agent/agent-loop.js";
-import type {
-  ApprovalCallback,
-  ApprovalRequest,
-} from "../approval/approval.js";
+import {
+  APPROVAL_CORE_SCHEMA_VERSION,
+  ApprovalContractDecodeError,
+  decodeApprovalCoreCommand,
+  type ApprovalCoreCommand,
+  type ApprovalCoreErrorCode,
+  type ApprovalCoreResponse,
+  type ApprovalCoreResponseData,
+} from "../approval/approval-contract.js";
+import {
+  SessionApprovalError,
+  SessionApprovalManager,
+} from "../approval/session-grants.js";
 import { FakeModel } from "../models/fake-model.js";
 import { AgentSession } from "../session/agent-session.js";
 import type { AgentEvent } from "../session/events.js";
@@ -55,6 +64,7 @@ export type GuiSessionFactory = (
     sessionIdFactory: () => string;
     runIdFactory: () => string;
     readOnlyTools: Tool[];
+    validateGrant: () => Promise<void>;
   },
 ) => AgentSession;
 
@@ -82,6 +92,7 @@ interface SessionRuntime {
   toolStartedAt: Map<string, number>;
   currentRunId?: string;
   abortController?: AbortController;
+  approvals: SessionApprovalManager;
 }
 
 interface ProjectRuntime {
@@ -98,6 +109,8 @@ export interface LocalGuiCoreHostOptions {
   grantStore: ProjectGrantStore;
   directoryPicker: TrustedDirectoryPicker;
   sessionFactory?: GuiSessionFactory;
+  approvalNowFactory?: () => Date;
+  approvalGrantIdFactory?: () => string;
 }
 
 export class GuiHostError extends Error {
@@ -121,7 +134,9 @@ export class GuiHostError extends Error {
 export class LocalGuiCoreHost {
   private readonly runtimes = new Map<string, ProjectRuntime>();
   private readonly sessionFactory: GuiSessionFactory;
+  private readonly lifecycleController = new AbortController();
   private selectedProjectId: string | undefined;
+  private closed = false;
 
   constructor(private readonly options: LocalGuiCoreHostOptions) {
     this.sessionFactory =
@@ -147,8 +162,17 @@ export class LocalGuiCoreHost {
       );
     }
 
+    if (this.closed) {
+      return failure(
+        command.requestId,
+        "HOST_UNAVAILABLE",
+        "The GUI Core Host is closed.",
+      );
+    }
+
     try {
       const data = await this.dispatch(command);
+      this.assertOpen();
       return {
         schemaVersion: GUI_CORE_SCHEMA_VERSION,
         requestId: command.requestId,
@@ -156,6 +180,13 @@ export class LocalGuiCoreHost {
         data,
       };
     } catch (error) {
+      if (this.closed) {
+        return failure(
+          command.requestId,
+          "HOST_UNAVAILABLE",
+          "The GUI Core Host is closed.",
+        );
+      }
       const normalized = normalizeHostError(error);
       return failure(
         command.requestId,
@@ -165,8 +196,126 @@ export class LocalGuiCoreHost {
     }
   }
 
+  async executeApproval(raw: unknown): Promise<ApprovalCoreResponse> {
+    let command: ApprovalCoreCommand;
+    try {
+      command = decodeApprovalCoreCommand(raw);
+    } catch (error) {
+      const decodeError =
+        error instanceof ApprovalContractDecodeError
+          ? error
+          : new ApprovalContractDecodeError(
+              "INVALID_REQUEST",
+              "Invalid Approval Core request.",
+            );
+      return approvalFailure(
+        safeApprovalRequestId(raw),
+        decodeError.code,
+        decodeError.message,
+      );
+    }
+    if (this.closed) {
+      return approvalFailure(
+        command.requestId,
+        "HOST_UNAVAILABLE",
+        "The GUI Core Host is closed.",
+      );
+    }
+    try {
+      const data = await this.dispatchApproval(command);
+      this.assertOpen();
+      return {
+        schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+        requestId: command.requestId,
+        ok: true,
+        data,
+      };
+    } catch (error) {
+      if (this.closed) {
+        return approvalFailure(
+          command.requestId,
+          "HOST_UNAVAILABLE",
+          "The GUI Core Host is closed.",
+        );
+      }
+      const normalized = normalizeApprovalHostError(error);
+      return approvalFailure(
+        command.requestId,
+        normalized.code,
+        normalized.message,
+      );
+    }
+  }
+
+  close(): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.lifecycleController.abort(
+      new Error("The GUI Core Host closed."),
+    );
+    for (const project of this.runtimes.values()) {
+      for (const runtime of project.sessions.values()) {
+        runtime.approvals.close("host_closed");
+        runtime.abortController?.abort(
+          new Error("The GUI Core Host closed."),
+        );
+      }
+    }
+  }
+
   archivedEvidenceCount(projectId: string): number {
     return this.runtimes.get(projectId)?.archivedEvidence.length ?? 0;
+  }
+
+  private assertOpen(): void {
+    if (this.closed) {
+      throw new GuiHostError(
+        "HOST_UNAVAILABLE",
+        "The GUI Core Host is closed.",
+      );
+    }
+  }
+
+  private async dispatchApproval(
+    command: ApprovalCoreCommand,
+  ): Promise<ApprovalCoreResponseData> {
+    await this.resolveProject(command.projectId, command.grantId);
+    const runtime = this.requireRuntime(
+      command.projectId,
+      command.grantId,
+      command.sessionId,
+    );
+    switch (command.command) {
+      case "inspect_approval_state":
+        return {
+          kind: "approval_state",
+          state: runtime.approvals.snapshot(),
+        };
+      case "resolve_approval": {
+        const resolution = runtime.approvals.resolveApproval(command);
+        return {
+          kind: "approval_resolved",
+          sessionId: command.sessionId,
+          approvalId: resolution.approvalId,
+          decision: resolution.decision,
+          ...(resolution.sessionGrant
+            ? { sessionGrant: resolution.sessionGrant }
+            : {}),
+        };
+      }
+      case "revoke_session_grant":
+        return {
+          kind: "session_grant_revoked",
+          sessionId: command.sessionId,
+          grant: runtime.approvals.revokeGrant(
+            command.sessionGrantId,
+          ),
+        };
+      case "close_session":
+        return this.closeSessionRuntime(command, runtime);
+    }
   }
 
   private async dispatch(
@@ -181,8 +330,11 @@ export class LocalGuiCoreHost {
       case "request_project_grant": {
         let selected: string | undefined;
         try {
+          this.assertOpen();
           selected = await this.options.directoryPicker.pickDirectory();
+          this.assertOpen();
         } catch {
+          this.assertOpen();
           throw new GuiHostError(
             "DIRECTORY_PICKER_UNAVAILABLE",
             "The trusted directory picker is unavailable.",
@@ -194,8 +346,25 @@ export class LocalGuiCoreHost {
             "Directory authorization was cancelled.",
           );
         }
-        const project =
-          await this.options.grantStore.grantDirectory(selected);
+        this.assertOpen();
+        const receipt =
+          await this.options.grantStore.grantDirectoryWithReceipt(
+            selected,
+            { signal: this.lifecycleController.signal },
+          );
+        if (this.closed) {
+          try {
+            if (receipt.created) {
+              await this.options.grantStore.rollbackNewGrant(
+                receipt.project.projectId,
+                receipt.project.grantId,
+              );
+            }
+          } finally {
+            this.assertOpen();
+          }
+        }
+        const project = receipt.project;
         this.selectedProjectId = project.projectId;
         return { kind: "project_granted", project };
       }
@@ -232,9 +401,11 @@ export class LocalGuiCoreHost {
         await this.resolveProject(project.projectId, project.grantId);
         valid.push(project);
       } catch {
+        this.assertOpen();
         // Invalid/revoked/moved grants are never represented as usable.
       }
     }
+    this.assertOpen();
     if (
       this.selectedProjectId !== undefined &&
       !valid.some(
@@ -384,6 +555,7 @@ export class LocalGuiCoreHost {
         "The requested session does not exist.",
       );
     }
+    previous.approvals.close("session_closed");
     archiveRuntime(previous, projectRuntime.archivedEvidence);
     projectRuntime.sessions.set(runtime.session.id, runtime);
     projectRuntime.sessionOrder.push(runtime.session.id);
@@ -501,7 +673,9 @@ export class LocalGuiCoreHost {
           sourceRunId,
           confirmed: true,
           signal: controller.signal,
-          approvalCallback: denyApproval,
+          approvalCallback: runtime.approvals.callback,
+          approvalAuthorizationValidator:
+            runtime.approvals.validateAuthorization,
         })
       : runtime.session.run(
           sourceRunId
@@ -509,7 +683,10 @@ export class LocalGuiCoreHost {
             : displayTask,
           {
             signal: controller.signal,
-            approvalCallback: denyApproval,
+            approvalCallback: runtime.approvals.callback,
+            approvalAuthorizationValidator:
+              runtime.approvals.validateAuthorization,
+            allowSessionGrants: sourceRunId === undefined,
           },
         );
     const runId = runtime.currentRunId;
@@ -558,6 +735,37 @@ export class LocalGuiCoreHost {
       projectId: command.projectId,
       sessionId: command.sessionId,
       runId: command.runId,
+    };
+  }
+
+  private closeSessionRuntime(
+    command: Extract<ApprovalCoreCommand, { command: "close_session" }>,
+    runtime: SessionRuntime,
+  ): ApprovalCoreResponseData {
+    const projectRuntime = this.runtimes.get(command.projectId);
+    if (!projectRuntime) {
+      throw new GuiHostError(
+        "SESSION_NOT_FOUND",
+        "The requested session does not exist.",
+      );
+    }
+    const result = runtime.approvals.close("session_closed");
+    runtime.abortController?.abort(
+      new Error("The GUI session was closed."),
+    );
+    archiveRuntime(runtime, projectRuntime.archivedEvidence);
+    projectRuntime.sessions.delete(command.sessionId);
+    projectRuntime.sessionOrder = projectRuntime.sessionOrder.filter(
+      (sessionId) => sessionId !== command.sessionId,
+    );
+    if (projectRuntime.selectedSessionId === command.sessionId) {
+      projectRuntime.selectedSessionId =
+        projectRuntime.sessionOrder.at(-1);
+    }
+    return {
+      kind: "session_closed",
+      sessionId: command.sessionId,
+      ...result,
     };
   }
 
@@ -644,7 +852,11 @@ export class LocalGuiCoreHost {
   }
 
   private async resolveProject(projectId: string, grantId: string) {
-    return this.options.grantStore.resolve(projectId, grantId);
+    this.assertOpen();
+    const resolved =
+      await this.options.grantStore.resolve(projectId, grantId);
+    this.assertOpen();
+    return resolved;
   }
 
   private requireRuntime(
@@ -674,21 +886,32 @@ export class LocalGuiCoreHost {
     canonicalWorkspace: string,
   ): SessionRuntime {
     let runtime: SessionRuntime;
+    const validateGrant = async () => {
+      const resolved = await this.resolveProject(projectId, grantId);
+      if (resolved.canonicalPath !== canonicalWorkspace) {
+        throw new ProjectGrantError(
+          "GRANT_INVALID",
+          "The granted directory identity has changed.",
+        );
+      }
+    };
     const session = this.sessionFactory(canonicalWorkspace, {
       sessionIdFactory: () => `session-${randomUUID()}`,
       runIdFactory: () => `run-${randomUUID()}`,
-      readOnlyTools: createGrantValidatedReadOnlyTools(
+      validateGrant,
+      readOnlyTools: createGrantValidatedTools(
         readOnlyFilesystemTools,
-        async () => {
-          const resolved = await this.resolveProject(projectId, grantId);
-          if (resolved.canonicalPath !== canonicalWorkspace) {
-            throw new ProjectGrantError(
-              "GRANT_INVALID",
-              "The granted directory identity has changed.",
-            );
-          }
-        },
+        validateGrant,
       ),
+    });
+    const approvals = new SessionApprovalManager({
+      sessionId: session.id,
+      ...(this.options.approvalNowFactory
+        ? { nowFactory: this.options.approvalNowFactory }
+        : {}),
+      ...(this.options.approvalGrantIdFactory
+        ? { idFactory: this.options.approvalGrantIdFactory }
+        : {}),
     });
     runtime = {
       projectId,
@@ -700,6 +923,7 @@ export class LocalGuiCoreHost {
       nextSequence: 0,
       runRecords: new Map(),
       toolStartedAt: new Map(),
+      approvals,
     };
     session.subscribe((event) => {
       this.onAgentEvent(runtime, event);
@@ -819,6 +1043,7 @@ function createDefaultOfflineSession(
     sessionIdFactory: () => string;
     runIdFactory: () => string;
     readOnlyTools: Tool[];
+    validateGrant: () => Promise<void>;
   },
 ): AgentSession {
   const model = new FakeModel(
@@ -848,13 +1073,27 @@ export function createGrantValidatedReadOnlyTools(
   tools: readonly Tool[],
   validateGrant: () => Promise<void>,
 ): Tool[] {
+  return createGrantValidatedTools(tools, validateGrant);
+}
+
+export function createGrantValidatedTools(
+  tools: readonly Tool[],
+  validateGrant: () => Promise<void>,
+): Tool[] {
   return tools.map((tool) => ({
     definition: structuredClone(tool.definition),
     readOnly: tool.readOnly,
     executionMode: tool.executionMode,
     permission: tool.permission,
-    async execute(input, context) {
+    async preExecute(context) {
+      if (context.signal?.aborted) {
+        throw new ToolExecutionError(
+          "TOOL_EXECUTION_ERROR",
+          "Tool execution was cancelled before it started.",
+        );
+      }
       try {
+        await tool.preExecute?.(context);
         await validateGrant();
       } catch {
         throw new ToolExecutionError(
@@ -862,18 +1101,18 @@ export function createGrantValidatedReadOnlyTools(
           "The project grant is no longer valid.",
         );
       }
+      if (context.signal?.aborted) {
+        throw new ToolExecutionError(
+          "TOOL_EXECUTION_ERROR",
+          "Tool execution was cancelled before it started.",
+        );
+      }
+    },
+    async execute(input, context) {
       return tool.execute(input, context);
     },
   }));
 }
-
-const denyApproval: ApprovalCallback = async (
-  request: ApprovalRequest,
-) => ({
-  requestId: request.requestId,
-  callDigest: request.callDigest,
-  decision: "denied",
-});
 
 function runtimeView(runtime: SessionRuntime): GuiSession {
   const snapshot = runtime.session.snapshot();
@@ -942,6 +1181,9 @@ function trimProjectSessions(project: ProjectRuntime): void {
     if (!removable) {
       break;
     }
+    project.sessions
+      .get(removable)
+      ?.approvals.close("session_closed");
     project.sessions.delete(removable);
     project.sessionOrder = project.sessionOrder.filter(
       (sessionId) => sessionId !== removable,
@@ -1133,6 +1375,51 @@ function normalizeHostError(error: unknown): GuiHostError {
   );
 }
 
+function normalizeApprovalHostError(error: unknown): {
+  code: ApprovalCoreErrorCode;
+  message: string;
+} {
+  if (error instanceof SessionApprovalError) {
+    return { code: error.code, message: error.message };
+  }
+  if (error instanceof ProjectGrantError) {
+    return { code: error.code, message: error.message };
+  }
+  if (
+    error instanceof GuiHostError &&
+    [
+      "SESSION_NOT_FOUND",
+      "HOST_UNAVAILABLE",
+      "HOST_INTERNAL_ERROR",
+    ].includes(error.code)
+  ) {
+    return {
+      code: error.code as ApprovalCoreErrorCode,
+      message: error.message,
+    };
+  }
+  return {
+    code: "HOST_INTERNAL_ERROR",
+    message: "The local Approval Core could not complete the request.",
+  };
+}
+
+function approvalFailure(
+  requestId: string,
+  code: ApprovalCoreErrorCode,
+  message: string,
+): ApprovalCoreResponse {
+  return {
+    schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+    requestId,
+    ok: false,
+    error: {
+      code,
+      message: message.slice(0, 1_000),
+    },
+  };
+}
+
 function failure(
   requestId: string,
   code: GuiCoreErrorCode,
@@ -1160,4 +1447,8 @@ function safeRequestId(raw: unknown): string {
     return raw.requestId;
   }
   return "invalid-request";
+}
+
+function safeApprovalRequestId(raw: unknown): string {
+  return safeRequestId(raw);
 }
