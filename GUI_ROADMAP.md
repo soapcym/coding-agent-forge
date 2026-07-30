@@ -416,7 +416,7 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G4：Approval 与 Command Safety UX
 
-**状态：** 计划中
+**状态：** Host/Core 审批安全基础已完成；renderer 审批卡片、交互与可访问性仍计划中
 
 **目标：** 把 Core 的权限决策准确呈现为不可伪造、可取消、参数绑定的审批体验，而不是在 GUI 中另建权限系统。
 
@@ -480,6 +480,29 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 - **可并行：** 使用静态 approval fixture 设计卡片、风险层级和可访问性。
 - **必须等待：** 任何真实 allow/deny、session grant 或 command approval 必须等待 Action 12/13 Core contract 稳定。
 - **禁止 GUI 自治：** 若 Core 不支持某种 grant，GUI 不得自行实现或缓存。
+
+### G4 Host/Core 已实现证据与保留边界
+
+- Approval Core 使用独立 schema version `2` 和 `/api/approval` Host endpoint；
+  现有 renderer/Core schema-v1、renderer TypeScript 和生成 GUI assets 均未修改。
+- pending approval 严格绑定 approval/session/run/safe tool-call/精确参数 digest/
+  tool-policy digest/request expiry；permission/reason/schema/read-only/执行模式变化会使
+  pending response 或已有 grant 失效，未知、额外、跨 session/run、过期和重放响应
+  fail closed。
+- process-local session grant 只覆盖同 session、同 tool、同 workspace-bound
+  exact-input digest，期限只允许 5/15/30 分钟；每 session 最多 8 个 pending 和
+  64 个 grant records。
+- grant 状态可检查，撤销、过期和 session close 会在异步 tool preflight 后由
+  同步 Core validator 再校验，并与 handler 进入形成同一 JS turn 的线性化点；
+  普通 run 每次重新查询当前 grant，retry/recovery 强制 `fresh_only`，不把旧
+  grant 当成 fresh approval。
+- session reset/close/eviction 和 Host close 会拒绝 pending、撤销 active grants，
+  并对 active run 发出取消；static deny、project grant revalidation 和工具内部
+  protected-path/command/schema/atomic-write 检查仍在审批后执行。Host 在异步授权/
+  grant revalidation 后、handler 进入前再次检查 lifecycle 与 abort；Host close
+  赢得新 project-grant commit 竞态时会回滚新记录，关闭竞态默认拒绝。
+- 尚未实现 renderer approval cards、键盘/焦点与仿冒视觉测试、分层规则优先级、
+  permanent deny、持久 grant、Electron 或 live provider。G4 整体因此仍未完成。
 
 ---
 

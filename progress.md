@@ -1,5 +1,41 @@
 # Session Progress Log
 
+## GUI G4 Host/Core Approval Safety Foundation — 2026-07-30
+
+- Status: complete on isolated branch `codex/gui-g4-approval-core`, based on
+  unchanged local `main` `6f4221d`. No merge into `main` or push was performed.
+- Added a separate strict Approval Core schema version `2` and loopback
+  `/api/approval` Host endpoint. The existing renderer/Core schema-v1,
+  renderer code, and generated GUI assets were not modified.
+- Pending decisions bind opaque project grant/session/run/safe tool-call IDs,
+  exact workspace/input digest, current tool-policy digest, and request expiry.
+  Unknown/extra/stale/replayed/cross-scope fields fail closed.
+- Process-local grants cover one session, tool, exact input and exact policy;
+  use only fixed 5/15/30-minute durations; retain at most 8 pending and 64 grant
+  records; and support inspection, revocation, expiration, reset/eviction,
+  explicit session close, and Host-close revocation.
+- Existing one-shot exact-input callbacks remain compatible. Retry/recovery
+  enforce `fresh_only` inside Core even if a caller supplies a removed opt-in.
+- ToolRegistry rechecks policy after the approval wait. After asynchronous
+  Host project-grant preflight, a synchronous manager validator rechecks
+  one-shot/grant liveness, expiry, session ownership, exact digests, and close
+  state immediately before handler entry in the same JavaScript turn.
+- Host close is synchronous at the HTTP boundary, aborts pending authority, and
+  rolls back a newly created project grant if close wins its persistence
+  transaction. Delayed picker, resolve, preflight, and persistence tests prove
+  that no run/handler/authorization survives the winning close.
+- Independent read-only security review reproduced and verified fixes for Host
+  close TOCTOU, recovery grant replay, pending policy mutation, grant
+  revocation before/within preflight, static allow-to-deny mutation, and
+  project-grant commit rollback. Final verdict: no remaining P0/P1/P2 blocker.
+- Verification: focused 8 files / 162 tests; final Node 20.19.5 `./init.sh`
+  passed typecheck, 25 files / 348 deterministic offline tests, and FakeModel
+  demo; harness validation 100/100; `git diff --check` clean; generated GUI
+  asset diff empty.
+- Deferred scope remains renderer approval cards/accessibility/spoof testing,
+  layered global/project/user rule precedence, permanent deny, persistent
+  grants, Electron, external network, and live provider validation.
+
 ## GUI G2 + G3 Local Integration Evaluation — 2026-07-30
 
 - Status: complete on isolated branch
