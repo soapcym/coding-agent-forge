@@ -34,9 +34,20 @@ import {
 } from "./project-grants.js";
 
 const MAX_RETAINED_EVENTS = 500;
+const MAX_RETAINED_EVENT_BYTES = 2 * 1024 * 1024;
+const MAX_RETAINED_SESSIONS = 20;
+const MAX_RETAINED_RUN_RECORDS = 100;
 const MAX_ARCHIVED_SESSIONS = 50;
 const MAX_TERMINAL_EVENTS_PER_SESSION = 64;
 const MAX_ARCHIVED_EVIDENCE_BYTES = 256 * 1024;
+const RETRY_REVALIDATION_DIRECTIVE = [
+  "Retry safety requirement:",
+  "- Re-read and revalidate current workspace state before any side effect.",
+  "- Re-evaluate current tool permissions and obtain fresh approval.",
+  "- Do not replay prior tool calls or approvals.",
+  "",
+  "Original user task:",
+].join("\n");
 
 export type GuiSessionFactory = (
   canonicalWorkspace: string,
@@ -52,14 +63,35 @@ interface SessionRuntime {
   grantId: string;
   session: AgentSession;
   events: GuiEventEnvelope[];
+  createdAt: string;
+  lastActivityAt: string;
+  nextSequence: number;
+  pendingTask?: {
+    displayTask: string;
+    sourceRunId?: string;
+  };
+  runRecords: Map<
+    string,
+    {
+      task: string;
+      sourceRunId?: string;
+      terminal: boolean;
+      stopReason?: "completed" | "max_steps" | "failed" | "cancelled";
+    }
+  >;
+  toolStartedAt: Map<string, number>;
+  currentRunId?: string;
+  abortController?: AbortController;
+}
+
+interface ProjectRuntime {
+  sessions: Map<string, SessionRuntime>;
+  sessionOrder: string[];
   archivedEvidence: Array<{
     sessionId: string;
     terminalEvents: GuiEventEnvelope[];
   }>;
-  nextSequence: number;
-  pendingTask?: string;
-  currentRunId?: string;
-  abortController?: AbortController;
+  selectedSessionId?: string;
 }
 
 export interface LocalGuiCoreHostOptions {
@@ -87,7 +119,7 @@ export class GuiHostError extends Error {
  * revalidates the directory grant.
  */
 export class LocalGuiCoreHost {
-  private readonly runtimes = new Map<string, SessionRuntime>();
+  private readonly runtimes = new Map<string, ProjectRuntime>();
   private readonly sessionFactory: GuiSessionFactory;
   private selectedProjectId: string | undefined;
 
@@ -176,14 +208,20 @@ export class LocalGuiCoreHost {
         };
       case "create_session":
         return this.createSession(command.projectId, command.grantId);
+      case "select_session":
+        return this.selectSession(command);
       case "reset_session":
         return this.resetSession(command);
       case "submit_task":
         return this.submitTask(command);
       case "cancel_run":
         return this.cancelRun(command);
+      case "retry_task":
+        return this.retryTask(command);
       case "poll_events":
         return this.pollEvents(command);
+      case "sync_events":
+        return this.syncEvents(command);
     }
   }
 
@@ -207,11 +245,33 @@ export class LocalGuiCoreHost {
     }
     return {
       projects: valid.map((project) => {
-        const runtime = this.runtimes.get(project.projectId);
+        const projectRuntime = this.runtimes.get(project.projectId);
+        const selectedRuntime =
+          projectRuntime?.selectedSessionId === undefined
+            ? undefined
+            : projectRuntime.sessions.get(
+                projectRuntime.selectedSessionId,
+              );
+        const sessions = projectRuntime?.sessionOrder
+          .map((sessionId) => projectRuntime.sessions.get(sessionId))
+          .filter(
+            (runtime): runtime is SessionRuntime =>
+              runtime !== undefined,
+          )
+          .map(runtimeView);
         return {
           ...project,
           selected: project.projectId === this.selectedProjectId,
-          ...(runtime ? { session: runtimeView(runtime) } : {}),
+          ...(selectedRuntime
+            ? { session: runtimeView(selectedRuntime) }
+            : {}),
+          ...(sessions && sessions.length > 0 ? { sessions } : {}),
+          ...(projectRuntime?.selectedSessionId
+            ? {
+                selectedSessionId:
+                  projectRuntime.selectedSessionId,
+              }
+            : {}),
         };
       }),
       ...(this.selectedProjectId
@@ -225,28 +285,66 @@ export class LocalGuiCoreHost {
     grantId: string,
   ): Promise<GuiCoreResponseData> {
     const resolved = await this.resolveProject(projectId, grantId);
-    const existing = this.runtimes.get(projectId);
-    if (existing?.session.status === "running") {
+    const projectRuntime =
+      this.runtimes.get(projectId) ?? {
+        sessions: new Map<string, SessionRuntime>(),
+        sessionOrder: [],
+        archivedEvidence: [],
+      };
+    const selected =
+      projectRuntime.selectedSessionId === undefined
+        ? undefined
+        : projectRuntime.sessions.get(
+            projectRuntime.selectedSessionId,
+          );
+    if (selected?.session.status === "running") {
       throw new GuiHostError(
         "SESSION_BUSY",
         "Cannot create a session while the current session is running.",
       );
     }
+    if (selected) {
+      archiveRuntime(selected, projectRuntime.archivedEvidence);
+    }
     const runtime = this.buildRuntime(
       projectId,
       grantId,
       resolved.canonicalPath,
-      existing?.archivedEvidence ?? [],
     );
-    if (existing) {
-      archiveRuntime(existing, runtime.archivedEvidence);
-    }
-    this.runtimes.set(projectId, runtime);
+    projectRuntime.sessions.set(runtime.session.id, runtime);
+    projectRuntime.sessionOrder.push(runtime.session.id);
+    projectRuntime.selectedSessionId = runtime.session.id;
+    trimProjectSessions(projectRuntime);
+    this.runtimes.set(projectId, projectRuntime);
     this.selectedProjectId = projectId;
     return {
       kind: "session_created",
       projectId,
       session: runtimeView(runtime),
+    };
+  }
+
+  private async selectSession(
+    command: Extract<GuiCoreCommand, { command: "select_session" }>,
+  ): Promise<GuiCoreResponseData> {
+    await this.resolveProject(command.projectId, command.grantId);
+    const runtime = this.requireRuntime(
+      command.projectId,
+      command.grantId,
+      command.sessionId,
+    );
+    const projectRuntime = this.runtimes.get(command.projectId);
+    if (!projectRuntime) {
+      throw new GuiHostError(
+        "SESSION_NOT_FOUND",
+        "The requested session does not exist.",
+      );
+    }
+    projectRuntime.selectedSessionId = runtime.session.id;
+    return {
+      kind: "session_selected",
+      projectId: command.projectId,
+      sessionId: command.sessionId,
     };
   }
 
@@ -274,15 +372,23 @@ export class LocalGuiCoreHost {
         "Cannot reset a running session.",
       );
     }
-    const archivedEvidence = [...previous.archivedEvidence];
-    archiveRuntime(previous, archivedEvidence);
     const runtime = this.buildRuntime(
       command.projectId,
       command.grantId,
       resolved.canonicalPath,
-      archivedEvidence,
     );
-    this.runtimes.set(command.projectId, runtime);
+    const projectRuntime = this.runtimes.get(command.projectId);
+    if (!projectRuntime) {
+      throw new GuiHostError(
+        "SESSION_NOT_FOUND",
+        "The requested session does not exist.",
+      );
+    }
+    archiveRuntime(previous, projectRuntime.archivedEvidence);
+    projectRuntime.sessions.set(runtime.session.id, runtime);
+    projectRuntime.sessionOrder.push(runtime.session.id);
+    projectRuntime.selectedSessionId = runtime.session.id;
+    trimProjectSessions(projectRuntime);
     return {
       kind: "session_reset",
       projectId: command.projectId,
@@ -308,19 +414,111 @@ export class LocalGuiCoreHost {
       );
     }
 
+    const runId = this.startRun(runtime, command.task);
+    return {
+      kind: "task_accepted",
+      projectId: command.projectId,
+      sessionId: command.sessionId,
+      runId,
+    };
+  }
+
+  private async retryTask(
+    command: Extract<GuiCoreCommand, { command: "retry_task" }>,
+  ): Promise<GuiCoreResponseData> {
+    if (command.confirmed !== true) {
+      throw new GuiHostError(
+        "RETRY_NOT_ALLOWED",
+        "Retry requires explicit confirmation.",
+      );
+    }
+    await this.resolveProject(command.projectId, command.grantId);
+    const runtime = this.requireRuntime(
+      command.projectId,
+      command.grantId,
+      command.sessionId,
+    );
+    if (runtime.session.status === "running") {
+      throw new GuiHostError(
+        "SESSION_BUSY",
+        "Cannot retry while the session is running.",
+      );
+    }
+    const source = runtime.runRecords.get(command.sourceRunId);
+    if (!source) {
+      throw new GuiHostError(
+        "RUN_NOT_FOUND",
+        "The source run is not retained by this session.",
+      );
+    }
+    if (!source.terminal) {
+      throw new GuiHostError(
+        "RETRY_NOT_ALLOWED",
+        "Only a terminal run can be retried.",
+      );
+    }
+    if (source.stopReason === "completed") {
+      throw new GuiHostError(
+        "RETRY_NOT_ALLOWED",
+        "A completed run is not eligible for error retry.",
+      );
+    }
+    const recovery =
+      runtime.session.recoveryCandidate()?.sourceRunId ===
+      command.sourceRunId;
+    const runId = this.startRun(
+      runtime,
+      source.task,
+      command.sourceRunId,
+      recovery,
+    );
+    return {
+      kind: "task_retried",
+      projectId: command.projectId,
+      sessionId: command.sessionId,
+      sourceRunId: command.sourceRunId,
+      runId,
+      replaysToolCalls: false,
+      requiresRevalidation: true,
+      requiresFreshApproval: true,
+    };
+  }
+
+  private startRun(
+    runtime: SessionRuntime,
+    displayTask: string,
+    sourceRunId?: string,
+    recovery = false,
+  ): string {
     const controller = new AbortController();
     runtime.abortController = controller;
-    runtime.pendingTask = command.task;
-    const runPromise = runtime.session.run(command.task, {
-      signal: controller.signal,
-      approvalCallback: denyApproval,
-    });
+    runtime.pendingTask = {
+      displayTask,
+      ...(sourceRunId ? { sourceRunId } : {}),
+    };
+    const runPromise = recovery && sourceRunId
+      ? runtime.session.resume(displayTask, {
+          sourceRunId,
+          confirmed: true,
+          signal: controller.signal,
+          approvalCallback: denyApproval,
+        })
+      : runtime.session.run(
+          sourceRunId
+            ? `${RETRY_REVALIDATION_DIRECTIVE}\n${displayTask}`
+            : displayTask,
+          {
+            signal: controller.signal,
+            approvalCallback: denyApproval,
+          },
+        );
     const runId = runtime.currentRunId;
-    if (runId === undefined) {
+    if (runId === undefined || runId === sourceRunId) {
       controller.abort();
+      runtime.pendingTask = undefined;
       throw new GuiHostError(
         "HOST_INTERNAL_ERROR",
-        "The Core did not allocate a run identifier.",
+        "The Core did not allocate a fresh run identifier.",
       );
     }
     void runPromise
@@ -332,12 +530,7 @@ export class LocalGuiCoreHost {
           runtime.abortController = undefined;
         }
       });
-    return {
-      kind: "task_accepted",
-      projectId: command.projectId,
-      sessionId: command.sessionId,
-      runId,
-    };
+    return runId;
   }
 
   private async cancelRun(
@@ -405,6 +598,51 @@ export class LocalGuiCoreHost {
     };
   }
 
+  private async syncEvents(
+    command: Extract<GuiCoreCommand, { command: "sync_events" }>,
+  ): Promise<GuiCoreResponseData> {
+    await this.resolveProject(command.projectId, command.grantId);
+    const runtime = this.requireRuntime(
+      command.projectId,
+      command.grantId,
+      command.sessionId,
+    );
+    const retainedFirstSequence =
+      runtime.events[0]?.sequence ?? -1;
+    const latestSequence =
+      runtime.events.at(-1)?.sequence ?? -1;
+    const candidates =
+      command.beforeSequence === undefined
+        ? runtime.events
+        : runtime.events.filter(
+            (event) => event.sequence < command.beforeSequence!,
+          );
+    if (runtime.events.length > 0 && candidates.length === 0) {
+      throw new GuiHostError(
+        "EVENT_GAP",
+        "The requested history page is outside the retained stream.",
+      );
+    }
+    const events = candidates
+      .slice(-GUI_CORE_LIMITS.maxEventsPerPoll)
+      .map((event) => structuredClone(event));
+    const firstPageSequence = events[0]?.sequence;
+    return {
+      kind: "event_page",
+      projectId: command.projectId,
+      sessionId: command.sessionId,
+      events,
+      page: {
+        retainedFirstSequence,
+        latestSequence,
+        hasOlder:
+          firstPageSequence !== undefined &&
+          firstPageSequence > retainedFirstSequence,
+        historyComplete: retainedFirstSequence <= 0,
+      },
+    };
+  }
+
   private async resolveProject(projectId: string, grantId: string) {
     return this.options.grantStore.resolve(projectId, grantId);
   }
@@ -414,7 +652,9 @@ export class LocalGuiCoreHost {
     grantId: string,
     sessionId: string,
   ): SessionRuntime {
-    const runtime = this.runtimes.get(projectId);
+    const runtime = this.runtimes
+      .get(projectId)
+      ?.sessions.get(sessionId);
     if (
       runtime === undefined ||
       runtime.grantId !== grantId ||
@@ -432,7 +672,6 @@ export class LocalGuiCoreHost {
     projectId: string,
     grantId: string,
     canonicalWorkspace: string,
-    archivedEvidence: SessionRuntime["archivedEvidence"],
   ): SessionRuntime {
     let runtime: SessionRuntime;
     const session = this.sessionFactory(canonicalWorkspace, {
@@ -456,8 +695,11 @@ export class LocalGuiCoreHost {
       grantId,
       session,
       events: [],
-      archivedEvidence,
+      createdAt: new Date().toISOString(),
+      lastActivityAt: new Date().toISOString(),
       nextSequence: 0,
+      runRecords: new Map(),
+      toolStartedAt: new Map(),
     };
     session.subscribe((event) => {
       this.onAgentEvent(runtime, event);
@@ -474,6 +716,20 @@ export class LocalGuiCoreHost {
       const pendingTask = runtime.pendingTask;
       runtime.pendingTask = undefined;
       if (pendingTask !== undefined) {
+        runtime.runRecords.set(event.runId, {
+          task: pendingTask.displayTask,
+          ...(pendingTask.sourceRunId
+            ? { sourceRunId: pendingTask.sourceRunId }
+            : {}),
+          terminal: false,
+        });
+        while (runtime.runRecords.size > MAX_RETAINED_RUN_RECORDS) {
+          const oldestRunId = runtime.runRecords.keys().next().value;
+          if (typeof oldestRunId !== "string") {
+            break;
+          }
+          runtime.runRecords.delete(oldestRunId);
+        }
         this.appendEvent(runtime, {
           schemaVersion: GUI_CORE_SCHEMA_VERSION,
           sessionId: event.sessionId,
@@ -481,11 +737,34 @@ export class LocalGuiCoreHost {
           sequence: 0,
           timestamp: event.timestamp,
           type: "user_message",
-          text: pendingTask,
+          text: pendingTask.displayTask,
+          ...(pendingTask.sourceRunId
+            ? { retryOfRunId: pendingTask.sourceRunId }
+            : {}),
         });
       }
     }
-    this.appendEvent(runtime, projectAgentEvent(event));
+    if (event.type === "tool_requested") {
+      runtime.toolStartedAt.set(
+        `${event.runId}:${event.toolCallId}`,
+        Date.parse(event.timestamp),
+      );
+    }
+    const projected = projectAgentEvent(
+      event,
+      runtime.runRecords.get(event.runId)?.sourceRunId,
+      runtime.toolStartedAt.get(
+        event.type === "tool_result"
+          ? `${event.runId}:${event.toolCallId}`
+          : "",
+      ),
+    );
+    this.appendEvent(runtime, projected);
+    if (event.type === "tool_result") {
+      runtime.toolStartedAt.delete(
+        `${event.runId}:${event.toolCallId}`,
+      );
+    }
     if (
       event.type === "run_completed" ||
       event.type === "run_stopped" ||
@@ -493,6 +772,23 @@ export class LocalGuiCoreHost {
       event.type === "run_cancelled"
     ) {
       runtime.abortController = undefined;
+      const record = runtime.runRecords.get(event.runId);
+      if (record) {
+        record.terminal = true;
+        record.stopReason =
+          event.type === "run_completed"
+            ? "completed"
+            : event.type === "run_stopped"
+              ? "max_steps"
+              : event.type === "run_failed"
+                ? "failed"
+                : "cancelled";
+      }
+      for (const key of runtime.toolStartedAt.keys()) {
+        if (key.startsWith(`${event.runId}:`)) {
+          runtime.toolStartedAt.delete(key);
+        }
+      }
     }
   }
 
@@ -506,11 +802,13 @@ export class LocalGuiCoreHost {
     } as GuiEventEnvelope;
     runtime.nextSequence += 1;
     runtime.events.push(complete);
-    if (runtime.events.length > MAX_RETAINED_EVENTS) {
-      runtime.events.splice(
-        0,
-        runtime.events.length - MAX_RETAINED_EVENTS,
-      );
+    runtime.lastActivityAt = complete.timestamp;
+    while (
+      runtime.events.length > MAX_RETAINED_EVENTS ||
+      Buffer.byteLength(JSON.stringify(runtime.events), "utf8") >
+        MAX_RETAINED_EVENT_BYTES
+    ) {
+      runtime.events.shift();
     }
   }
 }
@@ -579,6 +877,16 @@ const denyApproval: ApprovalCallback = async (
 
 function runtimeView(runtime: SessionRuntime): GuiSession {
   const snapshot = runtime.session.snapshot();
+  const lastTerminal = [...runtime.events]
+    .reverse()
+    .find((event) =>
+      [
+        "run_completed",
+        "run_stopped",
+        "run_failed",
+        "run_cancelled",
+      ].includes(event.type),
+    );
   return {
     sessionId: snapshot.id,
     status: snapshot.status,
@@ -586,13 +894,21 @@ function runtimeView(runtime: SessionRuntime): GuiSession {
     ...(runtime.currentRunId
       ? { currentRunId: runtime.currentRunId }
       : {}),
+    createdAt: runtime.createdAt,
+    lastActivityAt: runtime.lastActivityAt,
+    ...(lastTerminal
+      ? { lastRun: terminalRunSummary(lastTerminal) }
+      : {}),
   };
 }
 
 function archiveRuntime(
   runtime: SessionRuntime,
-  target: SessionRuntime["archivedEvidence"],
+  target: ProjectRuntime["archivedEvidence"],
 ): void {
+  if (target.some((entry) => entry.sessionId === runtime.session.id)) {
+    return;
+  }
   target.push({
     sessionId: runtime.session.id,
     terminalEvents: runtime.events
@@ -616,7 +932,79 @@ function archiveRuntime(
   }
 }
 
-function projectAgentEvent(event: AgentEvent): GuiEventEnvelope {
+function trimProjectSessions(project: ProjectRuntime): void {
+  while (project.sessionOrder.length > MAX_RETAINED_SESSIONS) {
+    const removable = project.sessionOrder.find(
+      (sessionId) =>
+        sessionId !== project.selectedSessionId &&
+        project.sessions.get(sessionId)?.session.status !== "running",
+    );
+    if (!removable) {
+      break;
+    }
+    project.sessions.delete(removable);
+    project.sessionOrder = project.sessionOrder.filter(
+      (sessionId) => sessionId !== removable,
+    );
+  }
+}
+
+function terminalRunSummary(
+  event: GuiEventEnvelope,
+): NonNullable<GuiSession["lastRun"]> {
+  const evidence =
+    "evidence" in event && event.evidence
+      ? event.evidence
+      : evidenceFor(event.runId);
+  switch (event.type) {
+    case "run_completed":
+      return {
+        runId: event.runId,
+        state: "completed",
+        stopReason: "completed",
+        evidence,
+      };
+    case "run_stopped":
+      return {
+        runId: event.runId,
+        state: "interrupted",
+        stopReason: "max_steps",
+        evidence,
+      };
+    case "run_failed":
+      return {
+        runId: event.runId,
+        state: "failed",
+        stopReason: "failed",
+        errorCode: event.errorCode,
+        evidence,
+      };
+    case "run_cancelled":
+      return {
+        runId: event.runId,
+        state: "cancelled",
+        stopReason: "cancelled",
+        evidence,
+      };
+    default:
+      throw new Error("Expected a terminal GUI event.");
+  }
+}
+
+function evidenceFor(runId: string) {
+  return {
+    runRef: runId,
+    trajectoryStatus: "not_exposed" as const,
+    workspaceDiffStatus: "not_exposed" as const,
+    evidenceIncomplete: true,
+  };
+}
+
+function projectAgentEvent(
+  event: AgentEvent,
+  retryFromRunId?: string,
+  toolStartedAt?: number,
+): GuiEventEnvelope {
   const base = {
     schemaVersion: GUI_CORE_SCHEMA_VERSION,
     sessionId: event.sessionId,
@@ -625,9 +1013,57 @@ function projectAgentEvent(event: AgentEvent): GuiEventEnvelope {
     timestamp: event.timestamp,
   } as const;
   switch (event.type) {
+    case "run_started":
+      return {
+        ...base,
+        type: event.type,
+        contextMessageCount: event.contextMessageCount,
+        ...(event.recoveryFromRunId
+          ? { recoveryFromRunId: event.recoveryFromRunId }
+          : {}),
+        ...(retryFromRunId
+          ? { retryFromRunId }
+          : {}),
+      };
+    case "tool_requested":
+      return {
+        ...base,
+        type: event.type,
+        step: event.step,
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        summary: "工具请求已由 Core 接收。",
+      };
+    case "tool_result": {
+      const completedAt = Date.parse(event.timestamp);
+      const durationMs =
+        toolStartedAt === undefined ||
+        !Number.isFinite(completedAt) ||
+        !Number.isFinite(toolStartedAt)
+          ? undefined
+          : Math.max(
+              0,
+              Math.min(
+                Number.MAX_SAFE_INTEGER,
+                Math.round(completedAt - toolStartedAt),
+              ),
+            );
+      return {
+        ...base,
+        type: event.type,
+        step: event.step,
+        toolCallId: event.toolCallId,
+        toolName: event.toolName,
+        ok: event.ok,
+        ...(event.errorCode ? { errorCode: event.errorCode } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+        summary: event.ok
+          ? "工具已完成；完整输出未跨 renderer 边界。"
+          : `工具失败：${event.errorCode ?? "TOOL_ERROR"}`,
+      };
+    }
     case "model_responded":
-    case "run_completed":
-    case "run_stopped": {
+    {
       const { usage, ...rest } = event;
       return {
         ...base,
@@ -640,6 +1076,37 @@ function projectAgentEvent(event: AgentEvent): GuiEventEnvelope {
           : {}),
       } as GuiEventEnvelope;
     }
+    case "run_completed":
+    case "run_stopped": {
+      const { usage, ...rest } = event;
+      return {
+        ...base,
+        ...rest,
+        ...(usage.inputTokens !== undefined
+          ? { inputTokens: usage.inputTokens }
+          : {}),
+        ...(usage.outputTokens !== undefined
+          ? { outputTokens: usage.outputTokens }
+          : {}),
+        evidence: evidenceFor(event.runId),
+      } as GuiEventEnvelope;
+    }
+    case "run_failed":
+      return {
+        ...base,
+        type: event.type,
+        errorCode: event.errorCode,
+        stopReason: "failed",
+        evidence: evidenceFor(event.runId),
+      };
+    case "run_cancelled":
+      return {
+        ...base,
+        type: event.type,
+        steps: event.steps,
+        stopReason: "cancelled",
+        evidence: evidenceFor(event.runId),
+      };
     default: {
       const {
         sessionId: _sessionId,

@@ -107,6 +107,12 @@ export function responseMatchesCommand(
         data.kind === "session_created" &&
         data.projectId === command.projectId
       );
+    case "select_session":
+      return (
+        data.kind === "session_selected" &&
+        data.projectId === command.projectId &&
+        data.sessionId === command.sessionId
+      );
     case "reset_session":
       return (
         data.kind === "session_reset" &&
@@ -126,9 +132,24 @@ export function responseMatchesCommand(
         data.sessionId === command.sessionId &&
         data.runId === command.runId
       );
+    case "retry_task":
+      return (
+        data.kind === "task_retried" &&
+        data.projectId === command.projectId &&
+        data.sessionId === command.sessionId &&
+        data.sourceRunId === command.sourceRunId &&
+        data.runId !== command.sourceRunId &&
+        data.replaysToolCalls === false
+      );
     case "poll_events":
       return (
         data.kind === "events" &&
+        data.projectId === command.projectId &&
+        data.sessionId === command.sessionId
+      );
+    case "sync_events":
+      return (
+        data.kind === "event_page" &&
         data.projectId === command.projectId &&
         data.sessionId === command.sessionId
       );
