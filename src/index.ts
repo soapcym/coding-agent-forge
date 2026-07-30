@@ -265,6 +265,25 @@ export {
   GUI_REPLAY_PRESENTATION_VERSION,
   renderSessionCheckpointReplay,
 } from "./gui-replay/replay-view.js";
+export {
+  GUI_DISPLAY_PREFERENCES_MAX_BYTES,
+  GUI_DISPLAY_PREFERENCES_SCHEMA_VERSION,
+  decodeGuiDisplayPreferencesJson,
+  defaultGuiDisplayPreferences,
+  projectGuiDisplayPreferences,
+  resetGuiDisplayPreferences,
+  serializeGuiDisplayPreferences,
+} from "./gui-preferences/renderer-display-preferences.js";
+export type {
+  GuiDisplayPreferenceDecodeResult,
+  GuiDisplayPreferenceIssue,
+  GuiDisplayPreferenceIssueCode,
+  GuiDisplayPreferenceProjection,
+  GuiDisplayPreferencesV1,
+  GuiFontScalePreference,
+  GuiPanelLayoutPreference,
+  GuiThemePreference,
+} from "./gui-preferences/renderer-display-preferences.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";
