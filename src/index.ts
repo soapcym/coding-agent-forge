@@ -328,6 +328,26 @@ export {
   GuiCheckpointReplayTransportError,
   HttpGuiCheckpointReplayTransport,
 } from "./gui-replay/replay-transport.js";
+export {
+  applyGuiCheckpointReplayCatalog,
+  applyGuiCheckpointReplayOpen,
+  beginGuiCheckpointReplayCatalogList,
+  beginGuiCheckpointReplayOpen,
+  bindGuiCheckpointReplayBrowserState,
+  createGuiCheckpointReplayBrowserState,
+  failGuiCheckpointReplayOperation,
+  isGuiCheckpointReplayBrowserBusy,
+} from "./gui-replay/replay-browser-state.js";
+export type {
+  GuiCheckpointReplayBrowserErrorCode,
+  GuiCheckpointReplayBrowserState,
+  GuiCheckpointReplayBrowserStatus,
+  GuiCheckpointReplayOpenStart,
+  GuiCheckpointReplayOperationToken,
+} from "./gui-replay/replay-browser-state.js";
+export {
+  renderGuiCheckpointReplayBrowserPanel,
+} from "./gui-replay/replay-browser-view.js";
 export { gradeWorkspace } from "./evaluation/grader.js";
 export { AgentLoopEvaluationAdapter } from "./evaluation/agent-loop-adapter.js";
 export type { AgentLoopEvaluationAdapterOptions } from "./evaluation/agent-loop-adapter.js";

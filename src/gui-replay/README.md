@@ -33,12 +33,34 @@ are read as strict UTF-8 through a 520-KiB streaming cap, must echo the unique
 request ID, and then pass the contract decoder. Host error payloads contain a
 closed code only; user-visible messages are controlled locally.
 
-The transport is not imported by the browser application. The matching Host
-endpoint is a separate optional injection: it is loopback-only, uses the
-existing Host/Origin/JSON/HttpOnly capability-cookie/body-bound gates, and
-returns `STORE_UNAVAILABLE` when no Host-owned catalog exists. Transport unit
-tests still replace `fetch`; only Host integration tests open a local loopback
-socket.
+The transport is now imported by the browser application through a separate
+read-only state/view boundary. The matching Host endpoint remains an optional
+injection: it is loopback-only, uses the existing
+Host/Origin/JSON/HttpOnly capability-cookie/body-bound gates, and returns
+`STORE_UNAVAILABLE` when no Host-owned catalog exists. Transport unit tests
+replace `fetch`; only Host integration tests open a local loopback socket.
+
+`replay-browser-state.ts` keeps at most the selected project's replay evidence
+in memory, separate from `CoreGuiState`. Project switches and grant changes
+discard it. List/open responses require the current project/grant/generation;
+the full session/checkpoint/digest binding is reconstructed from the strictly
+decoded in-memory catalog, never from DOM attributes. Refresh immediately
+clears previously opened sensitive content, and stale concurrent responses are
+ignored.
+
+`replay-browser-view.ts` exposes only explicit user-triggered list/open
+controls. The DOM carries one opaque checkpoint ID for selection, while the
+digest and grant stay in memory. Opening requires a sensitive-content
+confirmation. The opened projection uses text nodes and fixed false capability
+attributes; it has no resume, delete, export, approval, send, model, tool, or
+workspace operation.
+
+The GUI build has an explicit browser-safe allowlist for replay contract,
+transport, browser state, and browser view. The older
+`renderSessionCheckpointReplay` module remains source-only and is excluded from
+the renderer build because its types belong to the Node-side persistence
+contract. The bundle retains no Node, persistence, provider, browser-storage,
+or Electron dependency.
 
 `renderSessionCheckpointReplay` produces inert `UiNode` data for:
 
