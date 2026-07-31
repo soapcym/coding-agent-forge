@@ -1,5 +1,35 @@
 # Session Handoff
 
+## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
+
+- Local foundation branch `codex/gui-g6-electron-foundation` starts from main
+  `2ea1e82`. It adds secure Electron main/preload/renderer structure, four
+  sender-bound IPC routes, fixed Host-owned storage/directory picking, a strict
+  no-connect file CSP, deny-all navigation/download/permission handling, and
+  close/crash/startup-race Host draining.
+- Existing Core remains authoritative: IPC invokes `LocalGuiCoreHost.execute`,
+  `LocalWorkspaceInspector.execute`, renderer-only `executeGuiApproval`, or
+  read-only `executeCheckpointReplay`. Renderer has no Node/fs/env/shell/raw
+  IPC/path/export/download/resume API. Default runtime remains local FakeModel
+  and read-only tools.
+- Verification: Electron 1 file / 11 tests, combined GUI/Core 9 / 100,
+  independent post-fix safety 8 / 135, 33-file Electron foundation build scan,
+  final `./init.sh` 41 files / 491 tests plus FakeModel demo, deterministic GUI
+  assets, diff/JSON/harness 100/100 and protected roadmap hash. Review fixes
+  covered Session download denial, array-accessor IPC validation, and
+  startup/quit resource cleanup.
+- Do not claim a runnable/package G6 release yet: no local/cached Electron
+  runtime exists, so no Electron process, Playwright Electron E2E, installer or
+  clean-machine package smoke ran. Supplying a reviewed local Electron runtime
+  is the next material input. Signing/notarization/update/publish, external
+  network, live provider, Context/Resume, checkpoint writing, executable
+  resume, settings persistence, session deletion and export/download remain
+  blocked/unauthorized.
+- Before local-main integration, require the final reviewed G6 commit, clean
+  isolated tree, current main still at `2ea1e82`, and unchanged intentional
+  untracked `ACTIONS_0_TO_8_ROADMAP.md` SHA-256
+  `75075e2903ce38ba227f84fa079d713db1a052a35eb3801eace45741049e1590`.
+
 ## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
 
 - Local main reached `116fab9` with all 43 pre-audit delivery features marked

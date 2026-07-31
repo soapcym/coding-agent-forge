@@ -324,6 +324,7 @@ src/
 ├── context/        # Bounded read-only Repo Map and context selection
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
+├── electron/       # Minimal local desktop main/preload/IPC foundation
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
 ├── persistence/    # Isolated future-G5 checkpoint schema and read-only replay prework
@@ -731,3 +732,34 @@ controls, and an authoritative snapshot that omits a pending request withdraws
 its old buttons immediately. The default GUI Host still registers only read-only
 tools; ask/write behavior is exercised through deterministic offline injected
 tools rather than adding GUI write authority.
+
+## G6 secure Electron desktop foundation
+
+The first G6 slice reuses the same local FakeModel Host and browser renderer
+through a conservative Electron main/preload boundary. Main owns the native
+directory picker, private storage root, Local GUI Host, lifecycle, and four
+fixed IPC handlers. The sandboxed/context-isolated renderer receives only four
+invoke methods for Core, read-only Inspector, renderer-safe Approval, and
+read-only checkpoint replay. Existing strict versioned decoders and all
+Host/Core approval, grant, path, tool, and replay checks remain authoritative.
+
+The BrowserWindow disables Node integration, workers/subframes Node, DevTools,
+webviews and insecure content. A file-local CSP allows no network connections,
+frames, workers, forms, external media, or object loads. Main denies all
+navigation, new windows, downloads, webview attachment and permissions.
+Closing the window/app or losing the renderer closes the Host before exit,
+which cancels active work and does not auto-resume anything.
+
+Build and test this source-only foundation without starting Electron:
+
+```bash
+npm run build:electron-foundation
+npx --no-install vitest run tests/electron-foundation.test.ts
+```
+
+The repository and local npm cache do not currently contain an Electron
+runtime, so actual Electron launch/package smoke and Electron E2E remain a
+separate blocked G6 gate. The foundation does not fetch dependencies, load a
+live provider, create an installer, sign/notarize, update, publish, export,
+download, or invent Context/Resume authority. See
+[`src/electron/README.md`](src/electron/README.md).

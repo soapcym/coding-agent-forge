@@ -1,5 +1,42 @@
 # Session Progress Log
 
+## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
+
+- Explicit G6 authorization resumed the Roadmap from local main `2ea1e82` on
+  isolated branch `codex/gui-g6-electron-foundation`. The implementation is one
+  reviewable foundation slice; it does not mark packaging/release G6 complete.
+- Main owns a fixed private `userData/studyai/desktop-host` root, native
+  directory picker, the existing FakeModel Host/Inspector, one secure
+  BrowserWindow, lifecycle, and exactly four IPC routes. Renderer receives no
+  paths and only `core`, `inspector`, `approval`, and `replay` invoke methods.
+  Approval routes only through `executeGuiApproval`; replay remains read-only.
+- BrowserWindow disables Node in the renderer, workers and subframes,
+  DevTools, webviews, plugins, insecure content and drag navigation while
+  enabling context isolation, sandbox and web security. The Electron file CSP
+  has no connection/frame/worker/form/object/media authority. Main denies new
+  windows, navigation/redirect, webview attachment, downloads and all
+  permissions.
+- IPC accepts only the created renderer ID and plain bounded JSON data:
+  accessor/symbol/sparse/cyclic/ambiguous-number/depth/node and over-64-KiB
+  requests fail before Core. Channel-specific response caps run before the
+  renderer, followed by the existing exact response decoders.
+- Close/quit/crash/load failure/unresponsive removes IPC and drains Host before
+  exit. Startup/quit races close late resources without creating a window;
+  second instances only focus. Host close aborts active work, and restart never
+  auto-replays or executes recovery.
+- Review found and fixed the incorrectly placed download hook, array-index
+  accessor validation, and startup/quit late-resource race. Node 20.19.5 gates:
+  focused Electron 1 file / 11 tests; combined GUI/Core 9 / 100; independent
+  post-fix safety 8 / 135; Electron foundation build scanned 33 local-only
+  files; final `./init.sh` passed 41 files / 491 offline tests and FakeModel
+  demo. GUI assets, JSON, diff hygiene, harness 100/100 and protected roadmap
+  hash passed.
+- The repository and local npm cache contain no Electron runtime package.
+  Electron was not launched, and Electron Playwright/package/clean-machine
+  smoke, installer/sign/notarize/update/publish remain blocked. Context/Resume,
+  checkpoint writer, executable resume, shared settings persistence, session
+  delete, export/download, live provider and network also remain absent.
+
 ## GUI Roadmap Dependency / Authority Stop Audit — 2026-07-31
 
 - Status: terminal planning boundary reached after local main `116fab9`.

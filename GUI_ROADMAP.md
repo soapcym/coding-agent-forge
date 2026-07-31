@@ -900,7 +900,7 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 
 ## G6：Electron Desktop Packaging
 
-**状态：** 计划中
+**状态：** 最小安全 foundation 已实现；Electron runtime/package smoke 仍阻塞
 
 **目标：** 在 Web 原型和 Core contract 稳定后，将 GUI 封装为最小权限的 Electron 桌面应用，而不改变 Agent Core 业务行为。
 
@@ -953,6 +953,35 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 - **可并行：** 打包调研和最小空壳 spike 可在 Web 原型后期进行，但不得承载真实业务。
 - **必须等待：** 正式 IPC、session、approval、tool 和 resume 集成必须等共享 Core contract 稳定。
 - **不依赖 TUI 完成：** Electron 不需要 TUI renderer，但依赖与 TUI 相同的 Core 稳定度。
+
+### G6 最小安全 foundation 证据与保留边界
+
+- 当前隔离实现建立了 Electron runtime entry、secure BrowserWindow 配置、
+  sandboxed CommonJS preload、文件 renderer CSP，以及 Core、只读 Inspector、
+  renderer-safe Approval、只读 checkpoint replay 四个固定 IPC channel。renderer
+  继续使用已有严格 versioned transport/decoder；不存在 generic channel、事件订阅、
+  Node、filesystem、environment、shell、download 或 navigation API。
+- main 从 Electron `userData` 派生固定私有 Host storage root，并只通过 native
+  directory dialog 把绝对路径交给 Host grant store。renderer payload 不能选择或
+  获得 renderer/preload/storage/project path。IPC 绑定唯一 webContents sender，
+  对 JSON shape、getter/symbol/sparse/cycle、深度/节点、64 KiB request 和各通道
+  response bytes 做额外限界，再进入现有 Core decoder。
+- 窗口关闭、app quit、renderer crash/load failure/unresponsive 都先移除 IPC 并
+  close Host；活动工作由 Host abort，审批/grant 继续按 Core fail-closed 关闭。
+  第二实例只聚焦现有窗口；renderer failure 不自动 replay/resume。
+- Node 20.19.5 的针对性门禁使用 structural Electron fakes 与真实本地
+  FakeModel Host，验证 project → session → task → terminal 的 IPC 闭环、路径
+  不跨 renderer、安全 window/CSP、navigation/permission deny、异常 payload、
+  response cap、GUI-only approval allowlist 和关闭/崩溃语义。foundation build
+  编译本地 main/Core graph 并扫描 source map、外部 URL、provider、environment
+  与 child-process 内容。
+- 当前仓库与本机 npm 离线 cache 没有 Electron runtime package；因此未启动
+  Electron、未运行 Electron Playwright、未制作安装包，也不能声称 G6 完整验收
+  或 clean-machine package smoke。需要未来获得可审查的本地 Electron runtime
+  后再完成这些门禁。
+- Context/Resume、checkpoint writer、executable cross-process resume、shared
+  settings persistence、session delete、export/download 仍按既有 blocker 保留；
+  同时没有 live MiniMax、外网、自动更新、签名、notarization 或发布。
 
 ---
 
