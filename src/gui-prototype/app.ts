@@ -152,7 +152,9 @@ function render(focusKey?: string): void {
     const target = Array.from(
       root?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [],
     ).find((element) => element.dataset.focusKey === focusKey);
-    target?.focus();
+    if (target && target !== target.ownerDocument.activeElement) {
+      target.focus();
+    }
   }
 }
 

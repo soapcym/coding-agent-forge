@@ -1563,3 +1563,27 @@ Integrate only after a clean-main check and repeat the same offline gates in an
 isolated integration worktree. If they remain green, fast-forward local `main`
 to the audited integration commit and create a clearly non-release, ad-hoc
 signed debug package from `runtime-debug-main` only.
+
+## GUI Session Draft Render Stability — 2026-07-31
+
+- Root cause: `mountGuiView` replaced the complete renderer tree on every
+  textarea input and every 300-ms Core poll. This invalidated the active
+  textarea and current timeline scroll container even when no event changed.
+  The reducer already retained the draft; the defect was DOM identity loss.
+- Repair: a provider-neutral keyed DOM reconciler preserves the exact project
+  composer and selected-session timeline nodes, changes only safe attributes
+  and `textContent`, leaves an unchanged textarea value/selection untouched,
+  and avoids redundant focus calls. No `innerHTML` or new capability exists.
+- Empty-session copy now follows the selected session provider and includes the
+  MiniMax fee warning only for live mode.
+- Deterministic regression covers textarea/timeline identity, focus, selection,
+  draft, scroll position and both provider labels. The real offline Electron
+  smoke now enters the task through actual GUI controls, waits 900 ms across
+  at least three polls, and requires `uiDraftStable=true` before submitting the
+  FakeModel task.
+- Verified on Node 20.19.5: focused 6 files / 62 tests; `./init.sh` 53 files /
+  560 tests plus typecheck/FakeModel demo; Electron foundation 44 trusted / 35
+  renderer-boundary scans; production-entry Renderer startup; six-method
+  offline Electron E2E with `uiDraftStable=true`.
+- No live request, renderer authority expansion, credential output, push,
+  publication, notarization or auto-update occurred.

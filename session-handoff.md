@@ -1304,3 +1304,21 @@ git diff --check
 The production-entry gate may initialize Host configuration but submits no task;
 the runtime gate is strictly FakeModel. Never use the live entry for automated
 package smoke.
+
+## GUI Draft Stability Handoff — 2026-07-31
+
+- Branch `codex/gui-draft-stability-fix` is based on local main `a77a4d6`.
+- `src/gui-prototype/dom-renderer.ts` now reconciles same-tag keyed nodes instead
+  of replacing the owned renderer tree. Keep composer keys project-bound and
+  timeline keys exact-session-bound; never key by user text.
+- `src/gui-prototype/app.ts` no longer refocuses an already active control.
+- `src/gui-prototype/core-view.ts` gives the composer/timeline stable keys and
+  renders provider-accurate empty-session copy.
+- `tests/gui-dom-renderer.test.ts` is the deterministic identity/focus/draft/
+  selection/scroll regression. The Electron FakeModel smoke exercises the real
+  buttons and textarea and requires `uiDraftStable=true` after 900 ms.
+- Final feature-worktree gates: typecheck; 53 files / 560 tests; FakeModel demo;
+  44/35 Electron boundary scan; production entry startup; offline Electron
+  43.2.0 E2E with six methods and `uiDraftStable=true`.
+- Re-run the standard and both Electron gates after integration. Live package
+  smoke must inspect input/focus only and must never submit a task.

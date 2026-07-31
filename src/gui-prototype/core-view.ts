@@ -702,7 +702,10 @@ function timelinePanel(
   const chatCards = chatCardsFor(visible);
   const context = contextSummary(session.events);
   return node("div", {
-    attrs: { class: "timeline-scroll" },
+    attrs: {
+      class: "timeline-scroll",
+      "data-render-key": `timeline-${session.sessionId}`,
+    },
     children: [
       streamBanner(session),
       ...(approvals
@@ -723,7 +726,12 @@ function timelinePanel(
                   attrs: { class: "empty-state" },
                   children: [
                     node("h3", { text: "还没有 Core event" }),
-                    node("p", { text: "输入任务以运行离线 FakeModel。" }),
+                    node("p", {
+                      text:
+                        session.providerMode === "minimax_live"
+                          ? "输入任务以运行 MiniMax live；真实请求可能产生费用。"
+                          : "输入任务以运行离线 FakeModel。",
+                    }),
                   ],
                 }),
               ],
@@ -1272,7 +1280,10 @@ function cardAttrs(
 
 function composer(project: CoreProjectState, active: boolean): UiNode {
   return node("footer", {
-    attrs: { class: "composer-wrap" },
+    attrs: {
+      class: "composer-wrap",
+      "data-render-key": `composer-${project.projectId}`,
+    },
     children: [
       node("form", {
         attrs: { class: "composer", "data-role": "composer" },

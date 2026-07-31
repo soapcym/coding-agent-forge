@@ -114,10 +114,80 @@ try {
         const bridgeKeys = bridge ? Object.keys(bridge).sort() : [];
         const invokeCore = (requestId, command) =>
           bridge.core({ schemaVersion: 1, requestId, ...command });
-        const grant = await invokeCore("runtime-grant", {
-          command: "request_project_grant"
-        });
-        const project = grant.data.project;
+        const waitFor = async (read, label) => {
+          for (let attempt = 0; attempt < 100; attempt += 1) {
+            const value = await read(attempt);
+            if (value) return value;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+          }
+          throw new Error(\`Timed out waiting for \${label}.\`);
+        };
+        const addProject = await waitFor(
+          () =>
+            document.querySelector(
+              '[data-action="request-add-directory"]'
+            ),
+          "project button"
+        );
+        addProject.click();
+        const newSession = await waitFor(
+          () => document.querySelector('[data-action="request-new-session"]'),
+          "new session button"
+        );
+        newSession.click();
+        const textarea = await waitFor(
+          () => {
+            const candidate = document.querySelector(
+              'textarea[data-role="task-input"]'
+            );
+            return candidate && !candidate.disabled ? candidate : undefined;
+          },
+          "enabled task textarea"
+        );
+        const timeline = document.querySelector(
+          '[data-render-key^="timeline-"]'
+        );
+        textarea.focus();
+        textarea.value = "完成 Electron 离线 FakeModel smoke";
+        textarea.selectionStart = 3;
+        textarea.selectionEnd = 8;
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        const send = document.querySelector('[data-focus-key="send"]');
+        const uiDraftStable =
+          document.querySelector('textarea[data-role="task-input"]') ===
+            textarea &&
+          document.querySelector('[data-render-key^="timeline-"]') ===
+            timeline &&
+          document.activeElement === textarea &&
+          textarea.value === "完成 Electron 离线 FakeModel smoke" &&
+          textarea.selectionStart === 3 &&
+          textarea.selectionEnd === 8 &&
+          send &&
+          !send.disabled;
+        if (!uiDraftStable) {
+          throw new Error("GUI draft lost identity, focus, or value during poll.");
+        }
+        send.click();
+        const snapshot = await waitFor(
+          async (attempt) => {
+            const response = await invokeCore(
+              \`runtime-snapshot-\${attempt}\`,
+              {
+                command: "get_snapshot"
+              }
+            );
+            const selected = response.data?.snapshot?.projects?.find(
+              (candidate) => candidate.selected
+            );
+            return selected?.session ? response : undefined;
+          },
+          "selected project session"
+        );
+        const project = snapshot.data.snapshot.projects.find(
+          (candidate) => candidate.selected
+        );
+        const sessionId = project.session.sessionId;
         const contextSettings = await bridge.contextResume({
           schemaVersion: 1,
           requestId: "runtime-context-settings",
@@ -133,19 +203,6 @@ try {
         const forgedPath = await invokeCore("runtime-forged-path", {
           command: "get_snapshot",
           path: "/renderer/must/not/select"
-        });
-        const session = await invokeCore("runtime-session", {
-          command: "create_session",
-          projectId: project.projectId,
-          grantId: project.grantId
-        });
-        const sessionId = session.data.session.sessionId;
-        const submitted = await invokeCore("runtime-task", {
-          command: "submit_task",
-          projectId: project.projectId,
-          grantId: project.grantId,
-          sessionId,
-          task: "完成 Electron 离线 FakeModel smoke"
         });
         const forbiddenApproval = await bridge.approval({
           schemaVersion: 2,
@@ -171,6 +228,10 @@ try {
           }
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
+        const runId = events.find(
+          (event) => event.type === "run_started"
+        )?.runId;
+        if (!runId) throw new Error("GUI submission did not create a run.");
         const preparedExport = await bridge.localExport({
           schemaVersion: 1,
           requestId: "runtime-export-prepare",
@@ -178,7 +239,7 @@ try {
           projectId: project.projectId,
           grantId: project.grantId,
           sessionId,
-          runId: submitted.data.runId,
+          runId,
           format: "json"
         });
         const exportProjection = preparedExport.data?.projection;
@@ -189,7 +250,7 @@ try {
           projectId: project.projectId,
           grantId: project.grantId,
           sessionId,
-          runId: submitted.data.runId,
+          runId,
           intentId: exportProjection.intentId,
           exportDigest: exportProjection.exportDigest,
           decision: "approve",
@@ -206,11 +267,12 @@ try {
           protocol: location.protocol,
           csp,
           windowOpenDenied: window.open("about:blank") === null,
-          grantJson: JSON.stringify(grant),
+          grantJson: JSON.stringify(snapshot),
+          uiDraftStable,
           contextSettingsKind: contextSettings.data?.kind,
           recoveryCandidatesKind: recoveryCandidates.data?.kind,
           forgedPathCode: forgedPath.error?.code,
-          submittedKind: submitted.data?.kind,
+          submittedKind: runId ? "task_accepted" : "missing",
           forbiddenApprovalCode: forbiddenApproval.error?.code,
           preparedExportStatus: exportProjection?.status,
           completedExportStatus:
@@ -242,6 +304,7 @@ try {
     nodeType: "undefined",
     requireType: "undefined",
     protocol: "file:",
+    uiDraftStable: true,
     forgedPathCode: "INVALID_REQUEST",
     contextSettingsKind: "shared_settings",
     recoveryCandidatesKind: "recovery_candidates",
@@ -293,6 +356,7 @@ try {
     arch: process.arch,
     bridgeMethods: result.bridgeKeys.length,
     fakeModelTerminal: result.terminal,
+    uiDraftStable: result.uiDraftStable,
     rendererNode: result.nodeType,
     rendererRequire: result.requireType,
     networkCsp: "none",
