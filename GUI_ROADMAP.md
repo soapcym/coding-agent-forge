@@ -831,16 +831,39 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
   business schema/migration/concurrent write、Core-owned session delete 与
   executable cross-process resume 推迟到未来 Context/Resume Core。GUI 不能自行
   发明第二份 session/settings authority 或把 read-only replay 升级为 resume。
-- export 仍缺 Core-owned allowed fields、redaction guarantee、size bound 与用户
-  可见 file/download side-effect 决策；当前不应以 renderer serializer 或下载
-  按钮代替缺失的产品/安全契约。
+- 后续独立授权已补齐 export 的 Core-owned allowed fields、显式 pattern
+  redaction、size/count bound、canonical Markdown/JSON 和 Host-only local file
+  side-effect foundation；它仍未接 renderer/native adapter/IPC，也不能以
+  renderer serializer 或 download 按钮替代 Host/Core authority。
 - G6 的任务本身是 Electron packaging，而当前执行授权明确禁止 Electron；
   G7 又以 G6 全部通过为前置，并包含 package/restart/recovery E2E。因此当前没有
   另一个已说明且获授权的 GUI implementation slice。
-- 可恢复工作需至少满足一项：未来 Context/Resume Core 已版本化并分配 Action；
-  export 获得单独产品/安全契约与副作用授权；或用户明确授权 G6 Electron。
-  在此之前保持 checkpoint replay 只读、display preference 仅 renderer memory，
-  且不新增 delete/export/resume/settings persistence。
+- 未来 Context/Resume Core 仍需版本化并分配 Action；export desktop 接线需要
+  独立 sender-bound transport/native picker/UX/E2E review；G6 package smoke
+  仍需可审查 Electron runtime。保持 checkpoint replay 只读、display
+  preference 仅 renderer memory，且不借 export 扩张 delete/resume/settings。
+
+### Secure local export foundation 证据与保留边界
+
+- Core schema-v1 只允许 canonical timestamp、opaque project/session/run、
+  closed status、bounded title/summary 和 request/response messages；不存在
+  path/template/raw checkpoint/tool/provider/approval/environment/execution 字段。
+  只生成 canonical sanitized Markdown/JSON，并固定 extension/media/suggested
+  name、512 KiB output cap、format-bound SHA-256 与 redaction counts。
+- Host prepare/confirm 是独立 exact schema-v1：trusted abortable picker 私下选择
+  matching `.md`/`.json`，每次 export 都要求 fresh five-minute exact project/
+  grant/session/run/digest confirmation，existing file 再要求 explicit overwrite。
+  renderer-safe audit 无 path/content/grant/raw authority。
+- mode-0600 same-directory temp 经 fsync 后，对新文件 no-clobber link，对明确覆盖
+  rename；commit 前复核 parent/destination，commit 后复核 temp inode/size/content
+  digest 并 fsync directory。commit uncertainty 使用独立错误且不自动重试。
+- 独立只读安全复核最终无 P0/P1/P2/P3；Node 20.19.5 focused 2 files / 16、
+  `./init.sh` 43 files / 507 tests + FakeModel demo、GUI/Electron-foundation
+  source-only builds 与 renderer/IPC/runtime zero-diff gates 通过。
+- 这仍不是 production desktop export：pattern redaction 不能证明所有自然语言
+  secret，Node pathname API 保留 hostile same-account final-syscall TOCTOU；
+  native picker 必须 honor AbortSignal，sender-bound desktop wiring/UX/E2E
+  仍需未来独立 review。
 
 ### 前置依赖
 

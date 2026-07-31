@@ -1,5 +1,53 @@
 # Session Progress Log
 
+## Core / Host Secure Local Export Foundation — 2026-07-31
+
+- Explicit export authority resumed the Roadmap stop boundary on isolated
+  branch `codex/gui-secure-local-export-foundation` from local main `4ec449c`.
+  Core contract commit is `3e08976`; Host boundary commit is `abedb7c`.
+- Core schema-v1 has one exact `session_summary` allowlist: canonical timestamp,
+  opaque project/session/run references, closed status, bounded title/summary,
+  and at most 96 request/response messages. It has no path, arbitrary URL or
+  template, checkpoint, tool/provider/approval/environment, raw metadata, or
+  execution field. Unknown versions/fields, accessors, symbols, sparse/huge
+  arrays, invalid Unicode, and all count/byte overflow fail closed.
+- Canonical Markdown and JSON are the only formats. Fixed render structure,
+  extension/media/suggested name, 512-KiB output cap and a format-bound SHA-256
+  digest are deterministic. Explicit secret, relative/absolute path, URI,
+  email and control redaction counts are reported; Markdown additionally
+  escapes HTML and link/image syntax.
+- Host prepare is also exact schema-v1 and accepts no renderer destination.
+  A trusted abortable picker selects only matching `.md`/`.json` privately.
+  Each one-shot five-minute confirmation repeats exact project/grant/session/
+  run/digest binding; selection is serialized, pending/audit are bounded, and
+  existing output requires an explicit `overwrite: true`.
+- Writes use a same-directory mode-0600 temp, file fsync, atomic no-clobber
+  hard-link commit for new files or explicit-overwrite rename, precommit
+  parent/destination identity checks, committed temp inode/size/content-digest
+  verification and directory fsync. Commit uncertainty is distinct and never
+  silently retried. Renderer-safe audit projections contain no path, content,
+  grant or raw checkpoint/tool/provider/approval data.
+- Independent read-only review reproduced and verified fixes for count-before-
+  clone, concurrent picker/pending overflow, raw picker error/path leakage,
+  URI/home-path redaction, close-before/post-picker/confirm races, picker abort,
+  and postcommit identity/content checks; final review found no remaining
+  P0/P1/P2/P3.
+- Node 20.19.5 focused gate passed 2 files / 16 deterministic offline tests
+  using FakeModel-derived content. Final `./init.sh` passed typecheck, 43 files /
+  507 tests and FakeModel demo. One restricted-sandbox run denied three existing
+  loopback listeners with `EPERM`; the identical offline gate passed when that
+  sandbox boundary was removed. GUI and Electron-foundation source-only builds,
+  diff/shared renderer-IPC-runtime zero-diff, capability scan, JSON, and
+  harness 100/100 passed.
+- Honest residual boundaries: schema-v1 pattern sanitization cannot prove all
+  arbitrary natural-language secrets; Node pathname APIs cannot eliminate a
+  hostile same-account final-syscall TOCTOU despite identity/digest checks;
+  native save-picker adaptation, sender-bound prepare/confirm/audit transport,
+  UX and real desktop E2E remain separate review work.
+- No renderer/browser/IPC/preload/default runtime wiring, upload, network,
+  clipboard, external navigation, shell, Electron installer/sign/notarize/
+  update/publish, live provider, fetch, push, or remote mutation was added.
+
 ## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
 
 - Explicit G6 authorization resumed the Roadmap from local main `2ea1e82` on
