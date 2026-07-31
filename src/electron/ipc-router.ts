@@ -12,6 +12,7 @@ export const STUDYAI_DESKTOP_IPC_LIMITS = {
   maxApprovalResponseBytes: 128 * 1024,
   maxReplayResponseBytes: 520 * 1024,
   maxContextResumeResponseBytes: 600 * 1024,
+  maxLocalExportResponseBytes: 128 * 1024,
   maxDepth: 32,
   maxNodes: 20_000,
 } as const;
@@ -55,6 +56,13 @@ const ROUTES: readonly ChannelRoute[] = [
       STUDYAI_DESKTOP_IPC_LIMITS.maxContextResumeResponseBytes,
     execute: (resources, value) =>
       resources.host.executeContextResume(value),
+  },
+  {
+    channel: STUDYAI_DESKTOP_IPC_CHANNELS.localExport,
+    maxResponseBytes:
+      STUDYAI_DESKTOP_IPC_LIMITS.maxLocalExportResponseBytes,
+    execute: (resources, value) =>
+      resources.host.executeLocalExport(value),
   },
 ] as const;
 

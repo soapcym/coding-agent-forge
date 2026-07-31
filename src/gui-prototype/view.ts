@@ -24,6 +24,7 @@ export type UiTag =
   | "button"
   | "form"
   | "label"
+  | "input"
   | "textarea";
 
 export interface UiNode {

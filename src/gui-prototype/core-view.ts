@@ -17,6 +17,8 @@ import type { GuiCheckpointReplayBrowserState } from "../gui-replay/replay-brows
 import { renderGuiCheckpointReplayBrowserPanel } from "../gui-replay/replay-browser-view.js";
 import type { GuiContextResumeBrowserState } from "../gui-context/context-resume-browser-state.js";
 import { renderGuiContextResumePanel } from "../gui-context/context-resume-browser-view.js";
+import type { GuiLocalExportBrowserState } from "../gui-export/local-export-browser-state.js";
+import { renderGuiLocalExportPanel } from "../gui-export/local-export-browser-view.js";
 import {
   defaultGuiDisplayPreferences,
   projectGuiDisplayPreferences,
@@ -59,6 +61,7 @@ export function buildCoreGuiView(
   replay?: GuiCheckpointReplayBrowserState,
   displayPreferences?: GuiDisplayPreferencesV1,
   contextResume?: GuiContextResumeBrowserState,
+  localExport?: GuiLocalExportBrowserState,
 ): UiNode {
   const selected = selectedCoreProject(state);
   const preferences =
@@ -73,7 +76,7 @@ export function buildCoreGuiView(
       selected
         ? chatPanel(selected, state, approvals)
         : emptyChat(state),
-      inspectorPanel(selected, replay, contextResume),
+      inspectorPanel(selected, replay, contextResume, localExport),
     ],
   });
 }
@@ -82,6 +85,7 @@ function inspectorPanel(
   project: CoreProjectState | undefined,
   replay?: GuiCheckpointReplayBrowserState,
   contextResume?: GuiContextResumeBrowserState,
+  localExport?: GuiLocalExportBrowserState,
 ): UiNode {
   if (!project) {
     return node("aside", {
@@ -105,6 +109,9 @@ function inspectorPanel(
       ...(inspector?.busy ? { "aria-busy": "true" } : {}),
     },
     children: [
+      ...(localExport
+        ? [renderGuiLocalExportPanel(localExport)]
+        : []),
       ...(contextResume
         ? [
             renderGuiContextResumePanel(

@@ -111,7 +111,8 @@ async function handleRequest(
       url.pathname !== "/api/approval" &&
       url.pathname !== "/api/inspector" &&
       url.pathname !== "/api/checkpoint-replay" &&
-      url.pathname !== "/api/context-resume") ||
+      url.pathname !== "/api/context-resume" &&
+      url.pathname !== "/api/local-export") ||
     (url.pathname === "/api/inspector" && options.inspector === undefined)
   ) {
     sendJson(response, 404, { error: "not_found" });
@@ -150,6 +151,8 @@ async function handleRequest(
         ? await options.host.executeCheckpointReplay(parsed)
       : url.pathname === "/api/context-resume"
         ? await options.host.executeContextResume(parsed)
+      : url.pathname === "/api/local-export"
+        ? await options.host.executeLocalExport(parsed)
       : url.pathname === "/api/approval"
         ? await options.host.executeGuiApproval(parsed)
         : await options.host.execute(parsed),

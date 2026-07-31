@@ -84,6 +84,21 @@ import {
   HttpGuiContextResumeTransport,
 } from "../gui-context/context-resume-transport.js";
 import type { GuiSharedSettingsPatch } from "../gui-context/context-resume-browser-contract.js";
+import {
+  applyGuiLocalExportProjection,
+  beginGuiLocalExportOperation,
+  bindGuiLocalExportBrowserState,
+  failGuiLocalExportOperation,
+  isGuiLocalExportBusy,
+  resetGuiLocalExport,
+  setGuiLocalExportFormat,
+  setGuiLocalExportSensitiveConfirmation,
+  type GuiLocalExportBrowserState,
+} from "../gui-export/local-export-browser-state.js";
+import {
+  GuiLocalExportTransportError,
+  HttpGuiLocalExportTransport,
+} from "../gui-export/local-export-transport.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -104,11 +119,15 @@ const replayTransport = new HttpGuiCheckpointReplayTransport(
 const contextResumeTransport = new HttpGuiContextResumeTransport(
   desktopBridge?.contextResume,
 );
+const localExportTransport = new HttpGuiLocalExportTransport(
+  desktopBridge?.localExport,
+);
 const approvalsBySession =
   new Map<string, ApprovalRendererState>();
 const approvalRefreshGenerationBySession = new Map<string, number>();
 let replayState: GuiCheckpointReplayBrowserState | undefined;
 let contextResumeState: GuiContextResumeBrowserState | undefined;
+let localExportState: GuiLocalExportBrowserState | undefined;
 let displayPreferences = defaultGuiDisplayPreferences();
 let state: CoreGuiState = {
   projects: [],
@@ -125,6 +144,7 @@ function render(focusKey?: string): void {
       selectedReplayState(),
       displayPreferences,
       selectedContextResumeState(),
+      selectedLocalExportState(),
     ),
   );
   root?.removeAttribute("aria-busy");
@@ -134,6 +154,33 @@ function render(focusKey?: string): void {
     ).find((element) => element.dataset.focusKey === focusKey);
     target?.focus();
   }
+}
+
+function selectedLocalExportState():
+  | GuiLocalExportBrowserState
+  | undefined {
+  const project = selectedCoreProject(state);
+  const session = project ? selectedCoreSession(project) : undefined;
+  const runId = session?.lastRun?.runId;
+  if (
+    desktopBridge?.localExport === undefined ||
+    !project ||
+    !session ||
+    !runId
+  ) {
+    localExportState = undefined;
+    return undefined;
+  }
+  localExportState = bindGuiLocalExportBrowserState(
+    localExportState,
+    {
+      projectId: project.projectId,
+      grantId: project.grantId,
+      sessionId: session.sessionId,
+      runId,
+    },
+  );
+  return localExportState;
 }
 
 function selectedContextResumeState():
@@ -231,6 +278,108 @@ function pruneRendererStates(): void {
   ) {
     contextResumeState = undefined;
   }
+  if (
+    localExportState &&
+    !state.projects.some(
+      (project) =>
+        project.projectId ===
+          localExportState!.binding.projectId &&
+        project.grantId === localExportState!.binding.grantId,
+    )
+  ) {
+    localExportState = undefined;
+  }
+}
+
+async function prepareLocalExport(): Promise<void> {
+  const current = localExportState;
+  if (!current || isGuiLocalExportBusy(current)) return;
+  const started = beginGuiLocalExportOperation(
+    current,
+    "preparing",
+  );
+  localExportState = started.state;
+  render();
+  try {
+    const projection = await localExportTransport.prepare(
+      current.binding,
+      current.format,
+    );
+    if (localExportState) {
+      localExportState = applyGuiLocalExportProjection(
+        localExportState,
+        started.token,
+        projection,
+      );
+    }
+  } catch (error) {
+    if (localExportState) {
+      localExportState = failGuiLocalExportOperation(
+        localExportState,
+        started.token,
+        localExportErrorMessage(error),
+      );
+    }
+  }
+  render("local-export-prepare");
+}
+
+async function resolveLocalExport(
+  decision: "approve" | "deny",
+): Promise<void> {
+  const current = localExportState;
+  const projection = current?.projection;
+  if (
+    !current ||
+    !projection ||
+    current.status !== "awaiting_confirmation" ||
+    (decision === "approve" &&
+      !current.sensitiveContentConfirmed)
+  ) {
+    return;
+  }
+  const started = beginGuiLocalExportOperation(
+    current,
+    decision === "approve" ? "writing" : "denying",
+  );
+  localExportState = started.state;
+  render();
+  try {
+    const resolved = await localExportTransport.confirm(
+      current.binding,
+      projection,
+      decision,
+      {
+        overwrite:
+          decision === "approve" && projection.overwriteRequired,
+        sensitiveContentConfirmed:
+          decision === "approve" &&
+          current.sensitiveContentConfirmed,
+      },
+    );
+    if (localExportState) {
+      localExportState = applyGuiLocalExportProjection(
+        localExportState,
+        started.token,
+        resolved,
+      );
+    }
+  } catch (error) {
+    if (localExportState) {
+      localExportState = failGuiLocalExportOperation(
+        localExportState,
+        started.token,
+        localExportErrorMessage(error),
+      );
+    }
+  }
+  render("local-export-prepare");
+}
+
+function localExportErrorMessage(error: unknown): string {
+  return error instanceof GuiLocalExportTransportError
+    ? `${error.code}: ${error.message}`
+    : "本地安全导出失败。";
 }
 
 async function refreshSelectedApprovalState(): Promise<void> {
@@ -757,6 +906,19 @@ root.addEventListener("input", (event) => {
       target.value,
     );
     render("context-resume-instruction");
+    return;
+  }
+  if (
+    target instanceof HTMLInputElement &&
+    target.dataset.role ===
+      "local-export-sensitive-confirmation" &&
+    localExportState !== undefined
+  ) {
+    localExportState = setGuiLocalExportSensitiveConfirmation(
+      localExportState,
+      target.checked,
+    );
+    render();
   }
 });
 
@@ -829,6 +991,39 @@ root.addEventListener("click", (event) => {
   }
   const project = selectedCoreProject(state);
   if (!project) {
+    return;
+  }
+  if (action === "local-export-format") {
+    const format = button.dataset.exportFormat;
+    if (
+      localExportState &&
+      (format === "markdown" || format === "json")
+    ) {
+      localExportState = setGuiLocalExportFormat(
+        localExportState,
+        format,
+      );
+      render();
+    }
+    return;
+  }
+  if (action === "local-export-prepare") {
+    void prepareLocalExport();
+    return;
+  }
+  if (action === "local-export-confirm") {
+    void resolveLocalExport("approve");
+    return;
+  }
+  if (action === "local-export-deny") {
+    void resolveLocalExport("deny");
+    return;
+  }
+  if (action === "local-export-reset") {
+    if (localExportState) {
+      localExportState = resetGuiLocalExport(localExportState);
+      render("local-export-prepare");
+    }
     return;
   }
   if (action === "context-refresh") {

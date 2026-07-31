@@ -1,8 +1,8 @@
 # Secure Local Export Foundation
 
 This directory owns the schema and deterministic content transformation for
-local exports. It does not own a renderer control, IPC route, native dialog, or
-file path.
+local exports. Desktop product wiring is separately layered through
+`../gui-export`, `../gui-host/local-core-host.ts`, and the Electron boundary.
 
 ## Core schema-v1 boundary
 
@@ -84,20 +84,27 @@ against that stronger local adversary. Desktop integration must either retain
 this documented boundary or add a separately reviewed native fd-relative
 primitive; Core approval and renderer isolation do not erase it.
 
-## Deliberately deferred desktop integration
+## Desktop product wiring
 
-This foundation adds no browser or Electron route, preload method, renderer
-button/state, download handler, native save-dialog adapter, or default runtime
-composition. A later desktop change must independently:
+The desktop layer now derives a document only from the current terminal
+Host-owned run record and its bounded request/assistant event projection.
+System/tool/provider/approval/grant/checkpoint data has no source field.
+`desktop-main.ts` adapts Electron's native save dialog and races it against the
+Host close/cancel `AbortSignal`; the absolute path is returned only to
+`LocalSecureExportHost`. A fixed sender-bound IPC channel exposes only strict
+prepare/confirm responses.
 
-1. derive the document from current authoritative Core session data;
-2. implement a trusted native save picker without returning its path;
-   it must honor the supplied close/cancel `AbortSignal`;
-3. expose only strict prepare/confirm/audit projections through a fixed,
-   sender-bound transport;
-4. preserve fresh per-export confirmation and close/cancel races;
-5. add real Electron E2E only after the separately reviewed runtime is
-   available.
+Renderer UX selects Markdown or JSON, opens the native picker, shows only
+opaque digest/count/destination-state metadata, warns that pattern redaction
+cannot prove every natural-language secret, and requires an explicit checkbox
+before approve. Existing destinations additionally render an explicit
+overwrite action. Path, content, file name, grant, document, filesystem,
+download, and generic IPC authority remain absent from the bridge.
+
+Deterministic Host/contract/renderer tests and real disposable ad-hoc-signed
+Electron E2E cover the terminal binding, stale-run invalidation, strict
+confirmation, native-picker abort behavior, mode-0600 atomic write, and
+renderer projection boundary.
 
 Upload, network, clipboard, external navigation, shell execution, installers,
 signing, notarization, update, publishing, and live providers remain absent.

@@ -291,6 +291,7 @@ function fakeResources(overrides: {
   approval?: (value: unknown) => Promise<unknown>;
   replay?: (value: unknown) => Promise<unknown>;
   contextResume?: (value: unknown) => Promise<unknown>;
+  localExport?: (value: unknown) => Promise<unknown>;
   close?: () => Promise<void>;
 } = {}): LocalGuiHostResources {
   return {
@@ -305,6 +306,9 @@ function fakeResources(overrides: {
       executeContextResume:
         overrides.contextResume ??
         (async (value) => ({ route: "context-resume", value })),
+      executeLocalExport:
+        overrides.localExport ??
+        (async (value) => ({ route: "local-export", value })),
     },
     inspector: {
       execute:
@@ -426,7 +430,7 @@ describe("G6 Electron preload and renderer boundary", () => {
     ).not.toContain("electron-runtime-smoke-app");
   });
 
-  it("executes the actual preload as a frozen five-method invoke-only bridge", async () => {
+  it("executes the actual preload as a frozen six-method invoke-only bridge", async () => {
     const exposed = new Map<string, unknown>();
     const invoked: Array<{ channel: string; command: unknown }> = [];
     runInNewContext(
@@ -466,6 +470,7 @@ describe("G6 Electron preload and renderer boundary", () => {
       "contextResume",
       "core",
       "inspector",
+      "localExport",
       "replay",
     ]);
     expect(Object.isFrozen(bridge)).toBe(true);
@@ -474,6 +479,7 @@ describe("G6 Electron preload and renderer boundary", () => {
     await bridge.inspector!({ command: "open_workspace_inspector" });
     await bridge.replay!({ command: "list_checkpoint_sessions" });
     await bridge.contextResume!({ command: "get_shared_settings" });
+    await bridge.localExport!({ command: "prepare_session_export" });
     expect(invoked).toEqual([
       {
         channel: STUDYAI_DESKTOP_IPC_CHANNELS.core,
@@ -495,6 +501,10 @@ describe("G6 Electron preload and renderer boundary", () => {
         channel: STUDYAI_DESKTOP_IPC_CHANNELS.contextResume,
         command: { command: "get_shared_settings" },
       },
+      {
+        channel: STUDYAI_DESKTOP_IPC_CHANNELS.localExport,
+        command: { command: "prepare_session_export" },
+      },
     ]);
   });
 
@@ -504,6 +514,7 @@ describe("G6 Electron preload and renderer boundary", () => {
       contextResume: async () => undefined,
       core: async () => undefined,
       inspector: async () => undefined,
+      localExport: async () => undefined,
       replay: async () => undefined,
     };
     expect(
@@ -657,7 +668,7 @@ describe("G6 Electron preload and renderer boundary", () => {
 });
 
 describe("G6 Electron IPC router", () => {
-  it("registers only five exact routes and binds them to one renderer sender", async () => {
+  it("registers only six exact routes and binds them to one renderer sender", async () => {
     const ipcMain = new FakeIpcMain();
     const remove = registerStudyAiDesktopIpc(
       ipcMain,
@@ -692,6 +703,17 @@ describe("G6 Electron IPC router", () => {
         },
       ),
     ).resolves.toMatchObject({ route: "context-resume" });
+    await expect(
+      ipcMain.invoke(
+        STUDYAI_DESKTOP_IPC_CHANNELS.localExport,
+        41,
+        {
+          schemaVersion: 1,
+          requestId: "export",
+          command: "prepare_session_export",
+        },
+      ),
+    ).resolves.toMatchObject({ route: "local-export" });
     await expect(
       ipcMain.invoke(
         STUDYAI_DESKTOP_IPC_CHANNELS.core,

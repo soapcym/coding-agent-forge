@@ -5,12 +5,14 @@ export const STUDYAI_DESKTOP_IPC_CHANNELS = {
     approval: "studyai:desktop:approval",
     replay: "studyai:desktop:checkpoint-replay",
     contextResume: "studyai:desktop:context-resume",
+    localExport: "studyai:desktop:local-export",
 };
 const BRIDGE_KEYS = [
     "approval",
     "core",
     "contextResume",
     "inspector",
+    "localExport",
     "replay",
 ];
 export function resolveStudyAiDesktopBridge(globalValue) {

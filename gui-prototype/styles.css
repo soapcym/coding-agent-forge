@@ -200,12 +200,31 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--line);
 }
 
-.context-resume-panel {
+.context-resume-panel,
+.local-export-panel {
   display: grid;
   gap: 12px;
   margin: -2px -2px 22px;
   padding: 2px 2px 20px;
   border-bottom: 1px solid var(--line);
+}
+
+.local-export-confirmation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 9px 11px;
+  color: #654b1d;
+  background: #fff6df;
+  border: 1px solid #ead6a9;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.local-export-confirmation input {
+  margin-top: 3px;
 }
 
 .context-settings,

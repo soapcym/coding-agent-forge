@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +38,11 @@ const temporaryRoot = await mkdtemp(
 );
 const userDataDirectory = join(temporaryRoot, "user-data");
 const projectDirectory = join(temporaryRoot, "project");
+const exportDirectory = join(temporaryRoot, "exports");
+const exportPath = join(exportDirectory, "session.json");
 await mkdir(userDataDirectory, { recursive: true, mode: 0o700 });
 await mkdir(projectDirectory, { recursive: true, mode: 0o700 });
+await mkdir(exportDirectory, { recursive: true, mode: 0o700 });
 app.setPath("userData", userDataDirectory);
 process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP paths-ready\n");
 
@@ -85,6 +95,9 @@ try {
           storageDirectory,
           directoryPicker: {
             pickDirectory: async () => projectDirectory,
+          },
+          exportFilePicker: {
+            pickExportFile: async () => exportPath,
           },
         }),
     },
@@ -158,6 +171,31 @@ try {
           }
           await new Promise((resolve) => setTimeout(resolve, 25));
         }
+        const preparedExport = await bridge.localExport({
+          schemaVersion: 1,
+          requestId: "runtime-export-prepare",
+          command: "prepare_session_export",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          sessionId,
+          runId: submitted.data.runId,
+          format: "json"
+        });
+        const exportProjection = preparedExport.data?.projection;
+        const completedExport = await bridge.localExport({
+          schemaVersion: 1,
+          requestId: "runtime-export-confirm",
+          command: "confirm_session_export",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          sessionId,
+          runId: submitted.data.runId,
+          intentId: exportProjection.intentId,
+          exportDigest: exportProjection.exportDigest,
+          decision: "approve",
+          overwrite: false,
+          sensitiveContentConfirmed: true
+        });
         const csp = document.querySelector(
           'meta[http-equiv="Content-Security-Policy"]'
         )?.content ?? "";
@@ -174,6 +212,13 @@ try {
           forgedPathCode: forgedPath.error?.code,
           submittedKind: submitted.data?.kind,
           forbiddenApprovalCode: forbiddenApproval.error?.code,
+          preparedExportStatus: exportProjection?.status,
+          completedExportStatus:
+            completedExport.data?.projection?.status,
+          exportProjectionJson: JSON.stringify([
+            preparedExport,
+            completedExport
+          ]),
           terminal: events.some((event) => event.type === "run_completed"),
           assistantText: events.find(
             (event) => event.type === "assistant_text"
@@ -186,7 +231,14 @@ try {
   process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP renderer-verified\n");
 
   const expected = {
-    bridgeKeys: ["approval", "contextResume", "core", "inspector", "replay"],
+    bridgeKeys: [
+      "approval",
+      "contextResume",
+      "core",
+      "inspector",
+      "localExport",
+      "replay"
+    ],
     nodeType: "undefined",
     requireType: "undefined",
     protocol: "file:",
@@ -195,6 +247,8 @@ try {
     recoveryCandidatesKind: "recovery_candidates",
     submittedKind: "task_accepted",
     forbiddenApprovalCode: "UNKNOWN_COMMAND",
+    preparedExportStatus: "approval_required",
+    completedExportStatus: "written",
     terminal: true,
     assistantText: "FakeModel 已完成本地 GUI 任务。",
   };
@@ -211,6 +265,23 @@ try {
   ) {
     throw new Error("Electron renderer security boundary assertion failed.");
   }
+  if (
+    result.exportProjectionJson.includes(exportPath) ||
+    result.exportProjectionJson.includes(
+      "FakeModel 已完成本地 GUI 任务。"
+    )
+  ) {
+    throw new Error("Electron export projection leaked private authority.");
+  }
+  const exportedContent = await readFile(exportPath, "utf8");
+  const exportedFile = await stat(exportPath);
+  if (
+    !exportedContent.includes("FakeModel 已完成本地 GUI 任务。") ||
+    exportedContent.includes(projectDirectory) ||
+    (exportedFile.mode & 0o7777) !== 0o600
+  ) {
+    throw new Error("Electron secure local export write assertion failed.");
+  }
   await controller.shutdown(0);
   await exitRequested;
   process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP host-closed\n");
@@ -226,6 +297,7 @@ try {
     rendererRequire: result.requireType,
     networkCsp: "none",
     navigationDenied: result.windowOpenDenied,
+    secureLocalExport: true,
   };
   const resultPath = process.env.STUDYAI_ELECTRON_SMOKE_RESULT;
   if (resultPath !== join(tmpdir(), "electron-smoke-result.json")) {
