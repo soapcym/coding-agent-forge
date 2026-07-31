@@ -65,6 +65,25 @@ import {
   defaultGuiDisplayPreferences,
   resetGuiDisplayPreferences,
 } from "../gui-preferences/renderer-display-preferences.js";
+import {
+  applyGuiContextResumeCompleted,
+  applyGuiContextResumeLoad,
+  applyGuiContextResumeSettings,
+  applyGuiContextSessionDeleted,
+  beginGuiContextResumeOperation,
+  bindGuiContextResumeBrowserState,
+  failGuiContextResumeOperation,
+  isGuiContextResumeBusy,
+  selectGuiRecoveryCandidate,
+  selectedGuiRecoveryCandidate,
+  updateGuiRecoveryInstruction,
+  type GuiContextResumeBrowserState,
+} from "../gui-context/context-resume-browser-state.js";
+import {
+  GuiContextResumeTransportError,
+  HttpGuiContextResumeTransport,
+} from "../gui-context/context-resume-transport.js";
+import type { GuiSharedSettingsPatch } from "../gui-context/context-resume-browser-contract.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -82,10 +101,14 @@ const approvalTransport = new HttpGuiApprovalTransport(
 const replayTransport = new HttpGuiCheckpointReplayTransport(
   desktopBridge?.replay,
 );
+const contextResumeTransport = new HttpGuiContextResumeTransport(
+  desktopBridge?.contextResume,
+);
 const approvalsBySession =
   new Map<string, ApprovalRendererState>();
 const approvalRefreshGenerationBySession = new Map<string, number>();
 let replayState: GuiCheckpointReplayBrowserState | undefined;
+let contextResumeState: GuiContextResumeBrowserState | undefined;
 let displayPreferences = defaultGuiDisplayPreferences();
 let state: CoreGuiState = {
   projects: [],
@@ -101,6 +124,7 @@ function render(focusKey?: string): void {
       selectedApprovalState(),
       selectedReplayState(),
       displayPreferences,
+      selectedContextResumeState(),
     ),
   );
   root?.removeAttribute("aria-busy");
@@ -110,6 +134,24 @@ function render(focusKey?: string): void {
     ).find((element) => element.dataset.focusKey === focusKey);
     target?.focus();
   }
+}
+
+function selectedContextResumeState():
+  | GuiContextResumeBrowserState
+  | undefined {
+  const project = selectedCoreProject(state);
+  if (!project) {
+    contextResumeState = undefined;
+    return undefined;
+  }
+  contextResumeState = bindGuiContextResumeBrowserState(
+    contextResumeState,
+    {
+      projectId: project.projectId,
+      grantId: project.grantId,
+    },
+  );
+  return contextResumeState;
 }
 
 function selectedReplayState():
@@ -177,6 +219,17 @@ function pruneRendererStates(): void {
     )
   ) {
     replayState = undefined;
+  }
+  if (
+    contextResumeState &&
+    !state.projects.some(
+      (project) =>
+        project.projectId ===
+          contextResumeState!.project.projectId &&
+        project.grantId === contextResumeState!.project.grantId,
+    )
+  ) {
+    contextResumeState = undefined;
   }
 }
 
@@ -247,6 +300,208 @@ async function refreshSelectedApprovalStateSafely(): Promise<void> {
       ),
     );
   }
+}
+
+async function refreshContextResume(
+  project: CoreProjectState,
+): Promise<void> {
+  const current = contextResumeState;
+  if (
+    current === undefined ||
+    current.project.projectId !== project.projectId ||
+    current.project.grantId !== project.grantId ||
+    isGuiContextResumeBusy(current)
+  ) {
+    return;
+  }
+  const started = beginGuiContextResumeOperation(
+    current,
+    "loading",
+  );
+  contextResumeState = started.state;
+  render();
+  try {
+    const [settings, candidates] = await Promise.all([
+      contextResumeTransport.getSettings(),
+      contextResumeTransport.listCandidates({
+        projectId: project.projectId,
+        grantId: project.grantId,
+      }),
+    ]);
+    if (contextResumeState) {
+      contextResumeState = applyGuiContextResumeLoad(
+        contextResumeState,
+        started.token,
+        settings,
+        candidates,
+      );
+    }
+  } catch (error) {
+    if (contextResumeState) {
+      contextResumeState = failGuiContextResumeOperation(
+        contextResumeState,
+        started.token,
+        contextResumeErrorMessage(error),
+      );
+    }
+  }
+  render("context-refresh");
+}
+
+async function updateContextSetting(
+  project: CoreProjectState,
+  patch: GuiSharedSettingsPatch,
+): Promise<void> {
+  const current = contextResumeState;
+  if (
+    current === undefined ||
+    current.project.projectId !== project.projectId ||
+    current.project.grantId !== project.grantId ||
+    current.settings === undefined ||
+    isGuiContextResumeBusy(current)
+  ) {
+    return;
+  }
+  const started = beginGuiContextResumeOperation(
+    current,
+    "updating",
+  );
+  contextResumeState = started.state;
+  render();
+  try {
+    const settings = await contextResumeTransport.updateSettings(
+      current.settings.settings.revision,
+      patch,
+    );
+    if (contextResumeState) {
+      contextResumeState = applyGuiContextResumeSettings(
+        contextResumeState,
+        started.token,
+        settings,
+      );
+    }
+  } catch (error) {
+    if (contextResumeState) {
+      contextResumeState = failGuiContextResumeOperation(
+        contextResumeState,
+        started.token,
+        contextResumeErrorMessage(error),
+      );
+    }
+  }
+  render("context-refresh");
+}
+
+async function resumeContextCandidate(
+  project: CoreProjectState,
+  candidateId: string,
+): Promise<void> {
+  const current = contextResumeState;
+  const candidate = current
+    ? selectedGuiRecoveryCandidate(current)
+    : undefined;
+  if (
+    current === undefined ||
+    candidate === undefined ||
+    candidate.candidateId !== candidateId ||
+    current.project.projectId !== project.projectId ||
+    current.project.grantId !== project.grantId ||
+    current.instruction.trim().length === 0 ||
+    isGuiContextResumeBusy(current)
+  ) {
+    return;
+  }
+  const started = beginGuiContextResumeOperation(
+    current,
+    "resuming",
+  );
+  contextResumeState = started.state;
+  render();
+  try {
+    const result = await contextResumeTransport.resume(
+      {
+        projectId: project.projectId,
+        grantId: project.grantId,
+      },
+      candidate,
+      current.instruction,
+      true,
+    );
+    if (contextResumeState) {
+      contextResumeState = applyGuiContextResumeCompleted(
+        contextResumeState,
+        started.token,
+        candidate.candidateId,
+        result.runId,
+      );
+    }
+    await refreshSnapshot();
+    await syncSelectedSession();
+  } catch (error) {
+    if (contextResumeState) {
+      contextResumeState = failGuiContextResumeOperation(
+        contextResumeState,
+        started.token,
+        contextResumeErrorMessage(error),
+      );
+    }
+  }
+  render("context-refresh");
+}
+
+async function deleteContextSession(
+  project: CoreProjectState,
+  sessionId: string,
+): Promise<void> {
+  const current = contextResumeState;
+  if (
+    current === undefined ||
+    current.project.projectId !== project.projectId ||
+    current.project.grantId !== project.grantId ||
+    isGuiContextResumeBusy(current)
+  ) {
+    return;
+  }
+  const started = beginGuiContextResumeOperation(
+    current,
+    "deleting",
+  );
+  contextResumeState = started.state;
+  render();
+  try {
+    const result = await contextResumeTransport.deleteSession(
+      {
+        projectId: project.projectId,
+        grantId: project.grantId,
+      },
+      sessionId,
+      true,
+    );
+    if (contextResumeState) {
+      contextResumeState = applyGuiContextSessionDeleted(
+        contextResumeState,
+        started.token,
+        result.sessionId,
+      );
+    }
+    await refreshSnapshot();
+    await refreshReplayCatalog(project);
+  } catch (error) {
+    if (contextResumeState) {
+      contextResumeState = failGuiContextResumeOperation(
+        contextResumeState,
+        started.token,
+        contextResumeErrorMessage(error),
+      );
+    }
+  }
+  render("context-refresh");
+}
+
+function contextResumeErrorMessage(error: unknown): string {
+  return error instanceof GuiContextResumeTransportError
+    ? `${error.code}: ${error.message}`
+    : "本地 Context/Resume Core 操作失败。";
 }
 
 async function refreshSnapshot(): Promise<void> {
@@ -490,6 +745,18 @@ root.addEventListener("input", (event) => {
   ) {
     state = updateSelectedDraft(state, target.value);
     render("task-input");
+    return;
+  }
+  if (
+    target instanceof HTMLTextAreaElement &&
+    target.dataset.role === "context-resume-instruction" &&
+    contextResumeState !== undefined
+  ) {
+    contextResumeState = updateGuiRecoveryInstruction(
+      contextResumeState,
+      target.value,
+    );
+    render("context-resume-instruction");
   }
 });
 
@@ -562,6 +829,90 @@ root.addEventListener("click", (event) => {
   }
   const project = selectedCoreProject(state);
   if (!project) {
+    return;
+  }
+  if (action === "context-refresh") {
+    void refreshContextResume(project);
+    return;
+  }
+  if (action === "context-update-setting") {
+    const key = button.dataset.contextSettingKey;
+    const raw = button.dataset.contextSettingValue;
+    const value = raw === undefined ? Number.NaN : Number(raw);
+    if (
+      (key !== "contextMaxMessages" &&
+        key !== "contextMaxBytes") ||
+      !Number.isSafeInteger(value)
+    ) {
+      return;
+    }
+    void updateContextSetting(project, { [key]: value });
+    return;
+  }
+  if (action === "context-toggle-terminal-checkpoint") {
+    const value = button.dataset.contextSettingValue;
+    if (value !== "true" && value !== "false") return;
+    void updateContextSetting(project, {
+      checkpointOnTerminal: value === "true",
+    });
+    return;
+  }
+  if (action === "context-select-candidate") {
+    if (contextResumeState === undefined) return;
+    contextResumeState = selectGuiRecoveryCandidate(
+      contextResumeState,
+      button.dataset.contextCandidateId,
+    );
+    render("context-resume-instruction");
+    return;
+  }
+  if (action === "context-confirm-resume") {
+    const candidateId = button.dataset.contextCandidateId;
+    if (
+      !candidateId ||
+      !window.confirm(
+        "确认恢复？Core 将重新校验当前 workspace/grant，以新指令创建新 run，并要求 fresh approval；不会重放旧工具调用、旧审批或 provider state。",
+      )
+    ) {
+      return;
+    }
+    void resumeContextCandidate(project, candidateId);
+    return;
+  }
+  if (action === "context-delete-session") {
+    const candidateId = button.dataset.contextCandidateId;
+    const candidate = contextResumeState?.candidates.find(
+      (item) => item.candidateId === candidateId,
+    );
+    if (
+      !candidateId ||
+      !candidate ||
+      !window.confirm(
+        "永久删除该 session 的本地 Core checkpoints？这不会删除 renderer 显示偏好，且不能撤销。",
+      )
+    ) {
+      return;
+    }
+    void deleteContextSession(project, candidate.sessionId);
+    return;
+  }
+  if (action === "context-delete-saved-session") {
+    const sessionId = button.dataset.contextSessionId;
+    const savedSession = replayState?.catalog?.sessions.find(
+      (session) =>
+        session.binding.projectId === project.projectId &&
+        session.binding.sessionId === sessionId,
+    );
+    if (
+      !sessionId ||
+      !savedSession ||
+      !window.confirm(
+        "永久删除该 session 的全部本地 Core checkpoints？renderer 显示偏好不会被删除，操作不能撤销。",
+      )
+    ) {
+      return;
+    }
+    void deleteContextSession(project, savedSession.binding.sessionId);
     return;
   }
   if (action === "replay-list") {

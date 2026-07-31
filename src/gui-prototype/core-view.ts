@@ -15,6 +15,8 @@ import {
 } from "../gui-approval/approval-card.js";
 import type { GuiCheckpointReplayBrowserState } from "../gui-replay/replay-browser-state.js";
 import { renderGuiCheckpointReplayBrowserPanel } from "../gui-replay/replay-browser-view.js";
+import type { GuiContextResumeBrowserState } from "../gui-context/context-resume-browser-state.js";
+import { renderGuiContextResumePanel } from "../gui-context/context-resume-browser-view.js";
 import {
   defaultGuiDisplayPreferences,
   projectGuiDisplayPreferences,
@@ -56,6 +58,7 @@ export function buildCoreGuiView(
   approvals?: ApprovalRendererState,
   replay?: GuiCheckpointReplayBrowserState,
   displayPreferences?: GuiDisplayPreferencesV1,
+  contextResume?: GuiContextResumeBrowserState,
 ): UiNode {
   const selected = selectedCoreProject(state);
   const preferences =
@@ -70,7 +73,7 @@ export function buildCoreGuiView(
       selected
         ? chatPanel(selected, state, approvals)
         : emptyChat(state),
-      inspectorPanel(selected, replay),
+      inspectorPanel(selected, replay, contextResume),
     ],
   });
 }
@@ -78,6 +81,7 @@ export function buildCoreGuiView(
 function inspectorPanel(
   project: CoreProjectState | undefined,
   replay?: GuiCheckpointReplayBrowserState,
+  contextResume?: GuiContextResumeBrowserState,
 ): UiNode {
   if (!project) {
     return node("aside", {
@@ -101,6 +105,14 @@ function inspectorPanel(
       ...(inspector?.busy ? { "aria-busy": "true" } : {}),
     },
     children: [
+      ...(contextResume
+        ? [
+            renderGuiContextResumePanel(
+              contextResume,
+              replay?.catalog?.sessions,
+            ),
+          ]
+        : []),
       ...(replay
         ? [renderGuiCheckpointReplayBrowserPanel(replay)]
         : []),
