@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { HostCheckpointReplayCatalog } from "./checkpoint-replay-catalog.js";
-import type { TrustedDirectoryPicker } from "./directory-picker.js";
+import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
 import { LocalGuiCoreHost } from "./local-core-host.js";
 import { ProjectGrantStore } from "./project-grants.js";
 import { LocalWorkspaceInspector } from "./workspace-inspector.js";

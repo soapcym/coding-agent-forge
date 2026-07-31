@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
+
 const execFileAsync = promisify(execFile);
 
-export interface TrustedDirectoryPicker {
-  pickDirectory(): Promise<string | undefined>;
-}
+export type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
 
 export class FixedDirectoryPicker implements TrustedDirectoryPicker {
   constructor(private readonly directory: string | undefined) {}

@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist-electron",
+    "declaration": false,
+    "sourceMap": false,
+    "inlineSourceMap": false,
+    "inlineSources": false
+  },
+  "files": [
+    "src/electron/electron-shim.d.ts",
+    "src/electron/runtime-main.ts"
+  ],
+  "include": []
+}

@@ -53,7 +53,7 @@ import {
   HostCheckpointReplayCatalogError,
   type HostCheckpointReplayCatalog,
 } from "./checkpoint-replay-catalog.js";
-import type { TrustedDirectoryPicker } from "./directory-picker.js";
+import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
 import {
   ProjectGrantError,
   ProjectGrantStore,

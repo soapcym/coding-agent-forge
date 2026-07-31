@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "dist-electron/electron/runtime-main.js",
   "description": "A small, testable Coding Agent Harness built from first principles.",
   "engines": {
     "node": ">=20.0.0"
@@ -12,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:gui": "node gui-prototype/build.mjs",
+    "build:electron-foundation": "npm run build:gui && node scripts/build-electron-foundation.mjs",
     "start:gui": "npm run build:gui && tsx src/gui-host/main.ts",
     "demo": "tsx src/demo.ts",
     "replay": "tsx src/replay-cli.ts",
