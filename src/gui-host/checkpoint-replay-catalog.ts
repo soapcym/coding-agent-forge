@@ -51,6 +51,7 @@ export class HostCheckpointReplayCatalog {
 
   private constructor(
     private readonly store: FileSessionCheckpointStore,
+    private readonly ownsStore: boolean,
   ) {}
 
   static async open(
@@ -59,6 +60,7 @@ export class HostCheckpointReplayCatalog {
     try {
       return new HostCheckpointReplayCatalog(
         await FileSessionCheckpointStore.open(storageDirectory),
+        true,
       );
     } catch {
       throw new HostCheckpointReplayCatalogError(
@@ -66,6 +68,16 @@ export class HostCheckpointReplayCatalog {
         "The Host checkpoint catalog is unavailable.",
       );
     }
+  }
+
+  /**
+   * Shares an already Host-owned store with Context/Resume Core. Closing this
+   * read-only view never closes the shared writer owner.
+   */
+  static fromStore(
+    store: FileSessionCheckpointStore,
+  ): HostCheckpointReplayCatalog {
+    return new HostCheckpointReplayCatalog(store, false);
   }
 
   async listSessions(
@@ -172,6 +184,10 @@ export class HostCheckpointReplayCatalog {
 
   async close(): Promise<void> {
     if (this.closed) {
+      return;
+    }
+    if (!this.ownsStore) {
+      this.closed = true;
       return;
     }
     try {

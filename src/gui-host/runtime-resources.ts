@@ -1,12 +1,31 @@
 import { join } from "node:path";
 
-import { HostCheckpointReplayCatalog } from "./checkpoint-replay-catalog.js";
+import { SessionApprovalManager } from "../approval/session-grants.js";
+import {
+  ContextResumeCore,
+} from "../context-resume/context-resume-core.js";
+import {
+  FileSharedSettingsStore,
+} from "../context-resume/shared-settings.js";
+import {
+  FileSessionCheckpointStore,
+} from "../persistence/file-session-checkpoint-store.js";
+import { readOnlyFilesystemTools } from "../tools/filesystem-tools.js";
+import {
+  HostCheckpointReplayCatalog,
+  HostCheckpointReplayCatalogError,
+} from "./checkpoint-replay-catalog.js";
 import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
-import { LocalGuiCoreHost } from "./local-core-host.js";
+import {
+  LocalGuiCoreHost,
+  createDefaultOfflineAgent,
+  createGrantValidatedTools,
+} from "./local-core-host.js";
 import { ProjectGrantStore } from "./project-grants.js";
 import { LocalWorkspaceInspector } from "./workspace-inspector.js";
 
 const CHECKPOINT_STORAGE_DIRECTORY = "session-checkpoints";
+const SHARED_SETTINGS_DIRECTORY = "shared-settings";
 
 export interface LocalGuiHostResources {
   host: LocalGuiCoreHost;
@@ -26,11 +45,10 @@ export interface LocalGuiHostResourceOptions {
 /**
  * Compose the default local GUI Host resources without opening a socket.
  *
- * Project grants retain their existing storage root. Read-only replay uses a
- * fixed private child directory chosen here by the Host, never by a renderer
- * request. Opening the catalog may run the checkpoint store's bounded recovery
- * and retention maintenance, but this composition exposes no checkpoint write,
- * delete, export, or executable-resume operation.
+ * Project grants retain their existing storage root. One Host-owned checkpoint
+ * store is shared by the read-only replay projection and Context/Resume Core;
+ * shared settings use another fixed private child. Renderer requests never
+ * supply or receive either path.
  */
 export async function createLocalGuiHostResources(
   options: LocalGuiHostResourceOptions,
@@ -38,15 +56,88 @@ export async function createLocalGuiHostResources(
   const grantStore = await ProjectGrantStore.create(
     options.storageDirectory,
   );
+  let checkpointStore: FileSessionCheckpointStore | undefined;
+  let settingsStore: FileSharedSettingsStore | undefined;
   let replayCatalog: HostCheckpointReplayCatalog | undefined;
+  let contextCore: ContextResumeCore | undefined;
+  let host: LocalGuiCoreHost | undefined;
   try {
-    replayCatalog = await HostCheckpointReplayCatalog.open(
-      join(options.storageDirectory, CHECKPOINT_STORAGE_DIRECTORY),
+    try {
+      checkpointStore = await FileSessionCheckpointStore.open(
+        join(options.storageDirectory, CHECKPOINT_STORAGE_DIRECTORY),
+      );
+    } catch {
+      throw new HostCheckpointReplayCatalogError(
+        "STORE_UNAVAILABLE",
+        "The Host checkpoint store is unavailable.",
+      );
+    }
+    settingsStore = await FileSharedSettingsStore.open(
+      join(options.storageDirectory, SHARED_SETTINGS_DIRECTORY),
     );
-    const host = new LocalGuiCoreHost({
+    replayCatalog = HostCheckpointReplayCatalog.fromStore(
+      checkpointStore,
+    );
+
+    const resumeApprovals = new Map<
+      string,
+      SessionApprovalManager
+    >();
+    contextCore = new ContextResumeCore({
+      checkpointStore,
+      settingsStore,
+      revalidateCurrentWorkspaceGrant: async ({
+        projectId,
+        grantId,
+      }) => {
+        await grantStore.resolve(projectId, grantId);
+      },
+      createAgent: async (input) => {
+        const project = await grantStore.resolve(
+          input.projectId,
+          input.grantId,
+        );
+        return createDefaultOfflineAgent(
+          project.canonicalPath,
+          createGrantValidatedTools(
+            readOnlyFilesystemTools,
+            input.validateCurrentWorkspaceGrant,
+          ),
+        );
+      },
+      createFreshApprovalSession: (sessionId) => {
+        const approvals = new SessionApprovalManager({ sessionId });
+        resumeApprovals.set(sessionId, approvals);
+        return {
+          approvalCallback: approvals.callback,
+          approvalAuthorizationValidator:
+            approvals.validateAuthorization,
+          close: () => {
+            approvals.close("session_closed");
+            if (resumeApprovals.get(sessionId) === approvals) {
+              resumeApprovals.delete(sessionId);
+            }
+          },
+        };
+      },
+      onResumeSessionAttached: (input) => {
+        const approvals = resumeApprovals.get(input.session.id);
+        if (!approvals || host === undefined) {
+          throw new Error(
+            "The trusted resumed-session projection is unavailable.",
+          );
+        }
+        host.registerCoreResumedSession({
+          ...input,
+          approvals,
+        });
+      },
+    });
+    host = new LocalGuiCoreHost({
       grantStore,
       directoryPicker: options.directoryPicker,
       checkpointReplayCatalog: replayCatalog,
+      contextResumeCore: contextCore,
     });
     const inspector = new LocalWorkspaceInspector(grantStore);
     let closePromise: Promise<void> | undefined;
@@ -54,13 +145,32 @@ export async function createLocalGuiHostResources(
       host,
       inspector,
       close: () => {
-        closePromise ??= closeResources(host, grantStore);
+        closePromise ??= closeResources(
+          host!,
+          settingsStore!,
+          checkpointStore!,
+          grantStore,
+        );
         return closePromise;
       },
     };
   } catch (error) {
     const cleanupErrors: unknown[] = [];
-    await replayCatalog?.close().catch((cleanupError: unknown) => {
+    await host?.close().catch((cleanupError: unknown) => {
+      cleanupErrors.push(cleanupError);
+    });
+    if (host === undefined) {
+      await contextCore?.close().catch((cleanupError: unknown) => {
+        cleanupErrors.push(cleanupError);
+      });
+      await replayCatalog?.close().catch((cleanupError: unknown) => {
+        cleanupErrors.push(cleanupError);
+      });
+    }
+    await settingsStore?.close().catch((cleanupError: unknown) => {
+      cleanupErrors.push(cleanupError);
+    });
+    await checkpointStore?.close().catch((cleanupError: unknown) => {
       cleanupErrors.push(cleanupError);
     });
     await grantStore.close().catch((cleanupError: unknown) => {
@@ -78,20 +188,35 @@ export async function createLocalGuiHostResources(
 
 async function closeResources(
   host: LocalGuiCoreHost,
+  settingsStore: FileSharedSettingsStore,
+  checkpointStore: FileSessionCheckpointStore,
   grantStore: ProjectGrantStore,
 ): Promise<void> {
-  let firstError: unknown;
+  const errors: unknown[] = [];
   try {
     await host.close();
   } catch (error) {
-    firstError = error;
+    errors.push(error);
+  }
+  try {
+    await settingsStore.close();
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    await checkpointStore.close();
+  } catch (error) {
+    errors.push(error);
   }
   try {
     await grantStore.close();
   } catch (error) {
-    firstError ??= error;
+    errors.push(error);
   }
-  if (firstError !== undefined) {
-    throw firstError;
+  if (errors.length > 0) {
+    throw new AggregateError(
+      errors,
+      "Local GUI Host resources did not all close cleanly.",
+    );
   }
 }

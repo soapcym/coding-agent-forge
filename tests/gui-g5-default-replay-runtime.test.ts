@@ -179,7 +179,7 @@ describe("G5 default read-only replay runtime composition", () => {
     await successorGrantStore.close();
   });
 
-  it("keeps the default runtime composition read-only and path-private", async () => {
+  it("keeps the default runtime paths private while sharing one Core-owned checkpoint store", async () => {
     const source = await readFile(
       new URL("../src/gui-host/runtime-resources.ts", import.meta.url),
       "utf8",
@@ -192,11 +192,18 @@ describe("G5 default read-only replay runtime composition", () => {
     expect(source).toContain(
       'const CHECKPOINT_STORAGE_DIRECTORY = "session-checkpoints"',
     );
-    expect(source).not.toMatch(
-      /(?:checkpointStore|replayCatalog)\.(?:write|delete|resume|export)\s*\(/u,
+    expect(source).toContain("ContextResumeCore");
+    expect(source).toContain(
+      "HostCheckpointReplayCatalog.fromStore",
+    );
+    expect(source).toContain(
+      'const SHARED_SETTINGS_DIRECTORY = "shared-settings"',
     );
     expect(source).not.toMatch(
-      /(?:AgentSession|ToolRegistry|ApprovalProvider|ModelAdapter|process\.env)/u,
+      /(?:request|raw|renderer).*(?:storageDirectory|canonicalPath)/u,
+    );
+    expect(source).not.toMatch(
+      /(?:process\.env|ModelAdapter|provider|live)/u,
     );
     expect(main).toContain("createLocalGuiHostResources");
     expect(main).not.toContain("HostCheckpointReplayCatalog");

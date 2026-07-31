@@ -86,6 +86,16 @@ export interface FreshApprovalSession {
   close(): void;
 }
 
+export interface ContextResumeAttachedResumeInput {
+  projectId: string;
+  grantId: string;
+  session: AgentSession;
+  instruction: string;
+  sourceRunId: string;
+  runId: string;
+  abortController: AbortController;
+}
+
 export interface ContextResumeCoreOptions {
   checkpointStore: ContextResumeCheckpointStore;
   settingsStore: Pick<FileSharedSettingsStore, "read" | "update">;
@@ -108,6 +118,15 @@ export interface ContextResumeCoreOptions {
   createFreshApprovalSession(
     sessionId: string,
   ): FreshApprovalSession;
+  /**
+   * Trusted Host projection hook. It receives the Core-created Session and
+   * controller only after exact recovery bindings and current grants have
+   * passed validation, and before the fresh run starts. Renderer input can
+   * never supply either object.
+   */
+  onResumeSessionAttached?(
+    input: ContextResumeAttachedResumeInput,
+  ): void | Promise<void>;
   checkpointIdFactory?: () => string;
   runIdFactory?: () => string;
   candidateIdFactory?: () => string;
@@ -352,6 +371,12 @@ export class ContextResumeCore {
       const attached = this.requireAttached(projectId, sessionId);
       return this.captureCheckpointExclusive(attached, reason);
     });
+  }
+
+  terminalCheckpointEnabled(): boolean {
+    this.assertOpen();
+    return this.options.settingsStore.read().settings.values
+      .checkpointOnTerminal;
   }
 
   async listRecoveryCandidates(
@@ -667,6 +692,15 @@ export class ContextResumeCore {
           true,
         );
         this.activeResumes.set(prepared.key, controller);
+        await this.options.onResumeSessionAttached?.({
+          projectId: command.projectId,
+          grantId: command.grantId,
+          session: session!,
+          instruction: command.instruction,
+          sourceRunId: command.sourceRunId,
+          runId: prepared.runId,
+          abortController: controller,
+        });
         runPromise = session!.run(restored.task, {
           signal: controller.signal,
           approvalCallback: approvals!.approvalCallback,

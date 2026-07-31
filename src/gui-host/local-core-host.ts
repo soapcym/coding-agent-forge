@@ -30,6 +30,11 @@ import { ToolRegistry } from "../tools/tool-registry.js";
 import { InMemoryTrajectorySink } from "../trajectory/trajectory.js";
 import { DeclaredReadOnlyWorkspaceDiffTracker } from "../trajectory/workspace-diff.js";
 import {
+  CONTEXT_RESUME_CORE_SCHEMA_VERSION,
+  type ContextResumeCore,
+  type ContextResumeCoreResponse,
+} from "../context-resume/context-resume-core.js";
+import {
   GUI_CORE_LIMITS,
   GUI_CORE_SCHEMA_VERSION,
   GuiContractDecodeError,
@@ -111,6 +116,8 @@ interface SessionRuntime {
   abortController?: AbortController;
   approvals: SessionApprovalManager;
   approvalRevocations: Map<string, string>;
+  unsubscribe: () => void;
+  runPromise?: Promise<void>;
 }
 
 interface ProjectRuntime {
@@ -133,6 +140,18 @@ export interface LocalGuiCoreHostOptions {
   checkpointReplayCatalog?: Pick<
     HostCheckpointReplayCatalog,
     "listSessions" | "openReplay" | "close"
+  >;
+  /**
+   * Optional Host-owned Context/Resume authority. Renderer callers can reach
+   * only its strictly decoded command contract through executeContextResume.
+   */
+  contextResumeCore?: Pick<
+    ContextResumeCore,
+    | "attachSession"
+    | "captureCheckpoint"
+    | "terminalCheckpointEnabled"
+    | "execute"
+    | "close"
   >;
   sessionFactory?: GuiSessionFactory;
   approvalNowFactory?: () => Date;
@@ -386,6 +405,73 @@ export class LocalGuiCoreHost {
     }
   }
 
+  async executeContextResume(
+    raw: unknown,
+  ): Promise<ContextResumeCoreResponse> {
+    const core = this.options.contextResumeCore;
+    if (this.closed || core === undefined) {
+      return contextResumeUnavailable(raw);
+    }
+    const response = await core.execute(raw);
+    if (
+      response.ok &&
+      response.data.kind === "session_deleted"
+    ) {
+      this.removeDeletedSession(
+        response.data.projectId,
+        response.data.sessionId,
+      );
+    }
+    return response;
+  }
+
+  /**
+   * Trusted callback target for a Session created by Context/Resume Core.
+   * It accepts process objects, never renderer JSON, and is invoked only after
+   * Core has validated the exact recovery binding and current project grant.
+   */
+  registerCoreResumedSession(input: {
+    projectId: string;
+    grantId: string;
+    session: AgentSession;
+    instruction: string;
+    sourceRunId: string;
+    runId: string;
+    abortController: AbortController;
+    approvals: SessionApprovalManager;
+  }): void {
+    this.assertOpen();
+    const projectRuntime =
+      this.runtimes.get(input.projectId) ?? {
+        sessions: new Map<string, SessionRuntime>(),
+        sessionOrder: [],
+        archivedEvidence: [],
+      };
+    if (projectRuntime.sessions.has(input.session.id)) {
+      throw new GuiHostError(
+        "SESSION_BUSY",
+        "The recovered session already exists in the GUI Host.",
+      );
+    }
+    const runtime = this.runtimeFromSession(
+      input.projectId,
+      input.grantId,
+      input.session,
+      input.approvals,
+    );
+    runtime.pendingTask = {
+      displayTask: input.instruction,
+      sourceRunId: input.sourceRunId,
+    };
+    runtime.abortController = input.abortController;
+    projectRuntime.sessions.set(input.session.id, runtime);
+    projectRuntime.sessionOrder.push(input.session.id);
+    projectRuntime.selectedSessionId = input.session.id;
+    trimProjectSessions(projectRuntime);
+    this.runtimes.set(input.projectId, projectRuntime);
+    this.selectedProjectId = input.projectId;
+  }
+
   close(): Promise<void> {
     if (this.closePromise !== undefined) {
       return this.closePromise;
@@ -394,19 +480,7 @@ export class LocalGuiCoreHost {
     this.lifecycleController.abort(
       new Error("The GUI Core Host closed."),
     );
-    for (const project of this.runtimes.values()) {
-      for (const runtime of project.sessions.values()) {
-        runtime.approvals.close("host_closed");
-        runtime.abortController?.abort(
-          new Error("The GUI Core Host closed."),
-        );
-      }
-    }
-    const catalog = this.options.checkpointReplayCatalog;
-    this.closePromise =
-      catalog === undefined
-        ? Promise.resolve()
-        : Promise.resolve().then(() => catalog.close());
+    this.closePromise = this.closeOwnedResources();
     return this.closePromise;
   }
 
@@ -419,6 +493,55 @@ export class LocalGuiCoreHost {
       throw new GuiHostError(
         "HOST_UNAVAILABLE",
         "The GUI Core Host is closed.",
+      );
+    }
+  }
+
+  private async closeOwnedResources(): Promise<void> {
+    const errors: unknown[] = [];
+    const contextCore = this.options.contextResumeCore;
+    if (contextCore !== undefined) {
+      for (const project of this.runtimes.values()) {
+        for (const runtime of project.sessions.values()) {
+          if (runtime.session.status === "running") {
+            try {
+              await contextCore.captureCheckpoint(
+                runtime.projectId,
+                runtime.session.id,
+                "crash_boundary",
+              );
+            } catch (error) {
+              errors.push(error);
+            }
+          }
+        }
+      }
+    }
+    for (const project of this.runtimes.values()) {
+      for (const runtime of project.sessions.values()) {
+        runtime.approvals.close("host_closed");
+        runtime.abortController?.abort(
+          new Error("The GUI Core Host closed."),
+        );
+        runtime.unsubscribe();
+      }
+    }
+    if (contextCore !== undefined) {
+      try {
+        await contextCore.close();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    try {
+      await this.options.checkpointReplayCatalog?.close();
+    } catch (error) {
+      errors.push(error);
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(
+        errors,
+        "The GUI Core Host could not close every owned resource.",
       );
     }
   }
@@ -764,7 +887,7 @@ export class LocalGuiCoreHost {
     if (selected) {
       archiveRuntime(selected, projectRuntime.archivedEvidence);
     }
-    const runtime = this.buildRuntime(
+    const runtime = await this.buildRuntime(
       projectId,
       grantId,
       resolved.canonicalPath,
@@ -830,7 +953,7 @@ export class LocalGuiCoreHost {
         "Cannot reset a running session.",
       );
     }
-    const runtime = this.buildRuntime(
+    const runtime = await this.buildRuntime(
       command.projectId,
       command.grantId,
       resolved.canonicalPath,
@@ -985,15 +1108,37 @@ export class LocalGuiCoreHost {
         "The Core did not allocate a fresh run identifier.",
       );
     }
-    void runPromise
+    const lifecyclePromise = runPromise
       .catch(() => {
         // AgentSession already emits a safe terminal failure/cancel event.
+      })
+      .then(async () => {
+        const contextCore = this.options.contextResumeCore;
+        if (
+          !this.closed &&
+          contextCore?.terminalCheckpointEnabled() === true
+        ) {
+          await contextCore.captureCheckpoint(
+            runtime.projectId,
+            runtime.session.id,
+            "terminal",
+          );
+        }
+      })
+      .catch(() => {
+        // A checkpoint failure never changes the completed Core run result or
+        // fabricates recovery evidence. The next explicit list remains the
+        // source of truth for what durably committed.
       })
       .finally(() => {
         if (runtime.currentRunId === runId) {
           runtime.abortController = undefined;
         }
+        if (runtime.runPromise === lifecyclePromise) {
+          runtime.runPromise = undefined;
+        }
       });
+    runtime.runPromise = lifecyclePromise;
     return runId;
   }
 
@@ -1040,6 +1185,7 @@ export class LocalGuiCoreHost {
     runtime.abortController?.abort(
       new Error("The GUI session was closed."),
     );
+    runtime.unsubscribe();
     archiveRuntime(runtime, projectRuntime.archivedEvidence);
     projectRuntime.sessions.delete(command.sessionId);
     projectRuntime.sessionOrder = projectRuntime.sessionOrder.filter(
@@ -1167,12 +1313,11 @@ export class LocalGuiCoreHost {
     return runtime;
   }
 
-  private buildRuntime(
+  private async buildRuntime(
     projectId: string,
     grantId: string,
     canonicalWorkspace: string,
-  ): SessionRuntime {
-    let runtime: SessionRuntime;
+  ): Promise<SessionRuntime> {
     const validateGrant = async () => {
       const resolved = await this.resolveProject(projectId, grantId);
       if (resolved.canonicalPath !== canonicalWorkspace) {
@@ -1191,8 +1336,32 @@ export class LocalGuiCoreHost {
         validateGrant,
       ),
     });
-    const approvals = new SessionApprovalManager({
-      sessionId: session.id,
+    const approvals = this.createApprovalManager(session.id);
+    const runtime = this.runtimeFromSession(
+      projectId,
+      grantId,
+      session,
+      approvals,
+    );
+    try {
+      await this.options.contextResumeCore?.attachSession(
+        projectId,
+        grantId,
+        session,
+      );
+    } catch (error) {
+      runtime.unsubscribe();
+      approvals.close("session_closed");
+      throw error;
+    }
+    return runtime;
+  }
+
+  private createApprovalManager(
+    sessionId: string,
+  ): SessionApprovalManager {
+    return new SessionApprovalManager({
+      sessionId,
       ...(this.options.approvalNowFactory
         ? { nowFactory: this.options.approvalNowFactory }
         : {}),
@@ -1200,7 +1369,15 @@ export class LocalGuiCoreHost {
         ? { idFactory: this.options.approvalGrantIdFactory }
         : {}),
     });
-    runtime = {
+  }
+
+  private runtimeFromSession(
+    projectId: string,
+    grantId: string,
+    session: AgentSession,
+    approvals: SessionApprovalManager,
+  ): SessionRuntime {
+    const runtime: SessionRuntime = {
       projectId,
       grantId,
       session,
@@ -1212,11 +1389,30 @@ export class LocalGuiCoreHost {
       toolStartedAt: new Map(),
       approvals,
       approvalRevocations: new Map(),
+      unsubscribe: () => {},
     };
-    session.subscribe((event) => {
+    runtime.unsubscribe = session.subscribe((event) => {
       this.onAgentEvent(runtime, event);
     });
     return runtime;
+  }
+
+  private removeDeletedSession(
+    projectId: string,
+    sessionId: string,
+  ): void {
+    const project = this.runtimes.get(projectId);
+    const runtime = project?.sessions.get(sessionId);
+    if (!project || !runtime) return;
+    runtime.approvals.close("session_closed");
+    runtime.unsubscribe();
+    project.sessions.delete(sessionId);
+    project.sessionOrder = project.sessionOrder.filter(
+      (candidate) => candidate !== sessionId,
+    );
+    if (project.selectedSessionId === sessionId) {
+      project.selectedSessionId = project.sessionOrder.at(-1);
+    }
   }
 
   private onAgentEvent(
@@ -1334,6 +1530,19 @@ function createDefaultOfflineSession(
     validateGrant: () => Promise<void>;
   },
 ): AgentSession {
+  return new AgentSession(
+    createDefaultOfflineAgent(
+      canonicalWorkspace,
+      options.readOnlyTools,
+    ),
+    options,
+  );
+}
+
+export function createDefaultOfflineAgent(
+  canonicalWorkspace: string,
+  readOnlyTools: readonly Tool[],
+): AgentLoop {
   const model = new FakeModel(
     [
       {
@@ -1343,8 +1552,8 @@ function createDefaultOfflineSession(
     ],
     { repeatLastResponse: true },
   );
-  const registry = new ToolRegistry(options.readOnlyTools);
-  const agent = new AgentLoop(
+  const registry = new ToolRegistry([...readOnlyTools]);
+  return new AgentLoop(
     model,
     registry,
     new InMemoryTrajectorySink(),
@@ -1354,7 +1563,6 @@ function createDefaultOfflineSession(
         new DeclaredReadOnlyWorkspaceDiffTracker(),
     },
   );
-  return new AgentSession(agent, options);
 }
 
 export function createGrantValidatedReadOnlyTools(
@@ -1825,6 +2033,21 @@ function checkpointReplayFailure(
     requestId,
     ok: false,
     error: { code },
+  };
+}
+
+function contextResumeUnavailable(
+  raw: unknown,
+): ContextResumeCoreResponse {
+  return {
+    schemaVersion: CONTEXT_RESUME_CORE_SCHEMA_VERSION,
+    requestId: safeRequestId(raw),
+    ok: false,
+    error: {
+      code: "CORE_FAILURE",
+      message:
+        "The Context/Resume Core request could not be completed.",
+    },
   };
 }
 
