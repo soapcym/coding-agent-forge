@@ -2,6 +2,7 @@ import { buildCoreGuiView } from "./core-view.js";
 import { applyCoreEventPage, applyCoreEvents, applyInspectorData, createCoreGuiState, increaseSelectedTimelineWindow, markSelectedStreamReconnecting, mergeCoreSnapshot, selectCoreProject, selectCoreSession, selectedCoreProject, selectedCoreSession, setEventGapFailure, setHostFailure, setSessionEventGapFailure, setSessionHostFailure, setSelectedNotice, setProjectInspectorBusy, setProjectInspectorError, updateSelectedDraft, } from "./core-state.js";
 import { mountGuiView } from "./dom-renderer.js";
 import { GuiTransportError, HttpGuiInspectorTransport, HttpGuiTransport, } from "./transport.js";
+import { resolveStudyAiDesktopBridge } from "./desktop-bridge.js";
 import { applyApprovalGuiGrantRevoked, applyApprovalGuiResolution, applyApprovalGuiStateProjection, approvalActionBinding, approvalCardKey, createApprovalRendererState, setApprovalBusy, setApprovalError, } from "./approval-card.js";
 import { ApprovalTransportError, HttpGuiApprovalTransport, } from "./approval-transport.js";
 import { applyGuiCheckpointReplayCatalogFilter, applyGuiCheckpointReplayCatalog, applyGuiCheckpointReplayOpen, beginGuiCheckpointReplayCatalogList, beginGuiCheckpointReplayOpen, bindGuiCheckpointReplayBrowserState, failGuiCheckpointReplayOperation, isGuiCheckpointReplayBrowserBusy, } from "./replay-browser-state.js";
@@ -11,10 +12,11 @@ const root = document.querySelector("#app");
 if (root === null) {
     throw new Error("Missing GUI prototype root.");
 }
-const transport = new HttpGuiTransport();
-const inspectorTransport = new HttpGuiInspectorTransport();
-const approvalTransport = new HttpGuiApprovalTransport();
-const replayTransport = new HttpGuiCheckpointReplayTransport();
+const desktopBridge = resolveStudyAiDesktopBridge(globalThis);
+const transport = new HttpGuiTransport(desktopBridge?.core);
+const inspectorTransport = new HttpGuiInspectorTransport(desktopBridge?.inspector);
+const approvalTransport = new HttpGuiApprovalTransport(desktopBridge?.approval);
+const replayTransport = new HttpGuiCheckpointReplayTransport(desktopBridge?.replay);
 const approvalsBySession = new Map();
 const approvalRefreshGenerationBySession = new Map();
 let replayState;

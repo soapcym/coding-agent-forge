@@ -9,34 +9,24 @@ export class GuiTransportError extends Error {
     }
 }
 export class HttpGuiTransport {
+    desktopExecutor;
+    constructor(desktopExecutor) {
+        this.desktopExecutor = desktopExecutor;
+    }
     async command(input) {
         const requestId = `request-${crypto.randomUUID()}`;
-        let response;
-        try {
-            response = await fetch("/api/core", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    schemaVersion: GUI_CORE_SCHEMA_VERSION,
-                    requestId,
-                    ...input,
-                }),
+        const command = {
+            schemaVersion: GUI_CORE_SCHEMA_VERSION,
+            requestId,
+            ...input,
+        };
+        const raw = this.desktopExecutor
+            ? await executeDesktop(this.desktopExecutor, command, "本地 Desktop Core IPC 不可用。")
+            : await postJson("/api/core", command, {
+                unavailable: "本地 Core Host 不可用。",
+                rejected: "本地 Core Host 拒绝了连接。",
+                invalid: "本地 Core Host 返回了无效响应。",
             });
-        }
-        catch {
-            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 不可用。");
-        }
-        if (!response.ok) {
-            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 拒绝了连接。");
-        }
-        let raw;
-        try {
-            raw = await response.json();
-        }
-        catch {
-            throw new GuiTransportError("HOST_UNAVAILABLE", "本地 Core Host 返回了无效响应。");
-        }
         let decoded;
         try {
             decoded = decodeGuiCoreResponse(raw);
@@ -57,31 +47,30 @@ export class HttpGuiTransport {
     }
 }
 export class HttpGuiInspectorTransport {
+    desktopExecutor;
+    constructor(desktopExecutor) {
+        this.desktopExecutor = desktopExecutor;
+    }
     async command(input, signal) {
         const requestId = `inspector-request-${crypto.randomUUID()}`;
-        let response;
-        try {
-            response = await fetch("/api/inspector", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
-                    requestId,
-                    ...input,
-                }),
-                signal,
-            });
-        }
-        catch {
+        const command = {
+            schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
+            requestId,
+            ...input,
+        };
+        if (signal?.aborted) {
             throw new GuiTransportError("HOST_UNAVAILABLE", "本地只读 Inspector 不可用或请求已取消。");
         }
-        if (!response.ok) {
-            throw new GuiTransportError("HOST_UNAVAILABLE", "本地只读 Inspector 拒绝了连接。");
-        }
+        const raw = this.desktopExecutor
+            ? await executeDesktop(this.desktopExecutor, command, "本地 Desktop Inspector IPC 不可用或请求已取消。", signal)
+            : await postJson("/api/inspector", command, {
+                unavailable: "本地只读 Inspector 不可用或请求已取消。",
+                rejected: "本地只读 Inspector 拒绝了连接。",
+                invalid: "本地 Inspector 返回了无效响应。",
+            }, signal);
         let decoded;
         try {
-            decoded = decodeGuiInspectorResponse(await response.json());
+            decoded = decodeGuiInspectorResponse(raw);
         }
         catch {
             throw new GuiTransportError("UNKNOWN_SCHEMA", "本地 Inspector 协议无效或版本不受支持。");
@@ -97,6 +86,42 @@ export class HttpGuiInspectorTransport {
             throw new GuiTransportError("INVALID_REQUEST", "本地 Inspector 响应与命令目标不匹配。");
         }
         return decoded.data;
+    }
+}
+async function executeDesktop(executor, command, message, signal) {
+    try {
+        const response = await executor(command);
+        if (signal?.aborted) {
+            throw new Error("Desktop request was cancelled.");
+        }
+        return response;
+    }
+    catch {
+        throw new GuiTransportError("HOST_UNAVAILABLE", message);
+    }
+}
+async function postJson(endpoint, command, messages, signal) {
+    let response;
+    try {
+        response = await fetch(endpoint, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(command),
+            signal,
+        });
+    }
+    catch {
+        throw new GuiTransportError("HOST_UNAVAILABLE", messages.unavailable);
+    }
+    if (!response.ok) {
+        throw new GuiTransportError("HOST_UNAVAILABLE", messages.rejected);
+    }
+    try {
+        return await response.json();
+    }
+    catch {
+        throw new GuiTransportError("HOST_UNAVAILABLE", messages.invalid);
     }
 }
 export function inspectorResponseMatchesCommand(command, data) {

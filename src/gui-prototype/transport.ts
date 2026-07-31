@@ -10,6 +10,7 @@ import {
   type GuiInspectorCommand,
   type GuiInspectorResponseData,
 } from "./inspector-contract.js";
+import type { StudyAiDesktopCommandExecutor } from "./desktop-bridge.js";
 
 type CommandInput = GuiCoreCommand extends infer Command
   ? Command extends GuiCoreCommand
@@ -33,41 +34,28 @@ export class GuiTransportError extends Error {
 }
 
 export class HttpGuiTransport {
+  constructor(
+    private readonly desktopExecutor?: StudyAiDesktopCommandExecutor,
+  ) {}
+
   async command(input: CommandInput): Promise<GuiCoreResponseData> {
     const requestId = `request-${crypto.randomUUID()}`;
-    let response: Response;
-    try {
-      response = await fetch("/api/core", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          schemaVersion: GUI_CORE_SCHEMA_VERSION,
-          requestId,
-          ...input,
-        }),
-      });
-    } catch {
-      throw new GuiTransportError(
-        "HOST_UNAVAILABLE",
-        "本地 Core Host 不可用。",
-      );
-    }
-    if (!response.ok) {
-      throw new GuiTransportError(
-        "HOST_UNAVAILABLE",
-        "本地 Core Host 拒绝了连接。",
-      );
-    }
-    let raw: unknown;
-    try {
-      raw = await response.json();
-    } catch {
-      throw new GuiTransportError(
-        "HOST_UNAVAILABLE",
-        "本地 Core Host 返回了无效响应。",
-      );
-    }
+    const command = {
+      schemaVersion: GUI_CORE_SCHEMA_VERSION,
+      requestId,
+      ...input,
+    };
+    const raw = this.desktopExecutor
+      ? await executeDesktop(
+          this.desktopExecutor,
+          command,
+          "本地 Desktop Core IPC 不可用。",
+        )
+      : await postJson("/api/core", command, {
+          unavailable: "本地 Core Host 不可用。",
+          rejected: "本地 Core Host 拒绝了连接。",
+          invalid: "本地 Core Host 返回了无效响应。",
+        });
     let decoded;
     try {
       decoded = decodeGuiCoreResponse(raw);
@@ -100,39 +88,41 @@ export class HttpGuiTransport {
 }
 
 export class HttpGuiInspectorTransport {
+  constructor(
+    private readonly desktopExecutor?: StudyAiDesktopCommandExecutor,
+  ) {}
+
   async command(
     input: InspectorCommandInput,
     signal?: AbortSignal,
   ): Promise<GuiInspectorResponseData> {
     const requestId = `inspector-request-${crypto.randomUUID()}`;
-    let response: Response;
-    try {
-      response = await fetch("/api/inspector", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
-          requestId,
-          ...input,
-        }),
-        signal,
-      });
-    } catch {
+    const command = {
+      schemaVersion: GUI_INSPECTOR_SCHEMA_VERSION,
+      requestId,
+      ...input,
+    };
+    if (signal?.aborted) {
       throw new GuiTransportError(
         "HOST_UNAVAILABLE",
         "本地只读 Inspector 不可用或请求已取消。",
       );
     }
-    if (!response.ok) {
-      throw new GuiTransportError(
-        "HOST_UNAVAILABLE",
-        "本地只读 Inspector 拒绝了连接。",
-      );
-    }
+    const raw = this.desktopExecutor
+      ? await executeDesktop(
+          this.desktopExecutor,
+          command,
+          "本地 Desktop Inspector IPC 不可用或请求已取消。",
+          signal,
+        )
+      : await postJson("/api/inspector", command, {
+          unavailable: "本地只读 Inspector 不可用或请求已取消。",
+          rejected: "本地只读 Inspector 拒绝了连接。",
+          invalid: "本地 Inspector 返回了无效响应。",
+        }, signal);
     let decoded;
     try {
-      decoded = decodeGuiInspectorResponse(await response.json());
+      decoded = decodeGuiInspectorResponse(raw);
     } catch {
       throw new GuiTransportError(
         "UNKNOWN_SCHEMA",
@@ -158,6 +148,55 @@ export class HttpGuiInspectorTransport {
       );
     }
     return decoded.data;
+  }
+}
+
+async function executeDesktop(
+  executor: StudyAiDesktopCommandExecutor,
+  command: unknown,
+  message: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  try {
+    const response = await executor(command);
+    if (signal?.aborted) {
+      throw new Error("Desktop request was cancelled.");
+    }
+    return response;
+  } catch {
+    throw new GuiTransportError("HOST_UNAVAILABLE", message);
+  }
+}
+
+async function postJson(
+  endpoint: string,
+  command: unknown,
+  messages: {
+    unavailable: string;
+    rejected: string;
+    invalid: string;
+  },
+  signal?: AbortSignal,
+): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(command),
+      signal,
+    });
+  } catch {
+    throw new GuiTransportError("HOST_UNAVAILABLE", messages.unavailable);
+  }
+  if (!response.ok) {
+    throw new GuiTransportError("HOST_UNAVAILABLE", messages.rejected);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new GuiTransportError("HOST_UNAVAILABLE", messages.invalid);
   }
 }
 

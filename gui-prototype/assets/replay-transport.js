@@ -17,6 +17,10 @@ export class GuiCheckpointReplayTransportError extends Error {
  * binding returned by that list.
  */
 export class HttpGuiCheckpointReplayTransport {
+    desktopExecutor;
+    constructor(desktopExecutor) {
+        this.desktopExecutor = desktopExecutor;
+    }
     async listSessions(project, signal) {
         const requestId = newRequestId();
         const command = buildCommand({
@@ -57,46 +61,71 @@ export class HttpGuiCheckpointReplayTransport {
         return response.data.replay;
     }
     async post(command, signal) {
-        let response;
-        try {
-            response = await fetch(GUI_CHECKPOINT_REPLAY_ENDPOINT, {
-                method: "POST",
-                mode: "same-origin",
-                credentials: "same-origin",
-                redirect: "error",
-                cache: "no-store",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify(command),
-                signal,
-            });
-        }
-        catch {
-            if (signal?.aborted) {
-                throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "checkpoint replay 请求已取消。");
-            }
-            throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "本地 checkpoint replay Host 不可用或请求已取消。");
-        }
-        if (!response.ok) {
-            throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "本地 checkpoint replay Host 拒绝了连接。");
-        }
-        if (!response.headers
-            .get("content-type")
-            ?.toLowerCase()
-            .startsWith("application/json")) {
-            throw new GuiCheckpointReplayTransportError("UNKNOWN_SCHEMA", "checkpoint replay Host 返回了非 JSON 响应。");
-        }
         let text;
-        try {
-            text = await readBoundedUtf8Response(response, GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS.maxEnvelopeBytes);
-        }
-        catch {
+        if (this.desktopExecutor) {
             if (signal?.aborted) {
-                throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "checkpoint replay 请求已取消。");
+                throw replayCancelled();
             }
-            throw new GuiCheckpointReplayTransportError("UNKNOWN_SCHEMA", "checkpoint replay Host 响应无效或超出上限。");
+            try {
+                const raw = await this.desktopExecutor(command);
+                if (signal?.aborted) {
+                    throw new Error("Desktop request was cancelled.");
+                }
+                text = JSON.stringify(raw);
+                if (UTF8_DECODER.decode(new TextEncoder().encode(text)) !== text ||
+                    new TextEncoder().encode(text).byteLength >
+                        GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS.maxEnvelopeBytes) {
+                    throw new Error("Invalid desktop replay response.");
+                }
+            }
+            catch {
+                if (signal?.aborted) {
+                    throw replayCancelled();
+                }
+                throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "本地 Desktop checkpoint replay IPC 不可用。");
+            }
+        }
+        else {
+            let response;
+            try {
+                response = await fetch(GUI_CHECKPOINT_REPLAY_ENDPOINT, {
+                    method: "POST",
+                    mode: "same-origin",
+                    credentials: "same-origin",
+                    redirect: "error",
+                    cache: "no-store",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                    },
+                    body: JSON.stringify(command),
+                    signal,
+                });
+            }
+            catch {
+                if (signal?.aborted) {
+                    throw replayCancelled();
+                }
+                throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "本地 checkpoint replay Host 不可用或请求已取消。");
+            }
+            if (!response.ok) {
+                throw new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "本地 checkpoint replay Host 拒绝了连接。");
+            }
+            if (!response.headers
+                .get("content-type")
+                ?.toLowerCase()
+                .startsWith("application/json")) {
+                throw new GuiCheckpointReplayTransportError("UNKNOWN_SCHEMA", "checkpoint replay Host 返回了非 JSON 响应。");
+            }
+            try {
+                text = await readBoundedUtf8Response(response, GUI_CHECKPOINT_REPLAY_CONTRACT_LIMITS.maxEnvelopeBytes);
+            }
+            catch {
+                if (signal?.aborted) {
+                    throw replayCancelled();
+                }
+                throw new GuiCheckpointReplayTransportError("UNKNOWN_SCHEMA", "checkpoint replay Host 响应无效或超出上限。");
+            }
         }
         let decoded;
         try {
@@ -113,6 +142,9 @@ export class HttpGuiCheckpointReplayTransport {
         }
         return decoded;
     }
+}
+function replayCancelled() {
+    return new GuiCheckpointReplayTransportError("HOST_UNAVAILABLE", "checkpoint replay 请求已取消。");
 }
 function buildCommand(value) {
     try {

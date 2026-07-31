@@ -16,6 +16,10 @@ export class ApprovalTransportError extends Error {
  * revoke a bounded session grant through its revocation-only handle.
  */
 export class HttpGuiApprovalTransport {
+    desktopExecutor;
+    constructor(desktopExecutor) {
+        this.desktopExecutor = desktopExecutor;
+    }
     async inspect(binding, signal) {
         const data = await this.post({
             ...baseCommand(binding),
@@ -103,29 +107,53 @@ export class HttpGuiApprovalTransport {
     }
     async post(command, signal) {
         const requestId = `approval-request-${crypto.randomUUID()}`;
-        let response;
-        try {
-            response = await fetch("/api/approval", {
-                method: "POST",
-                credentials: "same-origin",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...command,
-                    schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
-                    requestId,
-                }),
-                signal,
-            });
+        const request = {
+            ...command,
+            schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+            requestId,
+        };
+        if (signal?.aborted) {
+            throw unavailable();
         }
-        catch {
-            throw new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 不可用或请求已取消。");
+        let raw;
+        if (this.desktopExecutor) {
+            try {
+                raw = await this.desktopExecutor(request);
+                if (signal?.aborted) {
+                    throw new Error("Desktop request was cancelled.");
+                }
+            }
+            catch {
+                throw unavailable();
+            }
         }
-        if (!response.ok) {
-            throw new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 拒绝了连接。");
+        else {
+            let response;
+            try {
+                response = await fetch("/api/approval", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(request),
+                    signal,
+                });
+            }
+            catch {
+                throw unavailable();
+            }
+            if (!response.ok) {
+                throw new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 拒绝了连接。");
+            }
+            try {
+                raw = await response.json();
+            }
+            catch {
+                throw new ApprovalTransportError("UNKNOWN_SCHEMA", "Approval Core 响应无效或版本不受支持。");
+            }
         }
         let decoded;
         try {
-            decoded = decodeApprovalCoreResponse(await response.json());
+            decoded = decodeApprovalCoreResponse(raw);
         }
         catch {
             throw new ApprovalTransportError("UNKNOWN_SCHEMA", "Approval Core 响应无效或版本不受支持。");
@@ -138,6 +166,9 @@ export class HttpGuiApprovalTransport {
         }
         return decoded.data;
     }
+}
+function unavailable() {
+    return new ApprovalTransportError("HOST_UNAVAILABLE", "本地 Approval Core 不可用或请求已取消。");
 }
 function baseCommand(binding) {
     return {

@@ -8,6 +8,7 @@ import {
   type ApprovalGuiState,
 } from "../approval/approval-contract.js";
 import type { ApprovalActionBinding } from "./approval-types.js";
+import type { StudyAiDesktopCommandExecutor } from "../gui-prototype/desktop-bridge.js";
 
 export const GUI_SESSION_GRANT_DURATION_MS =
   APPROVAL_CORE_LIMITS.allowedGrantDurationsMs[0];
@@ -42,6 +43,10 @@ export class ApprovalTransportError extends Error {
  * revoke a bounded session grant through its revocation-only handle.
  */
 export class HttpGuiApprovalTransport {
+  constructor(
+    private readonly desktopExecutor?: StudyAiDesktopCommandExecutor,
+  ) {}
+
   async inspect(
     binding: ApprovalProjectBinding,
     signal?: AbortSignal,
@@ -188,34 +193,55 @@ export class HttpGuiApprovalTransport {
     signal?: AbortSignal,
   ) {
     const requestId = `approval-request-${crypto.randomUUID()}`;
-    let response: Response;
-    try {
-      response = await fetch("/api/approval", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...command,
-          schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
-          requestId,
-        }),
-        signal,
-      });
-    } catch {
-      throw new ApprovalTransportError(
-        "HOST_UNAVAILABLE",
-        "本地 Approval Core 不可用或请求已取消。",
-      );
+    const request = {
+      ...command,
+      schemaVersion: APPROVAL_CORE_SCHEMA_VERSION,
+      requestId,
+    };
+    if (signal?.aborted) {
+      throw unavailable();
     }
-    if (!response.ok) {
-      throw new ApprovalTransportError(
-        "HOST_UNAVAILABLE",
-        "本地 Approval Core 拒绝了连接。",
-      );
+    let raw: unknown;
+    if (this.desktopExecutor) {
+      try {
+        raw = await this.desktopExecutor(request);
+        if (signal?.aborted) {
+          throw new Error("Desktop request was cancelled.");
+        }
+      } catch {
+        throw unavailable();
+      }
+    } else {
+      let response: Response;
+      try {
+        response = await fetch("/api/approval", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+          signal,
+        });
+      } catch {
+        throw unavailable();
+      }
+      if (!response.ok) {
+        throw new ApprovalTransportError(
+          "HOST_UNAVAILABLE",
+          "本地 Approval Core 拒绝了连接。",
+        );
+      }
+      try {
+        raw = await response.json();
+      } catch {
+        throw new ApprovalTransportError(
+          "UNKNOWN_SCHEMA",
+          "Approval Core 响应无效或版本不受支持。",
+        );
+      }
     }
     let decoded;
     try {
-      decoded = decodeApprovalCoreResponse(await response.json());
+      decoded = decodeApprovalCoreResponse(raw);
     } catch {
       throw new ApprovalTransportError(
         "UNKNOWN_SCHEMA",
@@ -233,6 +259,13 @@ export class HttpGuiApprovalTransport {
     }
     return decoded.data;
   }
+}
+
+function unavailable(): ApprovalTransportError {
+  return new ApprovalTransportError(
+    "HOST_UNAVAILABLE",
+    "本地 Approval Core 不可用或请求已取消。",
+  );
 }
 
 function baseCommand(binding: ApprovalProjectBinding) {

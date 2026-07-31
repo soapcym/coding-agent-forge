@@ -28,6 +28,7 @@ import {
   HttpGuiInspectorTransport,
   HttpGuiTransport,
 } from "./transport.js";
+import { resolveStudyAiDesktopBridge } from "./desktop-bridge.js";
 import {
   applyApprovalGuiGrantRevoked,
   applyApprovalGuiResolution,
@@ -70,10 +71,17 @@ if (root === null) {
   throw new Error("Missing GUI prototype root.");
 }
 
-const transport = new HttpGuiTransport();
-const inspectorTransport = new HttpGuiInspectorTransport();
-const approvalTransport = new HttpGuiApprovalTransport();
-const replayTransport = new HttpGuiCheckpointReplayTransport();
+const desktopBridge = resolveStudyAiDesktopBridge(globalThis);
+const transport = new HttpGuiTransport(desktopBridge?.core);
+const inspectorTransport = new HttpGuiInspectorTransport(
+  desktopBridge?.inspector,
+);
+const approvalTransport = new HttpGuiApprovalTransport(
+  desktopBridge?.approval,
+);
+const replayTransport = new HttpGuiCheckpointReplayTransport(
+  desktopBridge?.replay,
+);
 const approvalsBySession =
   new Map<string, ApprovalRendererState>();
 const approvalRefreshGenerationBySession = new Map<string, number>();
