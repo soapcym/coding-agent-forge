@@ -945,7 +945,8 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
 
 ## G6：Electron Desktop Packaging
 
-**状态：** 最小安全 foundation 已实现；Electron runtime/package smoke 仍阻塞
+**状态：** 最小安全 foundation 与 macOS arm64 本地 runtime/package smoke 已完成；
+分发签名、公证、安装器发布与其他平台认证仍未授权
 
 **目标：** 在 Web 原型和 Core contract 稳定后，将 GUI 封装为最小权限的 Electron 桌面应用，而不改变 Agent Core 业务行为。
 
@@ -1020,13 +1021,23 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
   response cap、GUI-only approval allowlist 和关闭/崩溃语义。foundation build
   编译本地 main/Core graph 并扫描 source map、外部 URL、provider、environment
   与 child-process 内容。
-- 当前仓库与本机 npm 离线 cache 没有 Electron runtime package；因此未启动
-  Electron、未运行 Electron Playwright、未制作安装包，也不能声称 G6 完整验收
-  或 clean-machine package smoke。需要未来获得可审查的本地 Electron runtime
-  后再完成这些门禁。
-- Context/Resume、checkpoint writer、executable cross-process resume、shared
-  settings persistence、session delete、export/download 仍按既有 blocker 保留；
-  同时没有 live MiniMax、外网、自动更新、签名、notarization 或发布。
+- 隔离 runtime 验证分支使用独立 private manifest/lock 精确锁定 Electron
+  `43.2.0`；13 个 npm 包均来自官方 registry 且有 SHA-512 integrity，macOS
+  arm64 ZIP 的 SHA-256 与包内校验值一致，Node 26 的 clean offline `npm ci`
+  通过，Core 仍使用 Node 20.19.5。
+- 原始开发 ZIP 不含 `_CodeSignature` sealed resources，因此保持完全不变；测试
+  runner 只把 runtime 与最小 allowlisted build 复制到唯一 system-temp `.app`，
+  保持 framework 相对 symlink，修改该副本 bundle ID，随后仅对副本做 ad-hoc
+  sign/strict verify。LaunchServices 启动使用隔离 HOME/TMPDIR/userData/project，
+  完成或失败后均删除副本。
+- macOS arm64 的真实 package E2E 已通过：Electron `43.2.0`、Chromium
+  `150.0.7871.129`、四个 bridge method、FakeModel terminal、renderer 无
+  `process`/`require`、CSP 无网络、navigation deny、forged path reject 与
+  approval allowlist 均有运行时证据。Node 26 clean offline install、Node 20
+  full 45 files / 529 tests、independent 8 / 109 与 source build 也通过。
+- 该证据不是分发签名或发布候选：notarization、installer、auto-update、
+  publish、其他平台 smoke 与 live provider 仍未授权。Context/Resume 与 export
+  foundation 已完成，但产品接线仍是后续独立审查 Action。
 
 ---
 

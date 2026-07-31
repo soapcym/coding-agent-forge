@@ -1,5 +1,41 @@
 # Session Progress Log
 
+## GUI G6 Disposable-Signed Runtime Verification — 2026-07-31
+
+- From local main `92c46e3`, isolated branch
+  `codex/gui-g6-electron-runtime-adhoc-verification` reused the reviewed exact
+  Electron `43.2.0` private manifest/lock and existing installed runtime.
+- The 13-package npm graph remains official-registry SHA-512 locked. A Node 26
+  clean offline `npm ci` plus cache-only installer rebuilt the runtime; cached
+  macOS arm64 ZIP SHA-256
+  `ad4a0ae3c37ee05aa06c7e2ed0627608389790f0505a2b0d20319efbe33ffe28`
+  matches Electron's embedded checksum.
+- The real gate copies the runtime and minimal built app into a unique
+  system-temp `.app`, preserves relative framework symlinks, changes only the
+  test-copy bundle ID, ad-hoc signs and strict-verifies only that copy, launches
+  it through LaunchServices with isolated HOME/TMPDIR/userData/project, then
+  removes it on success or failure. The source runtime remains unchanged at
+  executable SHA-256
+  `79019361f697c1a81489dba3e94631b0977770c1ab15236f1f033f9de6238874`
+  and still has no sealed resources.
+- Real Electron/package E2E passed on macOS arm64: Electron `43.2.0`, Chromium
+  `150.0.7871.129`, four bridge methods, FakeModel terminal, renderer
+  `process`/`require` undefined, network CSP none, navigation denied, forged
+  path invalid, and GUI-only approval allowlist preserved.
+- Gate-exposed fixes are smoke-only: preserve framework symlinks; outer cleanup
+  and exact timeout termination; avoid ESM top-level-await readiness deadlock;
+  capture LaunchServices result through a mode-0600 Host-owned temp file; align
+  the stale `task_submitted` assertion to Core's existing `task_accepted`.
+  Production Electron/Host/Core/preload/renderer/approval/Context/Export code
+  has zero diff.
+- Node 20.19.5 focused Electron passed 1 file / 13 tests; final `./init.sh`
+  passed typecheck, 45 files / 529 tests and FakeModel demo; independent
+  cross-boundary safety passed 8 files / 109 tests. GUI/Electron source builds,
+  JSON/diff/capability scans, harness 100/100 and protected roadmap hash passed.
+- This is local disposable test signing only. No distribution signing,
+  notarization, installer publishing, auto-update, multi-platform
+  certification, live provider, fetch, push, or remote mutation occurred.
+
 ## Context/Resume + Secure Export Foundation Integration — 2026-07-31
 
 - Started from local main `4ec449c` on isolated branch
@@ -128,6 +164,36 @@
 - No renderer/browser/IPC/preload/default runtime wiring, upload, network,
   clipboard, external navigation, shell, Electron installer/sign/notarize/
   update/publish, live provider, fetch, push, or remote mutation was added.
+
+## GUI G6 Electron Runtime Verification Prior Blocked Attempt — 2026-07-31
+
+- Started isolated branch `codex/gui-g6-electron-runtime-verification` from
+  local main `4ec449c`. No main, remote, or user-owned roadmap file was changed.
+- Exact Electron `43.2.0` is isolated in a private runtime manifest/lock. All
+  13 npm artifacts resolve from `registry.npmjs.org` with SHA-512 integrity;
+  Electron's npm integrity matches official metadata. The cached macOS arm64
+  ZIP SHA-256 is
+  `ad4a0ae3c37ee05aa06c7e2ed0627608389790f0505a2b0d20319efbe33ffe28`,
+  matching the checksum embedded in the locked Electron package.
+- Node 26.3.1 installed the runtime because Electron requires Node 22.12+.
+  Node 20.19.5 remains the Core gate. A clean isolated offline `npm ci`
+  completed with all 13 packages. Lock verification and the focused Electron
+  suite passed 1 file / 13 tests; final `./init.sh` passed typecheck, 41 files /
+  493 deterministic tests, and the offline FakeModel demo.
+- The real-runtime smoke is bounded to a temporary home/project/store, filters
+  inherited environment variables, uses FakeModel, and attempts the existing
+  four-method preload/Core flow. Actual launch failed before `app.whenReady()`
+  in both direct and LaunchServices runs. The upstream ZIP has no
+  `_CodeSignature` resources, its executable is ad-hoc/linker signed,
+  `codesign --verify --deep --strict` fails, and a direct platform probe aborts
+  with `SIGABRT`. Download integrity is correct.
+- No local or package signing was attempted because it is explicitly
+  unauthorized. Electron E2E and clean application/package smoke remain failed,
+  so this branch is not eligible for main integration. The next decision is
+  either authorization for local ad-hoc signing of a disposable test bundle or
+  provision of a trusted pre-signed Electron runtime/package. Signing,
+  notarization, publishing, live providers, external network, Context/Resume,
+  export/download, push/fetch, and remote mutation remain absent.
 
 ## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
 

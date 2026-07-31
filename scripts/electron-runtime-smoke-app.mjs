@@ -1,0 +1,237 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+} from "electron";
+
+import { startStudyAiElectronDesktop } from "../dist-electron/electron/desktop-main.js";
+import { createLocalGuiHostResources } from "../dist-electron/gui-host/runtime-resources.js";
+
+void runSmoke();
+
+async function runSmoke() {
+process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP main-loaded\n");
+app.on("will-finish-launching", () => {
+  process.stderr.write(
+    "STUDYAI_ELECTRON_SMOKE_STEP will-finish-launching\n",
+  );
+});
+app.on("ready", () => {
+  process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP ready-event\n");
+});
+const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
+const temporaryRoot = await mkdtemp(
+  join(tmpdir(), "studyai-electron-runtime-"),
+);
+const userDataDirectory = join(temporaryRoot, "user-data");
+const projectDirectory = join(temporaryRoot, "project");
+await mkdir(userDataDirectory, { recursive: true, mode: 0o700 });
+await mkdir(projectDirectory, { recursive: true, mode: 0o700 });
+app.setPath("userData", userDataDirectory);
+process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP paths-ready\n");
+
+let requestedExitCode;
+let resolveExit;
+const exitRequested = new Promise((resolveExitPromise) => {
+  resolveExit = resolveExitPromise;
+});
+const appPort = {
+  requestSingleInstanceLock: () => {
+    const acquired = app.requestSingleInstanceLock();
+    process.stderr.write(
+      `STUDYAI_ELECTRON_SMOKE_STEP lock-${acquired ? "acquired" : "denied"}\n`,
+    );
+    return acquired;
+  },
+  whenReady: async () => {
+    await app.whenReady();
+    process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP app-ready\n");
+  },
+  getPath: (name) => {
+    const path = app.getPath(name);
+    process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP user-data-read\n");
+    return path;
+  },
+  on: (event, listener) => app.on(event, listener),
+  quit: () => app.quit(),
+  exit: (code) => {
+    requestedExitCode = Math.max(requestedExitCode ?? 0, code);
+    resolveExit?.();
+  },
+};
+
+let controller;
+let finalExitCode = 1;
+try {
+  process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP desktop-start\n");
+  controller = await startStudyAiElectronDesktop(
+    {
+      app: appPort,
+      dialog,
+      ipcMain,
+      createBrowserWindow: (options) => new BrowserWindow(options),
+    },
+    {
+      rendererFile: join(root, "electron", "renderer.html"),
+      preloadFile: join(root, "electron", "preload.cjs"),
+      createResources: ({ storageDirectory }) =>
+        createLocalGuiHostResources({
+          storageDirectory,
+          directoryPicker: {
+            pickDirectory: async () => projectDirectory,
+          },
+        }),
+    },
+  );
+  if (!controller.primaryInstance || !controller.window) {
+    throw new Error("Primary Electron window was not created.");
+  }
+  process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP renderer-loaded\n");
+
+  const result = await controller.window.webContents.executeJavaScript(
+    `(
+      async () => {
+        const bridge = window.studyAIDesktop;
+        const bridgeKeys = bridge ? Object.keys(bridge).sort() : [];
+        const invokeCore = (requestId, command) =>
+          bridge.core({ schemaVersion: 1, requestId, ...command });
+        const grant = await invokeCore("runtime-grant", {
+          command: "request_project_grant"
+        });
+        const project = grant.data.project;
+        const forgedPath = await invokeCore("runtime-forged-path", {
+          command: "get_snapshot",
+          path: "/renderer/must/not/select"
+        });
+        const session = await invokeCore("runtime-session", {
+          command: "create_session",
+          projectId: project.projectId,
+          grantId: project.grantId
+        });
+        const sessionId = session.data.session.sessionId;
+        const submitted = await invokeCore("runtime-task", {
+          command: "submit_task",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          sessionId,
+          task: "完成 Electron 离线 FakeModel smoke"
+        });
+        const forbiddenApproval = await bridge.approval({
+          schemaVersion: 2,
+          requestId: "runtime-forbidden-approval",
+          command: "close_session",
+          projectId: project.projectId,
+          grantId: project.grantId,
+          sessionId,
+          confirmed: true
+        });
+        let events = [];
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+          const polled = await invokeCore(\`runtime-poll-\${attempt}\`, {
+            command: "poll_events",
+            projectId: project.projectId,
+            grantId: project.grantId,
+            sessionId,
+            afterSequence: -1
+          });
+          events = polled.data.events;
+          if (events.some((event) => event.type === "run_completed")) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        const csp = document.querySelector(
+          'meta[http-equiv="Content-Security-Policy"]'
+        )?.content ?? "";
+        return {
+          bridgeKeys,
+          nodeType: typeof process,
+          requireType: typeof require,
+          protocol: location.protocol,
+          csp,
+          windowOpenDenied: window.open("about:blank") === null,
+          grantJson: JSON.stringify(grant),
+          forgedPathCode: forgedPath.error?.code,
+          submittedKind: submitted.data?.kind,
+          forbiddenApprovalCode: forbiddenApproval.error?.code,
+          terminal: events.some((event) => event.type === "run_completed"),
+          assistantText: events.find(
+            (event) => event.type === "assistant_text"
+          )?.text
+        };
+      }
+    )()`,
+    true,
+  );
+  process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP renderer-verified\n");
+
+  const expected = {
+    bridgeKeys: ["approval", "core", "inspector", "replay"],
+    nodeType: "undefined",
+    requireType: "undefined",
+    protocol: "file:",
+    forgedPathCode: "INVALID_REQUEST",
+    submittedKind: "task_accepted",
+    forbiddenApprovalCode: "UNKNOWN_COMMAND",
+    terminal: true,
+    assistantText: "FakeModel 已完成本地 GUI 任务。",
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if (JSON.stringify(result[key]) !== JSON.stringify(value)) {
+      throw new Error(`Electron runtime assertion failed: ${key}.`);
+    }
+  }
+  if (
+    !result.csp.includes("default-src 'none'") ||
+    !result.csp.includes("connect-src 'none'") ||
+    !result.windowOpenDenied ||
+    result.grantJson.includes(projectDirectory)
+  ) {
+    throw new Error("Electron renderer security boundary assertion failed.");
+  }
+  await controller.shutdown(0);
+  await exitRequested;
+  process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP host-closed\n");
+  finalExitCode = requestedExitCode ?? 0;
+  const smokeResult = {
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    platform: process.platform,
+    arch: process.arch,
+    bridgeMethods: result.bridgeKeys.length,
+    fakeModelTerminal: result.terminal,
+    rendererNode: result.nodeType,
+    rendererRequire: result.requireType,
+    networkCsp: "none",
+    navigationDenied: result.windowOpenDenied,
+  };
+  const resultPath = process.env.STUDYAI_ELECTRON_SMOKE_RESULT;
+  if (resultPath !== join(tmpdir(), "electron-smoke-result.json")) {
+    throw new Error("Electron smoke result path is not Host-owned.");
+  }
+  await writeFile(resultPath, `${JSON.stringify(smokeResult)}\n`, {
+    encoding: "utf8",
+    flag: "wx",
+    mode: 0o600,
+  });
+  process.stdout.write(
+    `STUDYAI_ELECTRON_SMOKE_OK ${JSON.stringify(smokeResult)}\n`,
+  );
+} catch (error) {
+  await controller?.shutdown(1).catch(() => undefined);
+  const message =
+    error instanceof Error ? error.message : "Unknown runtime smoke failure.";
+  process.stderr.write(
+    `studyAI Electron runtime smoke failed: ${message.slice(0, 300)}\n`,
+  );
+} finally {
+  await rm(temporaryRoot, { recursive: true, force: true });
+  app.exit(finalExitCode);
+}
+}

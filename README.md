@@ -779,11 +779,18 @@ npm run build:electron-foundation
 npx --no-install vitest run tests/electron-foundation.test.ts
 ```
 
-The repository and local npm cache do not currently contain an Electron
-runtime, so actual Electron launch/package smoke and Electron E2E remain a
-separate blocked G6 gate. The foundation does not fetch dependencies, load a
-live provider, create an installer, sign/notarize, update, publish, export,
-download, or invent Context/Resume authority. See
+The G6 verification Action pins Electron `43.2.0` in a separate private runtime
+manifest and lock so its Node 22+ installer requirements do not change the Node
+20 Core gate. The npm graph and cached macOS arm64 ZIP pass integrity checks,
+and a clean offline reinstall succeeds. For real local package E2E, the runner
+copies the runtime and minimal built app into a unique temporary `.app`,
+ad-hoc signs only that disposable copy, launches it through LaunchServices with
+isolated private paths, and removes it. The smoke verifies the four-method
+bridge, FakeModel terminal behavior, renderer Node isolation, no-network CSP,
+navigation denial, forged-path rejection, and approval allowlist. The original
+runtime is not modified. This is not distribution signing, notarization,
+installer publishing, auto-update, multi-platform certification, or a live
+provider path. See
 [`src/electron/README.md`](src/electron/README.md).
 
 ## Secure local export foundation

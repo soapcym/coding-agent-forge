@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "build:gui": "node gui-prototype/build.mjs",
     "build:electron-foundation": "npm run build:gui && node scripts/build-electron-foundation.mjs",
+    "verify:electron-runtime": "node scripts/verify-electron-runtime-lock.mjs",
+    "test:electron-runtime": "npm run verify:electron-runtime && npm run build:electron-foundation && node scripts/run-electron-runtime-smoke.mjs",
     "start:gui": "npm run build:gui && tsx src/gui-host/main.ts",
     "demo": "tsx src/demo.ts",
     "replay": "tsx src/replay-cli.ts",

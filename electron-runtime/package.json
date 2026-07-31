@@ -1,0 +1,12 @@
+{
+  "name": "studyai-electron-runtime-verification",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pinned Electron runtime used only for local studyAI desktop verification.",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "electron": "43.2.0"
+  }
+}

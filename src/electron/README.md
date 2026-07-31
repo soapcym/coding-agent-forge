@@ -55,27 +55,50 @@ the Host before exiting. Host close aborts active work and revokes/denies
 process-local approval state. Renderer failure exits with failure status. There
 is no automatic executable recovery or replay after restart.
 
-## Offline verification and current blocker
+## Runtime and disposable package verification
 
 ```bash
+npm run verify:electron-runtime
 npm run build:electron-foundation
 npx --no-install vitest run tests/electron-foundation.test.ts
+npm run test:electron-runtime
 ```
 
 The build compiles the local main/Core graph, rebuilds the existing GUI assets,
 and scans the output for source maps, external URLs, provider code, environment
-reads, and child-process imports. Tests use structural Electron fakes and the
-real local FakeModel Host; they do not start Electron or open a socket.
+reads, and child-process imports. Structural tests still use the real local
+FakeModel Host without opening a socket.
 
-The repository and local npm cache currently contain no Electron runtime
-package. Therefore this milestone is a tested desktop foundation, not a
-packaged Electron release candidate. A later explicitly local dependency
-provisioning step must supply a reviewed Electron runtime before actual
-Electron launch, Playwright Electron E2E, clean-machine application/package
-smoke, platform matrix, and package manifest verification can pass. No network
-install is attempted by this foundation.
+The isolated runtime-verification branch adds a separate private manifest and
+lock for exact Electron `43.2.0`. Its installer and required packages use Node
+26 locally because current Electron requires Node 22.12 or newer; the Core
+continues to use Node 20.19.5. All 13 locked package artifacts resolve from the
+official npm registry with SHA-512 integrity, the Electron npm integrity
+matches registry metadata, the macOS arm64 ZIP SHA-256 matches Electron's
+embedded checksum, and a clean offline `npm ci` succeeds.
 
-Context/Resume, session checkpoint writing, executable cross-process resume,
-shared settings persistence, session deletion, export/download, live MiniMax,
-auto-update, signing, notarization, publishing, and external navigation remain
-out of scope and unauthorized.
+The real-runtime smoke uses a temporary home, user-data directory, Host store,
+and project, filters inherited environment variables, and drives the
+four-method preload bridge through Core with FakeModel. It is deliberately
+excluded from the production TypeScript entry.
+
+The downloaded development bundle is left byte-unchanged. On macOS arm64, the
+test runner copies it into a unique system-temp `.app`, preserves relative
+framework symlinks, installs only the minimal built app payload, changes only
+the disposable bundle identifier, then ad-hoc signs and strict-verifies the
+copy. LaunchServices receives an isolated HOME/TMPDIR/userData/project. The
+copy is removed in an outer cleanup boundary on assembly, timeout, failure, or
+success.
+
+The real package smoke verifies Electron `43.2.0`, the four fixed preload
+methods, a FakeModel task reaching terminal state, renderer `process` and
+`require` remaining unavailable, no-network CSP, denied navigation,
+forged-path rejection, and the approval command allowlist. A separate Node 26
+clean offline install verifies that the exact lock and cached checksum-valid ZIP
+can reconstruct the runtime.
+
+This is disposable local test signing, not a distributable application claim.
+Distribution signing, notarization, installer publishing, auto-update,
+multi-platform certification, live MiniMax, and external navigation remain out
+of scope. Context/Resume and export foundations exist, but their product wiring
+is separately reviewed.

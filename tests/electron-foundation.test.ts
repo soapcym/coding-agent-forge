@@ -328,6 +328,94 @@ function fakeDesktopPorts(
 }
 
 describe("G6 Electron preload and renderer boundary", () => {
+  it("pins the private Electron runtime to an integrity-locked official registry graph", () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(process.cwd(), "electron-runtime", "package.json"),
+        "utf8",
+      ),
+    ) as {
+      private: boolean;
+      engines: { node: string };
+      devDependencies: { electron: string };
+    };
+    const lock = JSON.parse(
+      readFileSync(
+        join(process.cwd(), "electron-runtime", "package-lock.json"),
+        "utf8",
+      ),
+    ) as {
+      lockfileVersion: number;
+      packages: Record<
+        string,
+        {
+          version?: string;
+          resolved?: string;
+          integrity?: string;
+        }
+      >;
+    };
+    expect(manifest).toMatchObject({
+      private: true,
+      engines: { node: ">=22.12.0" },
+      devDependencies: { electron: "43.2.0" },
+    });
+    expect(lock.lockfileVersion).toBe(3);
+    expect(lock.packages["node_modules/electron"]).toMatchObject({
+      version: "43.2.0",
+      resolved:
+        "https://registry.npmjs.org/electron/-/electron-43.2.0.tgz",
+      integrity:
+        "sha512-80zvrgG7ZRXD+tD0IyLvrnN9n+veSxadMRsMaC9wKKP3iUbtC7rGM8+dVuCmOb0Rrwwv8ESW4awnUZh9Hbp1fA==",
+    });
+    for (const [path, entry] of Object.entries(lock.packages)) {
+      if (path === "") {
+        continue;
+      }
+      expect(entry.resolved).toMatch(
+        /^https:\/\/registry\.npmjs\.org\//u,
+      );
+      expect(entry.integrity).toMatch(/^sha512-/u);
+    }
+  });
+
+  it("keeps the real-runtime smoke local, FakeModel-only, and outside the production entry", () => {
+    const app = readFileSync(
+      join(process.cwd(), "scripts", "electron-runtime-smoke-app.mjs"),
+      "utf8",
+    );
+    const runner = readFileSync(
+      join(process.cwd(), "scripts", "run-electron-runtime-smoke.mjs"),
+      "utf8",
+    );
+    expect(app).toContain("createLocalGuiHostResources");
+    expect(app).toContain("FakeModel");
+    expect(app).toContain("void runSmoke();");
+    expect(app).toContain("async function runSmoke()");
+    expect(app).toContain('command: "close_session"');
+    expect(app).toContain('forbiddenApprovalCode: "UNKNOWN_COMMAND"');
+    expect(app).not.toMatch(/\bhttps?:\/\//u);
+    expect(app).not.toContain("MiniMax");
+    expect(app).not.toContain("@anthropic-ai/sdk");
+    expect(runner).not.toMatch(/\bhttps?:\/\//u);
+    expect(runner).not.toContain("ELECTRON_RUN_AS_NODE");
+    expect(runner).toContain("studyai-electron-disposable-");
+    expect(runner).toContain("sourceRuntimeApp");
+    expect(runner).toContain("disposableApp");
+    expect(runner).toContain("verbatimSymlinks: true");
+    expect(runner).toContain('"/usr/bin/codesign"');
+    expect(runner).toContain('"--deep"');
+    expect(runner).toContain('"--timestamp=none"');
+    expect(runner).toContain("await cp(sourceRuntimeApp, disposableApp");
+    expect(runner).toContain("await rm(temporaryRoot");
+    expect(
+      readFileSync(
+        join(process.cwd(), "tsconfig.electron.json"),
+        "utf8",
+      ),
+    ).not.toContain("electron-runtime-smoke-app");
+  });
+
   it("executes the actual preload as a frozen four-method invoke-only bridge", async () => {
     const exposed = new Map<string, unknown>();
     const invoked: Array<{ channel: string; command: unknown }> = [];
