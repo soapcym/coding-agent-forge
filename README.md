@@ -763,3 +763,25 @@ separate blocked G6 gate. The foundation does not fetch dependencies, load a
 live provider, create an installer, sign/notarize, update, publish, export,
 download, or invent Context/Resume authority. See
 [`src/electron/README.md`](src/electron/README.md).
+
+## Secure local export foundation
+
+The export foundation adds a Core-owned schema-v1 session-summary document and
+only two fixed canonical formats: sanitized Markdown and JSON. Exact
+allowlisted fields, opaque references, redaction rules, count/byte caps,
+fixed error codes, deterministic rendering, and a format-bound SHA-256 digest
+are shared Core behavior. No raw checkpoint, tool/provider/approval data,
+path, URL, template, environment value, or executable action fits the schema.
+
+The separate Host writer privately invokes a trusted file picker, binds one
+five-minute intent to the current project/grant/session/run and export digest,
+requires fresh explicit confirmation for every write, and requires an
+additional exact overwrite flag for an existing file. It uses a mode-0600
+same-directory temporary file plus fsync and atomic no-clobber/new or
+rename/approved-replacement commit. Renderer-safe audit projections contain no
+path or content.
+
+This source foundation is intentionally not wired into the renderer, browser
+transport, preload, Electron runtime, or default Host composition. Native save
+dialog wiring and desktop E2E remain a later reviewed integration. See
+[`src/export/README.md`](src/export/README.md).
