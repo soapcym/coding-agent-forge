@@ -430,6 +430,55 @@ describe("G6 Electron preload and renderer boundary", () => {
     ).not.toContain("electron-runtime-smoke-app");
   });
 
+  it("packages and observes the actual production Electron entry", () => {
+    const runner = readFileSync(
+      join(
+        process.cwd(),
+        "scripts",
+        "run-electron-production-entry-smoke.mjs",
+      ),
+      "utf8",
+    );
+    expect(runner).toContain(
+      'main: "dist-electron/electron/runtime-main.js"',
+    );
+    expect(runner).not.toContain(
+      'main: "scripts/electron-runtime-smoke-app.mjs"',
+    );
+    expect(runner).toContain("Electron Helper (Renderer).app/");
+    expect(runner).toContain("mainProcessObserved");
+    expect(runner).toContain("browserWindowRenderer");
+    expect(runner).toContain("verbatimSymlinks: true");
+    expect(runner).toContain('"/usr/bin/codesign"');
+    expect(runner).toContain('"--strict"');
+    expect(runner).toContain('terminateDisposableApp("SIGTERM")');
+    expect(runner).toContain('terminateDisposableApp("SIGKILL")');
+    expect(runner).toContain("await rm(temporaryRoot");
+    expect(runner).not.toMatch(/\bhttps?:\/\//u);
+    expect(runner).not.toContain("MiniMax");
+    expect(runner).not.toContain("@anthropic-ai/sdk");
+    expect(runner).not.toContain("ELECTRON_RUN_AS_NODE");
+  });
+
+  it("starts the production desktop without blocking Electron readiness", () => {
+    const entry = readFileSync(
+      join(process.cwd(), "src", "electron", "runtime-main.ts"),
+      "utf8",
+    );
+    expect(entry).not.toMatch(
+      /await\s+startStudyAiElectronDesktop\s*\(/u,
+    );
+    expect(entry).toMatch(
+      /void\s+startStudyAiElectronDesktop\s*\(/u,
+    );
+    expect(entry).toContain(").catch(() => {");
+    expect(entry).toContain(
+      '"studyAI Electron desktop failed to start safely.\\n"',
+    );
+    expect(entry).toContain("app as ElectronAppPort).exit(1)");
+    expect(entry).not.toMatch(/catch\s*\(error/u);
+  });
+
   it("executes the actual preload as a frozen six-method invoke-only bridge", async () => {
     const exposed = new Map<string, unknown>();
     const invoked: Array<{ channel: string; command: unknown }> = [];
