@@ -564,7 +564,7 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G5：Persistence、Replay 与 Settings
 
-**状态：** 完整 G5 仍在计划中；独立 Context/Resume checkpoint 数据契约预研
+**状态：** 完整 G5 仍等待 secure local export 桌面接线；独立 Context/Resume checkpoint 数据契约预研
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
@@ -575,8 +575,9 @@ display preference browser wiring 也已完成；default local Host runtime 现�
 注入固定私有目录的 read-only catalog，renderer-memory replay session filter
 也已完成。共享 schema-v1 Context/Resume Core foundation 于 2026-07-31
 完成，覆盖 trusted Session checkpoint capture、shared settings、Core delete
-与 fresh-run executable recovery；它尚未接入现有 GUI Host/transport/renderer/
-Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见下文。
+与 fresh-run executable recovery。其 local Host、browser、TUI、HTTP 与
+Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍未接入。
+剩余 secure export 桌面接线与 G7 边界见下文。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -842,8 +843,29 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
 - Core-owned session delete 需要确认、idle session、两阶段 grant revalidation，
   与 capture/resume 串行，并删除 exact-session checkpoints；partial delete
   返回 committed count。
-- 本 foundation 不接入 browser/HTTP/IPC/Electron，不新增 GUI settings/delete/
-  resume 控件，也不包含 export/download、外网或 live provider。
+- Foundation 当时未接入 browser/HTTP/IPC/Electron；后续独立 product-wiring
+  Action 已完成这些接线，仍不包含 export/download、外网或 live provider。
+
+### Context/Resume product wiring（2026-07-31）
+
+- default local Host 只打开一份固定私有 checkpoint store，由 Core writer 与
+  non-owning read-only replay catalog 共享；shared settings 位于另一个固定私有
+  child。renderer 不提交或接收任何 storage path。
+- 新 Host Session 在对外可见前 attach；普通终态 capture 遵循当前 Core 设置，
+  shutdown 对 active run 先写 crash-boundary 再 abort。恢复 Session、fresh
+  approval 与 controller 由 Core 创建，并在执行前通过 trusted object hook
+  接入现有 safe GUI event/approval runtime。
+- browser 提供严格 settings、blocked candidate、fresh instruction、二次确认与
+  session delete 控件；保存的普通 session 只能从用户显式加载的 read-only
+  replay metadata 重建 opaque 删除选择。renderer DOM 不能提交 checkpoint
+  JSON、path、run/tool/provider/approval/grant authority。
+- fixed `/api/context-resume` 复用 loopback capability gate；Electron preload
+  增加唯一第五个 sender-bound bounded invoke route。TUI adapter 使用同一
+  schema-v1 Core contract，并要求候选选择、新指令和精确 `RESUME` token；不会
+  静默启用 live MiniMax。
+- real disposable ad-hoc-signed Electron package smoke 已验证五路 bridge、
+  settings/candidate projection、FakeModel terminal、no renderer Node、
+  no-network CSP、navigation deny、forged path reject 与 approval allowlist。
 
 ### 剩余 Roadmap 的依赖与授权边界
 
@@ -851,18 +873,18 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
   `done`，但这只表示已定义的 local milestone 已完成，不表示未来 G5–G7 产品
   范围自动完成或获得授权。
 - Session checkpoint writer、shared settings business schema、Core-owned
-  delete 与 executable resume 的共享 Core foundation 已完成；GUI 仍不能自行
-  发明第二份 authority 或把 read-only replay 直接升级为 resume。Host/transport/
-  renderer 产品接入必须复用该合约并另行审查。
+  delete 与 executable resume 的共享 Core foundation 及其 product wiring
+  已完成；GUI 没有自行发明第二份 authority，也没有把 read-only replay 直接
+  升级为 resume。
 - 后续独立授权已补齐 export 的 Core-owned allowed fields、显式 pattern
   redaction、size/count bound、canonical Markdown/JSON 和 Host-only local file
   side-effect foundation；它仍未接 renderer/native adapter/IPC，也不能以
   renderer serializer 或 download 按钮替代 Host/Core authority。
-- Context/Resume 与 export 的 product wiring 均仍是独立 Action：前者必须复用
-  新 Core 的 fresh-run/fresh-approval/current-grant 约束；后者需要 sender-bound
-  transport、native picker、敏感内容确认 UX 与 E2E。接线完成前 checkpoint
-  replay 保持只读，display preference 仅 renderer memory，既有 Electron 四路
-  IPC 不获得新的 mutation authority。
+- Context/Resume product wiring 已复用 fresh-run/fresh-approval/current-grant
+  约束完成；export 仍需要 sender-bound transport、native picker、敏感内容确认
+  UX 与 E2E。checkpoint replay 保持只读，display preference 仅 renderer
+  memory；Electron 只新增一个专用 Context/Resume route，没有 generic mutation
+  authority。
 
 ### Secure local export foundation 证据与保留边界
 
@@ -918,11 +940,11 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
 
 ### 验收标准
 
-- [ ] renderer 偏好与 Core session 可独立重置，不互相误删。
-- [ ] replay 完全只读，损坏/未知版本返回 issues 而非执行。
-- [x] Core foundation 中 resume 必须确认、重新授权并创建新 run；GUI 控件/transport 尚未接入。
-- [ ] renderer 存储和 IPC 中不存在 key 或 provider secret。
-- [x] shared Core settings 损坏/迁移失败时回退安全默认值，不启用额外权限；GUI 设置页尚未接入。
+- [x] renderer 偏好与 Core session 可独立重置，不互相误删。
+- [x] replay 完全只读，损坏/未知版本返回 issues 而非执行。
+- [x] resume 必须确认、重新授权并创建新 run；GUI/TUI/HTTP/IPC 已复用同一 Core 合约接入。
+- [x] renderer 存储和 IPC 中不存在 key 或 provider secret。
+- [x] shared Core settings 损坏/迁移失败时回退安全默认值，不启用额外权限；GUI 设置页已接入 exact schema/CAS。
 - [ ] 导出数据有界、可审查，并明确可能包含敏感任务文本。
 
 ### 建议测试
@@ -937,8 +959,8 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
 ### 并行与等待边界
 
 - **可并行：** 主题、布局和只读 replay UI 可用 fixture 开发。
-- **必须等待：** Host/GUI settings、delete 与 executable resume 产品 wiring
-  等待独立接入评审；不得绕过已完成的共享 Core。
+- **已串行完成：** Host/GUI settings、delete 与 executable resume 产品 wiring
+  已通过独立接入门禁；后续不得绕过共享 Core。
 - **与 TUI 共享：** session 与 settings 业务 schema 只能有一份；不同前端可有独立显示偏好。
 
 ---
@@ -1035,9 +1057,12 @@ Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见
   `process`/`require`、CSP 无网络、navigation deny、forged path reject 与
   approval allowlist 均有运行时证据。Node 26 clean offline install、Node 20
   full 45 files / 529 tests、independent 8 / 109 与 source build 也通过。
+- Context/Resume product wiring 后的 real package E2E 已再次通过：bridge 扩展为
+  五个固定 method，并额外验证 Core settings/candidate 安全投影；原四路安全
+  断言、FakeModel terminal、renderer isolation、CSP 与 navigation deny 全部保留。
 - 该证据不是分发签名或发布候选：notarization、installer、auto-update、
-  publish、其他平台 smoke 与 live provider 仍未授权。Context/Resume 与 export
-  foundation 已完成，但产品接线仍是后续独立审查 Action。
+  publish、其他平台 smoke 与 live provider 仍未授权。Context/Resume 产品接线
+  已完成；export foundation 的桌面产品接线仍是后续独立审查 Action。
 
 ---
 

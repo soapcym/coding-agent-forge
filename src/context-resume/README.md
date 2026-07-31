@@ -1,9 +1,11 @@
 # Context/Resume Core v1
 
-This directory is the shared CLI/TUI/GUI Core foundation for durable context
-and explicitly authorized recovery. It is local-only and provider-neutral.
-Electron, browser, HTTP, IPC, live-provider, export, and download wiring are
-not part of this Action.
+This directory owns the shared CLI/TUI/GUI Core for durable context and
+explicitly authorized recovery. It is local-only and provider-neutral. The
+Core foundation is now composed by the local GUI Host and projected through
+strict browser, loopback HTTP, Electron IPC, and provider-neutral TUI adapters.
+Live-provider, export, download, distribution, and remote wiring remain
+separate.
 
 ## Authority split
 
@@ -97,18 +99,33 @@ runs outside the global barrier under a per-Session reservation and
 `AbortController`. `close()` can therefore abort active recovery and clean
 reservations instead of waiting indefinitely for the global mutation lock.
 
-## Integration touchpoints
+## Product wiring
 
-The foundation intentionally stops before product wiring:
-
-- `LocalGuiCoreHost` may compose one `ContextResumeCore` from its fixed private
-  storage root and existing `ProjectGrantStore.resolve` callback.
-- The Host agent factory must wrap tools with current grant validation and
-  create a new `SessionApprovalManager` for every recovery.
-- GUI/TUI adapters may expose the strict command projection, safe events, and
-  separate read-only replay. Renderer state must never receive storage paths,
-  raw tool IO, provider state, or reusable authorization.
-- Existing G6 Electron IPC remains unchanged. Adding a fifth desktop route,
-  settings UI, delete button, or resume control is a separate reviewed wiring
+- `createLocalGuiHostResources` opens one fixed private checkpoint store and
+  shares it with `ContextResumeCore` and the non-owning read-only replay
+  catalog. A separate fixed private settings child is never renderer-chosen or
+  projected.
+- Every new Host Session attaches before it is exposed. Ordinary terminal
+  capture follows the current Core setting; shutdown records an active
+  crash-boundary before abort. Capture failure never fabricates durable
+  evidence.
+- Recovery creates its Session, fresh approval manager, controller, and run in
+  Core. A trusted object-only callback registers that same Session in the
+  existing GUI event/approval runtime before execution; renderer JSON cannot
+  construct or replace it.
+- Browser state exposes exact shared settings, blocked opaque candidates,
+  explicit fresh instruction and confirmation, and separately confirmed
+  deletion. Read-only replay stays a distinct API and source of reviewable
+  saved-session metadata.
+- Loopback HTTP reuses the existing exact Host/Origin/content-type/HttpOnly
+  capability and body bounds at `/api/context-resume`. Electron adds one fixed
+  sender-bound, bounded fifth invoke route. Neither route is generic.
+- `ContextResumeTuiAdapter` and `runContextResumeTuiFlow` use the same Core
+  command contract and require an explicit candidate, fresh instruction, and
+  exact `RESUME` token. They do not silently enable the live MiniMax host.
+- Renderer and TUI projections receive no storage path, checkpoint JSON, raw
+  tool IO, provider state, old approval, reusable grant, or environment data.
+  Resume still uses a new run, `allowSessionGrants: false`, and mandatory
+  successor checkpoint.
+- Export/download remains a separate Core/Host contract and product-wiring
   Action.
-- Export/download remains out of scope and has no Core contract.

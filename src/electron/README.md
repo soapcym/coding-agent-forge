@@ -9,9 +9,10 @@ changing Agent Core behavior or adding a live provider.
   Electron runtime values to the structural ports in `electron-ports.ts`.
 - `desktop-main.ts` owns the BrowserWindow, native directory picker, fixed
   private Host storage root, local FakeModel Host resources, and shutdown.
-- `ipc-router.ts` registers exactly four renderer channels: Core, read-only
-  Inspector, renderer-safe Approval, and read-only checkpoint replay.
-- `electron/preload.cjs` exposes exactly four `invoke` functions. It exposes no
+- `ipc-router.ts` registers exactly five renderer channels: Core, read-only
+  Inspector, renderer-safe Approval, read-only checkpoint replay, and the
+  strict Context/Resume command projection.
+- `electron/preload.cjs` exposes exactly five `invoke` functions. It exposes no
   raw `ipcRenderer`, event subscription, Node, filesystem, environment, shell,
   navigation, download, or persistence API.
 - Existing renderer transports continue to build versioned request IDs and
@@ -39,6 +40,7 @@ to the renderer:
 | Inspector | `LocalWorkspaceInspector.execute` | 160 KiB |
 | Approval | `LocalGuiCoreHost.executeGuiApproval` | 128 KiB |
 | Replay | `LocalGuiCoreHost.executeCheckpointReplay` | 520 KiB |
+| Context/Resume | `LocalGuiCoreHost.executeContextResume` | 600 KiB |
 
 These limits do not replace the stricter existing schema limits. Approval uses
 the renderer allowlist, so trusted management commands never become renderer
@@ -79,7 +81,7 @@ embedded checksum, and a clean offline `npm ci` succeeds.
 
 The real-runtime smoke uses a temporary home, user-data directory, Host store,
 and project, filters inherited environment variables, and drives the
-four-method preload bridge through Core with FakeModel. It is deliberately
+five-method preload bridge through Core with FakeModel. It is deliberately
 excluded from the production TypeScript entry.
 
 The downloaded development bundle is left byte-unchanged. On macOS arm64, the
@@ -90,15 +92,16 @@ copy. LaunchServices receives an isolated HOME/TMPDIR/userData/project. The
 copy is removed in an outer cleanup boundary on assembly, timeout, failure, or
 success.
 
-The real package smoke verifies Electron `43.2.0`, the four fixed preload
-methods, a FakeModel task reaching terminal state, renderer `process` and
-`require` remaining unavailable, no-network CSP, denied navigation,
-forged-path rejection, and the approval command allowlist. A separate Node 26
+The real package smoke verifies Electron `43.2.0`, the five fixed preload
+methods, Context settings/candidate projections, a FakeModel task reaching
+terminal state, renderer `process` and `require` remaining unavailable,
+no-network CSP, denied navigation, forged-path rejection, and the approval
+command allowlist. A separate Node 26
 clean offline install verifies that the exact lock and cached checksum-valid ZIP
 can reconstruct the runtime.
 
 This is disposable local test signing, not a distributable application claim.
 Distribution signing, notarization, installer publishing, auto-update,
 multi-platform certification, live MiniMax, and external navigation remain out
-of scope. Context/Resume and export foundations exist, but their product wiring
-is separately reviewed.
+of scope. Context/Resume product wiring is present behind the fifth strict
+route; secure local export remains a separate product-wiring review boundary.

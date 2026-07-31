@@ -11,6 +11,7 @@
     "src/gui-prototype/**/*.ts",
     "src/gui-approval/**/*.ts",
     "src/gui-preferences/**/*.ts",
+    "src/gui-context/**/*.ts",
     "src/gui-replay/replay-browser-state.ts",
     "src/gui-replay/replay-browser-view.ts",
     "src/gui-replay/replay-contract.ts",

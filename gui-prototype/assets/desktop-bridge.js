@@ -4,10 +4,12 @@ export const STUDYAI_DESKTOP_IPC_CHANNELS = {
     inspector: "studyai:desktop:inspector",
     approval: "studyai:desktop:approval",
     replay: "studyai:desktop:checkpoint-replay",
+    contextResume: "studyai:desktop:context-resume",
 };
 const BRIDGE_KEYS = [
     "approval",
     "core",
+    "contextResume",
     "inspector",
     "replay",
 ];

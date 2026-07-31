@@ -105,6 +105,18 @@ try {
           command: "request_project_grant"
         });
         const project = grant.data.project;
+        const contextSettings = await bridge.contextResume({
+          schemaVersion: 1,
+          requestId: "runtime-context-settings",
+          command: "get_shared_settings"
+        });
+        const recoveryCandidates = await bridge.contextResume({
+          schemaVersion: 1,
+          requestId: "runtime-context-list",
+          command: "list_recovery_candidates",
+          projectId: project.projectId,
+          grantId: project.grantId
+        });
         const forgedPath = await invokeCore("runtime-forged-path", {
           command: "get_snapshot",
           path: "/renderer/must/not/select"
@@ -157,6 +169,8 @@ try {
           csp,
           windowOpenDenied: window.open("about:blank") === null,
           grantJson: JSON.stringify(grant),
+          contextSettingsKind: contextSettings.data?.kind,
+          recoveryCandidatesKind: recoveryCandidates.data?.kind,
           forgedPathCode: forgedPath.error?.code,
           submittedKind: submitted.data?.kind,
           forbiddenApprovalCode: forbiddenApproval.error?.code,
@@ -172,11 +186,13 @@ try {
   process.stderr.write("STUDYAI_ELECTRON_SMOKE_STEP renderer-verified\n");
 
   const expected = {
-    bridgeKeys: ["approval", "core", "inspector", "replay"],
+    bridgeKeys: ["approval", "contextResume", "core", "inspector", "replay"],
     nodeType: "undefined",
     requireType: "undefined",
     protocol: "file:",
     forgedPathCode: "INVALID_REQUEST",
+    contextSettingsKind: "shared_settings",
+    recoveryCandidatesKind: "recovery_candidates",
     submittedKind: "task_accepted",
     forbiddenApprovalCode: "UNKNOWN_COMMAND",
     terminal: true,

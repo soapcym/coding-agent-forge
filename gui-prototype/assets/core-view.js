@@ -1,5 +1,6 @@
 import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
 import { renderGuiCheckpointReplayBrowserPanel } from "./replay-browser-view.js";
+import { renderGuiContextResumePanel } from "./context-resume-browser-view.js";
 import { defaultGuiDisplayPreferences, projectGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {
@@ -21,7 +22,7 @@ const streamLabels = {
     partial: "部分历史",
     disconnected: "Core 已断开",
 };
-export function buildCoreGuiView(state, approvals, replay, displayPreferences) {
+export function buildCoreGuiView(state, approvals, replay, displayPreferences, contextResume) {
     const selected = selectedCoreProject(state);
     const preferences = displayPreferences ?? defaultGuiDisplayPreferences();
     return node("div", {
@@ -34,11 +35,11 @@ export function buildCoreGuiView(state, approvals, replay, displayPreferences) {
             selected
                 ? chatPanel(selected, state, approvals)
                 : emptyChat(state),
-            inspectorPanel(selected, replay),
+            inspectorPanel(selected, replay, contextResume),
         ],
     });
 }
-function inspectorPanel(project, replay) {
+function inspectorPanel(project, replay, contextResume) {
     if (!project) {
         return node("aside", {
             attrs: { class: "inspector-panel", "aria-label": "Workspace Inspector" },
@@ -61,6 +62,11 @@ function inspectorPanel(project, replay) {
             ...(inspector?.busy ? { "aria-busy": "true" } : {}),
         },
         children: [
+            ...(contextResume
+                ? [
+                    renderGuiContextResumePanel(contextResume, replay?.catalog?.sessions),
+                ]
+                : []),
             ...(replay
                 ? [renderGuiCheckpointReplayBrowserPanel(replay)]
                 : []),

@@ -300,6 +300,7 @@ describe("G1A GUI fixture renderer", () => {
     const sourceDirectories = [
       join(sourceRoot, "gui-prototype"),
       join(sourceRoot, "gui-approval"),
+      join(sourceRoot, "gui-context"),
       join(sourceRoot, "gui-preferences"),
     ];
     const sourcePaths = [
