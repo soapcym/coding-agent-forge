@@ -1,5 +1,29 @@
 # Session Handoff
 
+## Context/Resume + Secure Export Foundation Integration — 2026-07-31
+
+- Verified integration branch `codex/context-resume-export-integration` starts
+  from local main `4ec449c` and contains Context/Resume tip `6a53b0b` through
+  merge `0f121ce` and Export tip `a194639` through merge `357847e`.
+- Four Export evidence-file conflicts were resolved additively; authority
+  source/tests are unchanged from both reviewed tips, and `src/index.ts`
+  exposes both APIs. No renderer/IPC/native-picker/default-runtime authority
+  was introduced.
+- Final pre-main evidence: full `./init.sh` 45 files / 527 deterministic
+  offline tests plus FakeModel demo; combined focused 7 / 96; independent
+  safety 9 / 125; typecheck, GUI and Electron-foundation source builds,
+  JSON/diff/capability checks and harness 100/100 passed. The independent
+  localhost-only approval test required an identical rerun outside a
+  restricted `listen EPERM` sandbox.
+- Preserve the remaining boundaries during product wiring: every resume needs
+  exact current grant/checkpoint/candidate binding, explicit intent, a new run
+  and fresh approval; export needs a sender-bound native picker adapter and
+  explicit sensitive-content confirmation without exposing paths. Existing
+  cooperative-cancellation, natural-language-redaction and pathname-TOCTOU
+  limits remain documented.
+- No fetch, push, remote mutation, live provider, external network, Electron
+  launch/sign/publish, or protected-roadmap change occurred.
+
 ## Context/Resume Core Foundation — 2026-07-31
 
 - Branch `codex/context-resume-core` starts from local main `4ec449c` and owns

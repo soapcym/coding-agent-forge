@@ -1,5 +1,36 @@
 # Session Progress Log
 
+## Context/Resume + Secure Export Foundation Integration — 2026-07-31
+
+- Started from local main `4ec449c` on isolated branch
+  `codex/context-resume-export-integration`. Context/Resume tip `6a53b0b`
+  merged as `0f121ce` without conflict; Secure Local Export tip `a194639`
+  merged as `357847e`.
+- The Export merge had four additive evidence conflicts in `GUI_ROADMAP.md`,
+  `feature_list.json`, `progress.md`, and `session-handoff.md`. Resolution
+  retains both completed Actions and removes only obsolete claims that the
+  other foundation was still absent. `README.md` and `src/index.ts` merged
+  automatically, with both public APIs exported.
+- Authority source and tests for each feature remain byte-for-byte equal to
+  their reviewed tips. Context/Resume and Export remain separate: no renderer,
+  IPC, native picker, default Host runtime, provider, approval, or tool
+  authority was added during integration.
+- Node 20.19.5 gates: baseline `./init.sh` 41 files / 491 tests; Context focused
+  5 / 80 and full 43 / 511; combined focused 7 / 96 and full 45 / 527, all with
+  typecheck and FakeModel demo. GUI and Electron-foundation source builds,
+  JSON, diff/conflict/capability scans, and harness validation 100/100 passed.
+- Independent safety gate passed 9 files / 125 tests. Its first restricted
+  attempt hit inherited localhost `listen EPERM`; the identical deterministic
+  offline gate passed outside that sandbox. No remaining P0/P1/P2/P3 was
+  found.
+- Residual limits stay explicit: Host/GUI/TUI/HTTP/IPC wiring is a separate
+  review boundary; resume cancellation is cooperative; export pattern
+  sanitization cannot prove every natural-language secret; portable pathname
+  APIs retain the documented hostile same-account final-syscall TOCTOU; real
+  desktop export E2E remains future work.
+- No external network, live provider, Electron launch/sign/publish, fetch,
+  push, or remote mutation was used.
+
 ## Context/Resume Core Foundation — 2026-07-31
 
 - Explicit roadmap authorization resumed the dependency-stopped line from
