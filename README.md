@@ -322,12 +322,13 @@ src/
 ├── approval/       # Exact-input fail-closed approval callback contract
 ├── cli/            # Interactive input and safe plain/JSON event rendering
 ├── context/        # Bounded read-only Repo Map and context selection
+├── context-resume/ # Shared checkpoint, settings, deletion, and fresh-run recovery Core
 ├── core/           # Shared message, tool, result, and trace contracts
 ├── config/         # Secret-safe live model configuration
 ├── electron/       # Minimal local desktop main/preload/IPC foundation
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
-├── persistence/    # Isolated future-G5 checkpoint schema and read-only replay prework
+├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
@@ -452,7 +453,7 @@ non-cooperative in-process resource still cannot be hard-killed.
 `max_steps` is separately observable as `interrupted`/`run_stopped`; it is not
 reported as completed and does not create a cancelled-run recovery candidate.
 
-## Future G5 checkpoint persistence prework
+## Checkpoint persistence and Context/Resume Core
 
 `src/persistence/session-checkpoint.ts` adds an independently integrable,
 schema-versioned checkpoint data model without changing any current Session,
@@ -465,14 +466,35 @@ execution fixed to `false`. A crash-recovery candidate is metadata only:
 execution stays blocked and requires a new run, explicit user confirmation, a
 fresh instruction, fresh approvals, and workspace/grant revalidation. It never
 restores provider state, approvals, or grants and never replays old tool calls.
-There is no file-backed store, restore/resume executor, migration, deletion,
-settings, export, transport, renderer, Electron, or provider wiring yet.
+The Host-owned file store beneath this contract adds restrictive local
+permissions, owner locking, bounded recovery/quarantine, atomic checkpoint
+writes, tombstone deletion, deterministic retention, and an explicit store
+migration boundary.
+
+The shared schema-v1 `ContextResumeCore` now captures sealed checkpoints only
+from trusted `AgentSession` state, lists blocked crash candidates, owns
+confirmed session deletion, and keeps executable resume separate from replay.
+Resume matches an exact opaque checkpoint/candidate binding, requires a fresh
+instruction and confirmation, repeatedly revalidates the current workspace
+grant, allocates a new run ID, creates a fresh approval session, and restores
+only bounded provider-neutral user/assistant context. It never restores
+provider state, old approvals/grants, tool calls, or process-local recovery
+authority. Only the latest checkpoint can authorize recovery; a mandatory
+terminal safety-successor consumes a settled recovery attempt while preserving
+older checkpoints for read-only replay. `FileSharedSettingsStore` adds a bounded Core business settings
+schema with v0 migration, safe-default failure modes, revision CAS for
+same-Host concurrent windows, and atomic mode-0600 writes.
+
+No Context/Resume browser/HTTP/IPC/Electron product wiring, settings UI,
+resume/delete controls, export/download, external network, or provider wiring
+is included in this foundation.
 
 The payload digest is not an authenticity mechanism. Persisted message content
 may still contain sensitive task or tool text even though structured provider
 state, tool-call inputs, approval state, grants, and environment data are
-excluded. See [`src/persistence/README.md`](src/persistence/README.md) for the
-future integration boundaries.
+excluded. See [`src/persistence/README.md`](src/persistence/README.md) and
+[`src/context-resume/README.md`](src/context-resume/README.md) for the exact
+authority and integration boundaries.
 
 ## Bounded read-only Repo Map and context selection
 

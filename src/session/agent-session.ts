@@ -35,6 +35,7 @@ export interface AgentSessionOptions {
   nowFactory?: () => Date;
   maxContextMessages?: number;
   maxContextBytes?: number;
+  restoredContext?: AgentSessionRestoredContext;
 }
 
 export interface ContextBoundaryRecord {
@@ -54,6 +55,17 @@ export interface AgentSessionSnapshot {
   contextBoundaries: ContextBoundaryRecord[];
   taskState?: AgentTaskState;
   recoveryCandidate?: SessionRecoveryCandidate;
+}
+
+/**
+ * Trusted provider-neutral context accepted only by a Core-owned restore
+ * path. Tool messages/calls, provider continuation state, approvals, grants,
+ * task state, and recovery authority are deliberately not restorable.
+ */
+export interface AgentSessionRestoredContext {
+  sessionId: string;
+  messages: Array<Pick<Message, "role" | "content">>;
+  contextBoundaries: ContextBoundaryRecord[];
 }
 
 export interface SessionRecoveryCandidate {
@@ -83,6 +95,7 @@ export interface AgentSessionResumeOptions
 
 const DEFAULT_MAX_CONTEXT_MESSAGES = 128;
 const DEFAULT_MAX_CONTEXT_BYTES = 256 * 1024;
+const MAX_RESTORED_CONTEXT_BOUNDARIES = 128;
 const RECOVERY_REVALIDATION_DIRECTIVE = [
   "Recovery safety requirement:",
   "- Re-read and revalidate current workspace state before deciding on any side effect.",
@@ -158,6 +171,7 @@ export class AgentSession {
   private eventSequence = 0;
   private currentTaskState: AgentTaskState | undefined;
   private recovery: SessionRecoveryCandidate | undefined;
+  private idleExecutionLease = false;
 
   constructor(
     private readonly agent: SessionAgent,
@@ -170,8 +184,6 @@ export class AgentSession {
       options.maxContextMessages ?? DEFAULT_MAX_CONTEXT_MESSAGES;
     this.maxContextBytes =
       options.maxContextBytes ?? DEFAULT_MAX_CONTEXT_BYTES;
-    this.sessionId = this.sessionIdFactory();
-
     if (
       !Number.isSafeInteger(this.maxContextMessages) ||
       this.maxContextMessages < 1
@@ -183,6 +195,19 @@ export class AgentSession {
       this.maxContextBytes < 1
     ) {
       throw new Error("maxContextBytes must be a positive integer.");
+    }
+    if (options.restoredContext) {
+      const restored = validateRestoredContext(
+        options.restoredContext,
+        this.maxContextMessages,
+        this.maxContextBytes,
+      );
+      this.sessionId = restored.sessionId;
+      this.history = restored.messages;
+      this.boundaries = restored.contextBoundaries;
+      this.currentTaskState = "interrupted";
+    } else {
+      this.sessionId = this.sessionIdFactory();
     }
   }
 
@@ -215,6 +240,25 @@ export class AgentSession {
       : undefined;
   }
 
+  /**
+   * Reserves an idle Session for a Core-owned lifecycle mutation such as
+   * durable deletion. While held, callers cannot start a run or replace the
+   * Session identity. The release callback is idempotent.
+   */
+  acquireIdleExecutionLease(): () => void {
+    this.assertIdle("acquire an idle execution lease");
+    if (this.idleExecutionLease) {
+      throw new Error("Session already has an idle execution lease.");
+    }
+    this.idleExecutionLease = true;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.idleExecutionLease = false;
+    };
+  }
+
   subscribe(listener: AgentEventListener): () => void {
     this.listeners.add(listener);
     return () => {
@@ -232,6 +276,7 @@ export class AgentSession {
 
   newSession(): string {
     this.assertIdle("start a new session");
+    this.assertExecutionLeaseAvailable();
     this.history = [];
     this.boundaries = [];
     this.eventSequence = 0;
@@ -246,6 +291,7 @@ export class AgentSession {
     options: AgentSessionRunOptions = {},
   ): Promise<AgentResult> {
     this.assertIdle("start another run");
+    this.assertExecutionLeaseAvailable();
     if (task.trim().length === 0) {
       throw new Error("Session task must not be blank.");
     }
@@ -257,6 +303,7 @@ export class AgentSession {
     options: AgentSessionResumeOptions,
   ): Promise<AgentResult> {
     this.assertIdle("resume a run");
+    this.assertExecutionLeaseAvailable();
     if (!options.confirmed) {
       throw new Error("Recovery requires explicit confirmation.");
     }
@@ -283,6 +330,7 @@ export class AgentSession {
     recoveryFromRunId?: string,
   ): Promise<AgentResult> {
     this.assertIdle("start another run");
+    this.assertExecutionLeaseAvailable();
     if (task.trim().length === 0) {
       throw new Error("Session task must not be blank.");
     }
@@ -434,6 +482,14 @@ export class AgentSession {
       throw error;
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
+    }
+  }
+
+  private assertExecutionLeaseAvailable(): void {
+    if (this.idleExecutionLease) {
+      throw new Error(
+        "Session execution is reserved by a Core-owned lifecycle operation.",
+      );
     }
   }
 
@@ -698,4 +754,184 @@ function isTaskTransitionAllowed(
     cancelling: ["completed", "failed", "cancelled", "interrupted"],
   };
   return allowed[previous].includes(next);
+}
+
+function validateRestoredContext(
+  value: AgentSessionRestoredContext,
+  maxMessages: number,
+  maxBytes: number,
+): {
+  sessionId: string;
+  messages: Message[];
+  contextBoundaries: ContextBoundaryRecord[];
+} {
+  if (
+    !isPlainDataObject(value, [
+      "sessionId",
+      "messages",
+      "contextBoundaries",
+    ]) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(value.sessionId) ||
+    !Array.isArray(value.messages) ||
+    !Array.isArray(value.contextBoundaries) ||
+    !isDenseDataArray(
+      value.messages,
+      Math.min(maxMessages, DEFAULT_MAX_CONTEXT_MESSAGES),
+    ) ||
+    !isDenseDataArray(
+      value.contextBoundaries,
+      MAX_RESTORED_CONTEXT_BOUNDARIES,
+    )
+  ) {
+    throw new Error("Restored session context is invalid.");
+  }
+  const messages: Message[] = [];
+  for (const message of value.messages) {
+    if (
+      !isPlainDataObject(message, ["role", "content"]) ||
+      (message.role !== "user" && message.role !== "assistant") ||
+      typeof message.content !== "string" ||
+      message.content.includes("\u0000")
+    ) {
+      throw new Error(
+        "Restored context may contain only user and assistant text.",
+      );
+    }
+    messages.push({
+      role: message.role,
+      content: message.content,
+    });
+  }
+  if (
+    messages.length > maxMessages ||
+    estimateMessageBytes(messages) > maxBytes
+  ) {
+    throw new Error("Restored session context exceeds the configured budget.");
+  }
+  const boundaries: ContextBoundaryRecord[] = [];
+  for (const boundary of value.contextBoundaries) {
+    if (
+      !isPlainDataObject(boundary, [
+        "runId",
+        "timestamp",
+        "reason",
+        "droppedMessages",
+        "droppedTurns",
+        "retainedMessages",
+        "estimatedBytes",
+      ])
+    ) {
+      throw new Error("Restored context boundary is invalid.");
+    }
+    if (
+      typeof boundary.timestamp !== "string" ||
+      typeof boundary.runId !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(boundary.runId)
+    ) {
+      throw new Error("Restored context boundary is invalid.");
+    }
+    const parsedTimestamp = new Date(boundary.timestamp);
+    if (
+      !Number.isFinite(parsedTimestamp.getTime()) ||
+      parsedTimestamp.toISOString() !== boundary.timestamp ||
+      typeof boundary.reason !== "string" ||
+      ![
+        "max_messages",
+        "max_bytes",
+        "max_messages_and_bytes",
+      ].includes(boundary.reason) ||
+      typeof boundary.droppedMessages !== "number" ||
+      !Number.isSafeInteger(boundary.droppedMessages) ||
+      boundary.droppedMessages < 1 ||
+      typeof boundary.droppedTurns !== "number" ||
+      !Number.isSafeInteger(boundary.droppedTurns) ||
+      boundary.droppedTurns < 1 ||
+      typeof boundary.retainedMessages !== "number" ||
+      !Number.isSafeInteger(boundary.retainedMessages) ||
+      boundary.retainedMessages < 0 ||
+      typeof boundary.estimatedBytes !== "number" ||
+      !Number.isSafeInteger(boundary.estimatedBytes) ||
+      boundary.estimatedBytes < 0
+    ) {
+      throw new Error("Restored context boundary is invalid.");
+    }
+    boundaries.push({
+      runId: boundary.runId,
+      timestamp: boundary.timestamp,
+      reason: boundary.reason as ContextBoundaryRecord["reason"],
+      droppedMessages: boundary.droppedMessages,
+      droppedTurns: boundary.droppedTurns,
+      retainedMessages: boundary.retainedMessages,
+      estimatedBytes: boundary.estimatedBytes,
+    });
+  }
+  return {
+    sessionId: value.sessionId,
+    messages,
+    contextBoundaries: boundaries,
+  };
+}
+
+function isPlainDataObject(
+  value: unknown,
+  exactKeys: readonly string[],
+): value is Record<string, unknown> {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    Object.getPrototypeOf(value) !== Object.prototype ||
+    Object.keys(value).length !== exactKeys.length ||
+    exactKeys.some(
+      (key) => !Object.prototype.hasOwnProperty.call(value, key),
+    )
+  ) {
+    return false;
+  }
+  return Reflect.ownKeys(value).every((key) => {
+    if (typeof key !== "string") return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return (
+      descriptor !== undefined &&
+      descriptor.enumerable &&
+      "value" in descriptor
+    );
+  });
+}
+
+function isDenseDataArray(
+  value: unknown[],
+  maximumLength: number,
+): boolean {
+  if (
+    Object.getPrototypeOf(value) !== Array.prototype ||
+    value.length > maximumLength
+  ) {
+    return false;
+  }
+  if (
+    Reflect.ownKeys(value).some((key) => {
+      if (key === "length") return false;
+      if (typeof key !== "string" || !/^(0|[1-9][0-9]*)$/u.test(key)) {
+        return true;
+      }
+      return Number(key) >= value.length;
+    })
+  ) {
+    return false;
+  }
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      value,
+      String(index),
+    );
+    if (
+      descriptor === undefined ||
+      !descriptor.enumerable ||
+      !("value" in descriptor)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }

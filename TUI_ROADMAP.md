@@ -2,7 +2,7 @@
 
 ## 当前基线与使用方式
 
-当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）、现有安全 Coding 工具链的交互入口（Action 13 基础版）、只读 Repo Map/context selection（Action 14）以及显式 live MiniMax host（Action 17）。真实 MiniMax 消融和 Action 17 live smoke 尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume 仍属未来 Context/Resume Core。
+当前项目已经实现受控编辑工具（Action 4A/4B）、MiniMax provider adapter（Action 5）、版本化 trajectory/read-only replay（Action 6）、离线 Evaluation Harness（Action 7）、编辑协议离线消融框架（Action 8）、交互式离线 CLI 基线（Action 9）、进程内共享 AgentSession/AgentEvent Core（Action 10）、有界终端事件呈现（Action 11）、fail-closed 基础审批门（Action 12）、现有安全 Coding 工具链的交互入口（Action 13 基础版）、只读 Repo Map/context selection（Action 14）、显式 live MiniMax host（Action 17），以及共享 schema-v1 Context/Resume Core foundation。真实 MiniMax 消融和 Action 17 live smoke 尚未授权。本文早期草案曾把 Context/Resume 暂称为 Action 8，并曾把持久 session 归入 Action 10；当前编号以 `feature_list.json` 为准，持久化与 executable resume foundation 已完成，TUI 产品接入仍需单独 wiring Action。
 
 本文描述 Action 9–17 的已完成基线与后续计划；只有明确标为完成的验收项才代表当前实现。实施时仍应遵循：
 
@@ -25,7 +25,7 @@
 - Action 1 的 AgentLoop、FakeModel 和 ToolRegistry。
 - Action 4A/4B 的受控写工具契约。
 - Action 6 的运行标识和 trajectory sink。
-- 未来 Context/Resume Core 只作为 session 恢复接口，不阻塞最小单会话 CLI。
+- schema-v1 Context/Resume Core 只作为共享 session 恢复接口，不阻塞最小单会话 CLI。
 
 ### 范围内实现清单
 
@@ -75,7 +75,7 @@
 
 ## Action 10：Session 与 Context
 
-**状态：** 已完成共享进程内 Core；持久化/恢复移至未来 Context/Resume Core
+**状态：** 已完成共享进程内 Core 与 schema-v1 持久化/恢复 foundation；TUI 接入另行评审
 
 **一句目标：** 在 CLI 之下建立 CLI/TUI/未来 GUI 共用的多轮 AgentSession、provider-neutral AgentEvent、有界上下文和协作式取消协议。
 
@@ -330,7 +330,7 @@ one-shot callback 保持兼容；Host 在异步 tool preflight 后通过同步 C
 
 - Action 10 的 session/context budget。
 - Action 13 的安全文件与版本库观察能力。
-- 未来 Context/Resume Core 的压缩与只读恢复证据。
+- schema-v1 Context/Resume Core 的有界上下文与只读恢复证据。
 
 ### 范围内实现清单
 
@@ -380,7 +380,8 @@ one-shot callback 保持兼容；Host 在异步 tool preflight 后通过同步 C
 
 ## Action 15：任务控制、取消与恢复
 
-**状态：** 已完成进程内取消/恢复基础版；持久化 checkpoint、跨进程 resume、timeout/grace period 与强终止仍计划中
+**状态：** 已完成进程内取消/恢复基础版与共享 schema-v1
+Context/Resume Core foundation；TUI 命令接入、timeout/grace period 与强终止仍计划中
 
 **一句目标：** 为长任务建立显式状态机、可传播取消、可审查检查点和授权恢复，使中断不会被误报为完成或自动重放副作用。
 
@@ -390,8 +391,8 @@ one-shot callback 保持兼容；Host 在异步 tool preflight 后通过同步 C
 - Action 12 的权限生命周期。
 - Action 13 的可取消工具执行。
 - Action 14 的可重建上下文。
-- 未来 Context/Resume Core 的恢复契约。
-- 未来 Context/Resume Core 的 session 持久化契约。
+- schema-v1 Context/Resume Core 的恢复契约。
+- schema-v1 Context/Resume Core 的 session 持久化契约。
 
 ### 范围内实现清单
 
@@ -419,7 +420,8 @@ one-shot callback 保持兼容；Host 在异步 tool preflight 后通过同步 C
 - [x] 不协作的进程内资源不会被伪报为已停止；第二次中断只退出 UI。
 - [x] 恢复前必须提供新指令并确认，恢复后使用新 run id 并重新建立审批。
 - [x] 旧 tool call 不会被重放；恢复指令必须要求重新读取/验证当前状态。
-- [ ] 崩溃后可从最后完整检查点生成恢复候选，不伪造缺失记录。
+- [x] Core foundation 可从最后完整 committed checkpoint 生成 blocked
+  恢复候选，in-flight 缺失记录标为 evidence unavailable；TUI 命令尚未接入。
 
 ### 建议测试类型
 

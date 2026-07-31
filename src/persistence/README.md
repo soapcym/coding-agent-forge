@@ -1,9 +1,10 @@
 # Session Checkpoint Persistence
 
-This directory contains a standalone deterministic checkpoint contract and a
-Host-owned local file store for the isolated GUI G5 persistence milestone. No
-Session, Host runtime, transport, renderer, trajectory, or live-provider path
-imports or invokes either module.
+This directory contains the deterministic checkpoint contract and Host-owned
+local file store. The shared `src/context-resume` Core now consumes these
+interfaces for trusted Session capture, blocked crash candidates, confirmed
+Core deletion, and fresh-run recovery. Browser/HTTP/IPC/Electron and
+live-provider paths still do not import or invoke the mutation Core.
 
 ## Contract
 
@@ -38,8 +39,9 @@ checkpoint.
 - `retainSessionCheckpoints` applies deterministic newest-first hard caps for
   sessions, checkpoints per session, total checkpoints, and serialized bytes.
 
-There is intentionally no `resume`, `restoreSession`, file writer, delete,
-migration, settings, export, IPC, or renderer API in this module.
+There is intentionally no `resume`, `restoreSession`, settings, export, IPC,
+or renderer API in this pure module. File mechanics stay in the store and
+executable recovery stays in the separate Context/Resume Core.
 
 ## File-backed store
 
@@ -81,16 +83,14 @@ confidentiality boundary is the Host-owned private directory and local OS
 account permissions; this milestone does not add encryption, export, cloud
 sync, provider state, approvals, grants, or environment data.
 
-## Eventual integration touchpoints
-
-These are future review boundaries, not changes made by this prework:
+## Integration touchpoints
 
 | Future owner | Exact touchpoint | Required responsibility |
 |---|---|---|
-| Shared Session Core | `src/session/agent-session.ts` | Create checkpoint payloads only from complete Core-owned state; implement any restore path separately from replay; allocate a new run for recovery. |
+| Shared Context/Resume Core | `src/context-resume/context-resume-core.ts` | Implemented: capture from trusted Session state, strict recovery binding, fresh run/approval, current-grant revalidation, and Core deletion. |
 | Safe event projection | `src/session/events.ts` | Project only bounded metadata for checkpoint/recovery availability; never expose stored content or execution authority by default. |
 | Action 6 replay | `src/trajectory/replay.ts` | Resolve an opaque `trajectoryRunId` through a Host-owned reference and remain read-only. |
-| Trusted GUI backend | `src/gui-host/local-core-host.ts` | Choose the private storage root, own store lifecycle, produce sealed checkpoints, and keep grant revalidation plus any explicit resume authorization separate. |
+| Trusted GUI backend | `src/gui-host/local-core-host.ts` | Future wiring: compose the Core from the fixed private storage root and current grant/tool/approval factories without exposing paths. |
 | Versioned GUI API | `src/gui-prototype/core-contract.ts` and `src/gui-prototype/transport.ts` | Add separate list/read-replay and resume-intent commands; never accept `path`, `cwd`, checkpoint JSON, old tool calls, approvals, or grants from the renderer. |
 | GUI state/view | `src/gui-prototype/core-state.ts` and renderer modules | Render safe projections only, keep replay visibly read-only, and require explicit confirmation before sending a resume intent. |
 
