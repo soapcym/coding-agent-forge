@@ -1,15 +1,17 @@
 # G6 Electron Desktop Foundation
 
-This directory defines the conservative Electron process boundary without
-changing Agent Core behavior or adding a live provider.
+This directory defines the conservative Electron process boundary. The normal
+desktop entry selects Host-owned MiniMax configuration; a separate debug entry
+remains strictly offline FakeModel-only.
 
 ## Boundary
 
-- `runtime-main.ts` is the future Electron package entry. It supplies only the
-  Electron runtime values to the structural ports in `electron-ports.ts`.
+- `runtime-main.ts` is the normal Electron package entry. It supplies the fixed
+  project-local `.env` path to the trusted Host and defaults new sessions to
+  MiniMax. `runtime-debug-main.ts` never reads live configuration and exists
+  only for local disposable debug packages and automated smoke.
 - `desktop-main.ts` owns the BrowserWindow, native directory/save pickers,
-  fixed private Host storage root, local FakeModel Host resources, and
-  shutdown.
+  fixed private Host storage root, model provider composition, and shutdown.
 - `ipc-router.ts` registers exactly six renderer channels: Core, read-only
   Inspector, renderer-safe Approval, read-only checkpoint replay, and the
   strict Context/Resume and secure local-export command projections.
@@ -26,6 +28,16 @@ insecure content. The packaged renderer uses a file-local CSP with no connect,
 frame, worker, form, object, image, media, or font source. Main denies every
 new-window request, navigation, redirect, webview attachment, download, and
 permission request.
+
+MiniMax configuration is read at Host startup through a bounded regular-file,
+no-symlink loader. The API key, endpoint, headers, and provider continuation
+state never cross IPC. The renderer receives only `minimax_live` or
+`offline_fake`, configuration availability, and the mode captured by each
+session. Invalid live configuration blocks session creation with a fixed safe
+error; it never silently falls back. Live sessions use a discarding trajectory
+sink and are not attached to checkpoint/resume persistence. The Desktop live
+path accepts only the MiniMax China or international Anthropic-compatible
+endpoint and retains the existing read-only GUI tools.
 
 ## IPC and authority
 
@@ -70,9 +82,10 @@ npm run test:electron-runtime
 ```
 
 The build compiles the local main/Core graph, rebuilds the existing GUI assets,
-and scans the output for source maps, external URLs, provider code, environment
-reads, and child-process imports. Structural tests still use the real local
-FakeModel Host without opening a socket.
+and scans the renderer/preload boundary for provider SDK, credential, endpoint,
+environment, Node-network, and child-process capability. Provider code is
+allowed only in trusted Host/main modules. Structural tests use mock adapters
+or the real local FakeModel Host without opening a socket.
 
 The production-entry gate packages the compiled
 `dist-electron/electron/runtime-main.js` as the actual application entry. It
@@ -120,5 +133,5 @@ can reconstruct the runtime.
 
 This is disposable local test signing, not a distributable application claim.
 Distribution signing, notarization, installer publishing, auto-update,
-multi-platform certification, live MiniMax, and external navigation remain out
-of scope.
+multi-platform certification, real MiniMax smoke, and external navigation
+remain out of scope.

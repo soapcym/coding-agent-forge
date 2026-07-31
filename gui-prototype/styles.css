@@ -668,6 +668,41 @@ h3 {
   margin-top: auto;
 }
 
+.provider-status {
+  display: grid;
+  gap: 6px;
+  padding: 11px;
+  background: #f4f7f5;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.provider-status p {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+.provider-status .provider-name {
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.provider-status.is-live.is-ready {
+  background: #fff6df;
+  border-color: #d8b968;
+}
+
+.provider-status.is-unavailable {
+  color: #9f1239;
+  background: #fff1f2;
+  border-color: #fecdd3;
+}
+
+.provider-boundary {
+  color: var(--muted);
+}
+
 .chat-panel {
   display: flex;
   flex-direction: column;

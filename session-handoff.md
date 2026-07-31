@@ -1271,3 +1271,36 @@ nvm use
 git status --short
 git diff --check
 ```
+
+## Desktop MiniMax Provider Handoff — 2026-07-31
+
+- Feature branch: `codex/desktop-minimax-provider-f543`, based on local main
+  `ff84473`.
+- Product entry: `src/electron/runtime-main.ts` selects `minimax_live` and gives
+  only the trusted Host the fixed project-local `.env` path.
+- Offline entry: `src/electron/runtime-debug-main.ts` hardcodes `offline_fake`
+  and must be used for automated desktop/package smoke.
+- Live configuration failure is explicit and fail-closed; do not introduce a
+  FakeModel fallback in the product entry.
+- Renderer authority remains the fixed six-method invoke-only bridge. Live
+  Sessions must remain uncheckpointed and provider state must remain Host-only.
+- Verified gates: `./init.sh` passed 52 files / 557 tests plus typecheck/demo;
+  Electron foundation build passed 44 trusted / 35 renderer-boundary scans;
+  production-entry startup and separate FakeModel Electron E2E both passed.
+- Independent review reports no remaining P0/P1/P2/P3. No real MiniMax request
+  or credential inspection was performed.
+
+Repeat after integration:
+
+```bash
+nvm use
+./init.sh
+npm run build:electron-foundation
+npm run test:electron-production-entry
+npm run test:electron-runtime
+git diff --check
+```
+
+The production-entry gate may initialize Host configuration but submits no task;
+the runtime gate is strictly FakeModel. Never use the live entry for automated
+package smoke.

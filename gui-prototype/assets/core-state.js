@@ -7,6 +7,7 @@ export function createCoreGuiState(snapshot) {
         ...(snapshot.selectedProjectId
             ? { selectedProjectId: snapshot.selectedProjectId }
             : {}),
+        ...(snapshot.provider ? { provider: structuredClone(snapshot.provider) } : {}),
         connection: "connected",
     };
 }
@@ -42,6 +43,9 @@ export function mergeCoreSnapshot(state, snapshot) {
         ...(snapshot.selectedProjectId
             ? { selectedProjectId: snapshot.selectedProjectId }
             : { selectedProjectId: undefined }),
+        ...(snapshot.provider
+            ? { provider: structuredClone(snapshot.provider) }
+            : { provider: undefined }),
         connection: "connected",
         hostError: undefined,
     };

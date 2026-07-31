@@ -7,7 +7,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -52,20 +52,38 @@ try {
     recursive: true,
     mode: 0o700,
   });
-  await writeFile(
+  await cp(
+    join(root, "package.json"),
     join(packagedApp, "package.json"),
-    `${JSON.stringify({
-      name: "studyai-electron-production-entry-smoke",
-      version: "0.0.0",
-      private: true,
-      type: "module",
-      main: "dist-electron/electron/runtime-main.js",
-    }, null, 2)}\n`,
-    { encoding: "utf8", mode: 0o600 },
   );
   await cp(
     join(root, "dist-electron"),
     join(packagedApp, "dist-electron"),
+    { recursive: true },
+  );
+  await mkdir(join(packagedApp, "node_modules", "@anthropic-ai"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  await cp(
+    join(root, "node_modules", "@anthropic-ai", "sdk"),
+    join(packagedApp, "node_modules", "@anthropic-ai", "sdk"),
+    { recursive: true },
+  );
+  for (const dependency of [
+    "json-schema-to-ts",
+    "standardwebhooks",
+    "fast-sha256",
+  ]) {
+    await cp(
+      join(root, "node_modules", dependency),
+      join(packagedApp, "node_modules", dependency),
+      { recursive: true },
+    );
+  }
+  await cp(
+    join(root, "node_modules", "@stablelib"),
+    join(packagedApp, "node_modules", "@stablelib"),
     { recursive: true },
   );
   await cp(
@@ -119,10 +137,11 @@ try {
   const stderrPath = join(temporaryRoot, "electron-stderr.log");
   await writeFile(stdoutPath, "", { mode: 0o600 });
   await writeFile(stderrPath, "", { mode: 0o600 });
-  execFileSync(
+  const launcher = spawn(
     "/usr/bin/open",
     [
       "-n",
+      "-W",
       "-F",
       "-o",
       stdoutPath,
@@ -149,15 +168,22 @@ try {
         PATH: process.env.PATH ?? "",
         TMPDIR: isolatedHome,
       },
-      stdio: "pipe",
+      stdio: "ignore",
     },
   );
+  let launcherError;
+  launcher.once("error", (error) => {
+    launcherError = error;
+  });
 
   const deadline = Date.now() + 10_000;
   let mainProcessObserved = false;
   let browserWindowRenderer = false;
+  let lastCommands = [];
   while (Date.now() < deadline) {
+    if (launcherError !== undefined) throw launcherError;
     const commands = readDisposableProcessCommands();
+    lastCommands = commands;
     mainProcessObserved ||= commands.some((command) =>
       command.includes(
         `${disposableApp}/Contents/MacOS/Electron`,
@@ -178,7 +204,7 @@ try {
       .trim()
       .slice(-2_000);
     throw new Error(
-      `Production Electron entry did not create a Renderer Helper; mainProcessObserved=${mainProcessObserved}. ${stderr}`,
+      `Production Electron entry did not create a Renderer Helper; mainProcessObserved=${mainProcessObserved}; processes=${JSON.stringify(lastCommands)}. ${stderr}`,
     );
   }
   process.stdout.write(

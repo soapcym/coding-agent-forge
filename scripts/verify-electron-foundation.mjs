@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 const root = process.cwd();
 const requiredFiles = [
   "dist-electron/electron/runtime-main.js",
+  "dist-electron/electron/runtime-debug-main.js",
   "dist-electron/electron/desktop-main.js",
   "dist-electron/electron/ipc-router.js",
   "electron/preload.cjs",
@@ -20,23 +21,43 @@ const files = [
   ...walk(join(root, "dist-electron")),
   ...walk(join(root, "electron")),
 ];
-const forbidden = [
+const universallyForbidden = [
   /sourceMappingURL=/u,
-  /\bhttps?:\/\//u,
-  /@anthropic-ai/u,
-  /\bMiniMax\b/u,
-  /process\.env/u,
   /\bchild_process\b/u,
-  /\bfetch\s*\(/u,
   /\bWebSocket\b/u,
   /node:(?:http|https|net|tls|dgram)\b/u,
 ];
 for (const path of files) {
   const content = readFileSync(path, "utf8");
-  for (const pattern of forbidden) {
+  for (const pattern of universallyForbidden) {
     if (pattern.test(content)) {
       throw new Error(
         `Forbidden Electron foundation content in ${relative(root, path)}: ${pattern}`,
+      );
+    }
+  }
+}
+
+// Provider/network authority is allowed only in trusted compiled Host/main
+// modules. The preload, renderer document, and browser assets remain unable to
+// read environment/configuration or initiate provider traffic.
+const rendererBoundaryFiles = [
+  ...walk(join(root, "gui-prototype", "assets")),
+  ...walk(join(root, "electron")),
+];
+const rendererForbidden = [
+  /api\.minimax(?:i\.com|\.io)/u,
+  /@anthropic-ai/u,
+  /process\.env/u,
+  /\bWebSocket\b/u,
+  /ANTHROPIC_API_KEY/u,
+];
+for (const path of rendererBoundaryFiles) {
+  const content = readFileSync(path, "utf8");
+  for (const pattern of rendererForbidden) {
+    if (pattern.test(content)) {
+      throw new Error(
+        `Forbidden renderer-boundary content in ${relative(root, path)}: ${pattern}`,
       );
     }
   }
@@ -61,7 +82,7 @@ for (const forbiddenApi of [
 }
 
 process.stdout.write(
-  `Electron foundation verified: ${files.length} local-only files scanned.\n`,
+  `Electron foundation verified: ${files.length} trusted files and ${rendererBoundaryFiles.length} renderer-boundary files scanned.\n`,
 );
 
 function walk(directory) {

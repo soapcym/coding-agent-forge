@@ -109,6 +109,47 @@ describe("read-only filesystem tools", () => {
     });
   });
 
+  it("hides and rejects environment configuration files", async () => {
+    const canary = "MINIMAX_KEY_CANARY_DO_NOT_EXPOSE";
+    await writeFile(join(workspace, ".env"), canary, "utf8");
+    await writeFile(join(workspace, ".env.local"), canary, "utf8");
+
+    const listed = await execute(
+      listFilesTool,
+      { path: ".", recursive: true },
+      workspace,
+    );
+    const read = await execute(readFileTool, { path: ".env" }, workspace);
+    const caseVariantRead = await execute(
+      readFileTool,
+      { path: ".ENV" },
+      workspace,
+    );
+    const directSearch = await execute(
+      searchCodeTool,
+      { path: ".env.local", query: "CANARY" },
+      workspace,
+    );
+    const directorySearch = await execute(
+      searchCodeTool,
+      { path: ".", query: "CANARY" },
+      workspace,
+    );
+
+    expect(listed.output).not.toContain(".env");
+    expect(read).toMatchObject({ ok: false, errorCode: "PROTECTED_PATH" });
+    expect(caseVariantRead).toMatchObject({
+      ok: false,
+      errorCode: "PROTECTED_PATH",
+    });
+    expect(directSearch).toMatchObject({
+      ok: false,
+      errorCode: "PROTECTED_PATH",
+    });
+    expect(directorySearch.output).not.toContain(canary);
+    expect(JSON.parse(directorySearch.output)).toMatchObject({ matchCount: 0 });
+  });
+
   it("lists workspace entries recursively and stops at the requested limit", async () => {
     const observation = await execute(
       listFilesTool,

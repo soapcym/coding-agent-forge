@@ -1534,3 +1534,32 @@
    persistence, cross-process resume, timeout/grace hard-stop, restored grants,
    or real MiniMax authorization from this integration.
 3. Create one local reviewable integration commit; do not merge or push.
+
+## Desktop MiniMax Host Provider — 2026-07-31
+
+- Normal Electron startup now selects `minimax_live` for new Sessions. The
+  trusted main/Host reads only allowlisted values from the bounded project
+  `.env` loader; the renderer never receives credentials, headers, provider
+  continuation state, raw tool I/O, or filesystem/network authority.
+- Missing or invalid configuration blocks live Session creation with a fixed
+  safe error. It never silently substitutes FakeModel. A separate
+  `runtime-debug-main` remains explicitly `offline_fake` for deterministic
+  tests, evaluation, and package smoke.
+- Live Sessions remain process-local and are excluded from checkpoint capture.
+  Read-only tools hide and reject `.env` variants case-insensitively.
+- Independent architecture/security review has no remaining P0/P1/P2/P3 after
+  fixes for exact credential redaction, protected env paths, tool-call identity,
+  bounded provider settings, and packaged SDK dependency closure.
+- Final feature-worktree gates passed with Node 20.19.5: `./init.sh` (typecheck,
+  52 files / 557 tests, FakeModel demo), Electron foundation build (44 trusted /
+  35 renderer-boundary files), actual production-entry Renderer startup, and
+  the separate six-method FakeModel Electron E2E.
+- No live task/network request, credential inspection/output/copy, push,
+  publication, notarization, or auto-update was performed.
+
+### Next boundary
+
+Integrate only after a clean-main check and repeat the same offline gates in an
+isolated integration worktree. If they remain green, fast-forward local `main`
+to the audited integration commit and create a clearly non-release, ad-hoc
+signed debug package from `runtime-debug-main` only.
