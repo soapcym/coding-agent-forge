@@ -21,27 +21,25 @@ const repositoryRoot = resolve(
   fileURLToPath(new URL("../../", import.meta.url)),
 );
 
-try {
-  await startStudyAiElectronDesktop(
-    {
-      app: app as ElectronAppPort,
-      dialog: dialog as ElectronDialogPort,
-      ipcMain: ipcMain as ElectronIpcMainPort,
-      createBrowserWindow: (options: SecureBrowserWindowOptions) =>
-        new (
-          BrowserWindow as new (
-            options: SecureBrowserWindowOptions,
-          ) => ElectronBrowserWindowPort
-        )(options),
-    },
-    {
-      rendererFile: join(repositoryRoot, "electron", "renderer.html"),
-      preloadFile: join(repositoryRoot, "electron", "preload.cjs"),
-    },
-  );
-} catch {
+void startStudyAiElectronDesktop(
+  {
+    app: app as ElectronAppPort,
+    dialog: dialog as ElectronDialogPort,
+    ipcMain: ipcMain as ElectronIpcMainPort,
+    createBrowserWindow: (options: SecureBrowserWindowOptions) =>
+      new (
+        BrowserWindow as new (
+          options: SecureBrowserWindowOptions,
+        ) => ElectronBrowserWindowPort
+      )(options),
+  },
+  {
+    rendererFile: join(repositoryRoot, "electron", "renderer.html"),
+    preloadFile: join(repositoryRoot, "electron", "preload.cjs"),
+  },
+).catch(() => {
   process.stderr.write(
     "studyAI Electron desktop failed to start safely.\n",
   );
   (app as ElectronAppPort).exit(1);
-}
+});

@@ -1,5 +1,35 @@
 # Session Handoff
 
+## Electron Production Bootstrap Repair — 2026-07-31
+
+- Review branch `codex/electron-production-bootstrap-fix` starts at local main
+  `8f94e54`; review commits are `9cf1b27`, `7bbe165`, and `743bf9c`. Do not
+  merge implicitly: the integration coordinator must review and integrate the
+  source/test commits separately before any stable debug repackaging.
+- `src/electron/runtime-main.ts` no longer top-level-awaits the desktop
+  bootstrap. It starts the existing async lifecycle without blocking ESM
+  evaluation and exits with fixed safe text on rejection. No desktop authority
+  module or renderer-facing surface changed.
+- `npm run test:electron-production-entry` packages the actual compiled
+  production entry and requires both the exact disposable main and Renderer
+  Helper. The base revision reproduced the defect with
+  `mainProcessObserved=true` and no Renderer Helper; the fixed branch passes.
+  `npm run test:electron-runtime` remains the separate six-method FakeModel
+  behavioral E2E.
+- Cleanup is exact-path and fail-closed: bounded SIGTERM polling, SIGKILL only
+  for survivors, final zero-process polling, strict ESRCH/status-1 handling,
+  and independent temporary-root removal. Independent final review found no
+  remaining P0/P1/P2/P3.
+- Final gates passed: focused Electron 15/15, cross-boundary 15 files / 142
+  tests, full `./init.sh` 51 files / 546 tests plus FakeModel demo, actual
+  production-entry Renderer Helper, and the separate six-method real Electron
+  FakeModel E2E. No exact disposable process or temp root remained.
+- After safe integration, rebuild a newly named disposable local-only package,
+  ad-hoc sign only that generated output if macOS launch requires it, rerun the
+  production-entry and FakeModel E2Es, then place the replacement in the stable
+  coordinator outputs directory. Do not modify the prior delivered app or
+  claim distribution, notarization, release, update, or live-provider support.
+
 ## Secure Local Export Desktop Wiring — 2026-07-31
 
 - Verified isolated branch `codex/gui-secure-local-export-desktop-wiring`

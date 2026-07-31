@@ -65,6 +65,7 @@ is no automatic executable recovery or replay after restart.
 npm run verify:electron-runtime
 npm run build:electron-foundation
 npx --no-install vitest run tests/electron-foundation.test.ts
+npm run test:electron-production-entry
 npm run test:electron-runtime
 ```
 
@@ -72,6 +73,20 @@ The build compiles the local main/Core graph, rebuilds the existing GUI assets,
 and scans the output for source maps, external URLs, provider code, environment
 reads, and child-process imports. Structural tests still use the real local
 FakeModel Host without opening a socket.
+
+The production-entry gate packages the compiled
+`dist-electron/electron/runtime-main.js` as the actual application entry. It
+requires both the exact disposable main process and its Renderer Helper, so a
+live but windowless PID cannot pass. Production bootstrap is deliberately
+fire-and-forget: Electron may reach `app.whenReady()` while startup continues,
+and a rejected startup emits only fixed safe text before `app.exit(1)`.
+
+The runner terminates only processes whose command contains its unique escaped
+temporary app path. It polls after SIGTERM, SIGKILLs only remaining exact
+matches, polls again to zero, treats non-ESRCH signal failures and monitoring
+failures as gate failures, and still attempts temporary-root cleanup. This
+production-entry lifecycle check complements rather than replaces the separate
+FakeModel bridge E2E below.
 
 The isolated runtime-verification branch adds a separate private manifest and
 lock for exact Electron `43.2.0`. Its installer and required packages use Node
