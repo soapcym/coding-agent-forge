@@ -261,7 +261,7 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 - G1 的版本化 Core transport。
 - Action 10 的进程内 AgentSession/AgentEvent、context budget 和生命周期。
 - Action 6 的 run/step/stop reason 语义。
-- 未来 Context/Resume Core 的只读恢复候选与明确授权边界；Action 8 只提供离线消融方法。
+- schema-v1 Context/Resume Core 的只读恢复候选与明确授权边界；Action 8 只提供离线消融方法。
 
 ### 范围内任务
 
@@ -319,7 +319,7 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 ### 并行与等待边界
 
 - **可并行：** timeline 组件、虚拟列表和各种终态可用固定 event fixture 开发。
-- **必须等待：** session 生命周期、context usage 和重连补发以 Action 10 为准；恢复语义等待未来重新编号的 Context/Resume Core。
+- **必须等待：** session 生命周期、context usage 和重连补发以 Action 10 为准；恢复语义使用已完成的 schema-v1 Context/Resume Core，产品接入仍需单独 wiring Action。
 - **与 TUI 并列：** TUI 和 GUI 可同时实现各自 renderer，但共享 reducer 输入契约应先由 Core 固定。
 
 ---
@@ -573,9 +573,10 @@ contract、constrained same-origin transport source、optional Host-owned local
 Core endpoint、read-only browser list/open wiring 与 renderer-memory-only
 display preference browser wiring 也已完成；default local Host runtime 现已
 注入固定私有目录的 read-only catalog，renderer-memory replay session filter
-也已完成。以上里程碑仍未接入 Session checkpoint writer、executable recovery
-或 live provider runtime。当前授权下可安全独立推进的 pre-Context/Resume Web
-slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下文。
+也已完成。共享 schema-v1 Context/Resume Core foundation 于 2026-07-31
+完成，覆盖 trusted Session checkpoint capture、shared settings、Core delete
+与 fresh-run executable recovery；它尚未接入现有 GUI Host/transport/renderer/
+Electron 或 live provider runtime。剩余 G5 产品 wiring 与 G6/G7 边界见下文。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -822,31 +823,53 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
   search、executable resume、delete/export、settings persistence、Electron、
   外网或 live provider。
 
-### 剩余 Roadmap 的依赖与授权停止边界
+### Context/Resume Core foundation（2026-07-31）
+
+- 未来依赖已由共享 schema-v1 `ContextResumeCore` foundation 固定：sealed
+  checkpoint 只能从 Core 持有的完整 committed `AgentSession` 状态、context
+  boundary 与 Core-observed run reference 生成；renderer 不能提交 checkpoint
+  JSON、消息、路径、tool call、approval、grant 或 provider state。
+- crash-boundary checkpoint 对 in-flight 指令/tool call 不伪造记录，明确标记
+  `unclean_shutdown` 与 `evidence_unavailable`，并只生成 blocked candidate。
+- executable resume 与 read-only replay 是两个独立 API。resume 需要完整 opaque
+  binding、明确确认、新指令，重新校验 current workspace/grant，预分配新 run，
+  新建 approval session，并只恢复 bounded user/assistant 文本；不恢复 provider
+  state、旧 approval/grant/tool call 或进程内 recovery authority。
+- 单一 shared settings schema 只含 context hard-bound narrowing 与 terminal
+  checkpoint 开关；v0 migration、unknown-version non-writable safe default、
+  malformed safe default、revision CAS、mode-0600 atomic write 与 post-commit
+  failure 语义已定义。它不包含 renderer display preference 或权限配置。
+- Core-owned session delete 需要确认、idle session、两阶段 grant revalidation，
+  与 capture/resume 串行，并删除 exact-session checkpoints；partial delete
+  返回 committed count。
+- 本 foundation 不接入 browser/HTTP/IPC/Electron，不新增 GUI settings/delete/
+  resume 控件，也不包含 export/download、外网或 live provider。
+
+### 剩余 Roadmap 的依赖与授权边界
 
 - 本次 audit 记录加入前，`feature_list.json` 的 43 个已命名 delivery 条目均为
   `done`，但这只表示已定义的 local milestone 已完成，不表示未来 G5–G7 产品
   范围自动完成或获得授权。
-- GUI 与 TUI Roadmap 都明确把 Session checkpoint writer、共享 settings
-  business schema/migration/concurrent write、Core-owned session delete 与
-  executable cross-process resume 推迟到未来 Context/Resume Core。GUI 不能自行
-  发明第二份 session/settings authority 或把 read-only replay 升级为 resume。
+- Session checkpoint writer、shared settings business schema、Core-owned
+  delete 与 executable resume 的共享 Core foundation 已完成；GUI 仍不能自行
+  发明第二份 authority 或把 read-only replay 直接升级为 resume。Host/transport/
+  renderer 产品接入必须复用该合约并另行审查。
 - export 仍缺 Core-owned allowed fields、redaction guarantee、size bound 与用户
   可见 file/download side-effect 决策；当前不应以 renderer serializer 或下载
   按钮代替缺失的产品/安全契约。
 - G6 的任务本身是 Electron packaging，而当前执行授权明确禁止 Electron；
   G7 又以 G6 全部通过为前置，并包含 package/restart/recovery E2E。因此当前没有
   另一个已说明且获授权的 GUI implementation slice。
-- 可恢复工作需至少满足一项：未来 Context/Resume Core 已版本化并分配 Action；
-  export 获得单独产品/安全契约与副作用授权；或用户明确授权 G6 Electron。
-  在此之前保持 checkpoint replay 只读、display preference 仅 renderer memory，
-  且不新增 delete/export/resume/settings persistence。
+- Context/Resume Core 已版本化；后续可恢复工作是独立 Host/GUI wiring Action。
+  export 仍需单独产品/安全契约；Electron package/release 仍需相应依赖与授权。
+  在 wiring 完成前，现有 checkpoint replay 保持只读，display preference 仍仅
+  renderer memory，既有 Electron 四路 IPC 不新增 mutation authority。
 
 ### 前置依赖
 
 - G2 的 session/timeline。
 - G4 的审批生命周期。
-- Action 10 的进程内 session/event/context，以及未来 Context/Resume Core 的持久化与恢复契约。
+- Action 10 的进程内 session/event/context，以及 schema-v1 Context/Resume Core。
 - Action 6 的只读 replay。
 
 ### 范围内任务
@@ -857,7 +880,7 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
   - 敏感 provider 配置：仅主进程/后端环境持有。
 - GUI 可列出、筛选和打开 Core 管理的 session。
 - replay 页面只读展示 recovered timeline、issues、stop reason 和 diff summary。
-- executable resume 使用未来 Context/Resume Core 的候选与确认流程，并创建新 run。
+- executable resume 使用 Context/Resume Core 的候选与确认流程，并创建新 run。
 - 设置页只操作已声明 schema；未知字段、未知版本和越权配置 fail closed。
 - 设置写入采用原子/可恢复语义，并提供默认值、迁移和损坏恢复。
 - 清理本地 UI 偏好不删除 Core session；删除 session 必须单独确认并由 Core 执行。
@@ -876,9 +899,9 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 
 - [ ] renderer 偏好与 Core session 可独立重置，不互相误删。
 - [ ] replay 完全只读，损坏/未知版本返回 issues 而非执行。
-- [ ] resume 必须确认、重新授权并创建新 run。
+- [x] Core foundation 中 resume 必须确认、重新授权并创建新 run；GUI 控件/transport 尚未接入。
 - [ ] renderer 存储和 IPC 中不存在 key 或 provider secret。
-- [ ] 设置损坏/迁移失败时回退安全默认值，不启用额外权限。
+- [x] shared Core settings 损坏/迁移失败时回退安全默认值，不启用额外权限；GUI 设置页尚未接入。
 - [ ] 导出数据有界、可审查，并明确可能包含敏感任务文本。
 
 ### 建议测试
@@ -886,14 +909,15 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 - 设置 schema、迁移与故障注入单元测试。
 - 浏览器存储/IPC secret canary 测试。
 - Action 6 损坏、部分和未知版本 replay fixture 测试。
-- 未来 Context/Resume Core 的 resume 确认与新 run 集成测试。
+- Context/Resume Core 的 resume 确认与新 run 集成测试。
 - 原子设置写入和并发窗口修改测试。
 - 导出内容、大小限制与脱敏边界测试。
 
 ### 并行与等待边界
 
 - **可并行：** 主题、布局和只读 replay UI 可用 fixture 开发。
-- **必须等待：** session 持久化、settings schema、删除和 executable resume 等待未来 Context/Resume Core。
+- **必须等待：** Host/GUI settings、delete 与 executable resume 产品 wiring
+  等待独立接入评审；不得绕过已完成的共享 Core。
 - **与 TUI 共享：** session 与 settings 业务 schema 只能有一份；不同前端可有独立显示偏好。
 
 ---
@@ -1056,7 +1080,7 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 |---|---|---|
 | 页面布局、组件、主题、虚拟列表 | 是，可使用静态 fixture | 否 |
 | plain event fixture 与 renderer reducer | 是 | event envelope 定稿前只能作为原型 |
-| 真实 session 创建/恢复 | 否 | Action 10 session contract 与未来 Context/Resume Core |
+| 真实 session 创建/恢复 | 否 | Action 10 session contract、schema-v1 Context/Resume Core 与单独产品 wiring |
 | 真实审批与 session grant | 否 | Action 12 ApprovalProvider |
 | MVP 内联 tool summary/approval card | 是，可使用静态 fixture | 真实事件与审批等待 Action 10/12/13 |
 | 文件/diff/tool/trajectory inspector | 部分，可用现有 Action 4 fixture | G3 在 MVP 后实施；新工具等待 Action 13 |
@@ -1072,7 +1096,7 @@ slice 已用尽；剩余 G5 mutation、G6/G7 的依赖/授权停止边界见下�
 推荐顺序：
 
 ```text
-共享 Core：Action 10 → Action 12 → 未来 Context/Resume Core
+共享 Core：Action 10 → Action 12 → schema-v1 Context/Resume Core
 GUI：G1 → G2 → G4（MVP）→ G3 → G5 → G6 → G7
 联合收口：Action 15 → Action 16 / G7
 ```
@@ -1138,17 +1162,17 @@ G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的�
 - 真实 MiniMax 与发布动作仍为未授权、未执行。
 - 形成可审查发布候选，不自动 commit、push、tag、签名或发布。
 
-## 与 Action 8、未来 Context/Resume Core、Action 16 的关系
+## 与 Action 8、Context/Resume Core、Action 16 的关系
 
 ### Action 8
 
 - Action 8 是已完成的编辑协议离线消融框架，不实现 session、context 或 resume。
 - GUI 可复用其公平矩阵、not-applicable 和稳定报告方法做未来交互消融，但不能把实验框架解释为恢复授权。
 
-### 未来 Context/Resume Core
+### Context/Resume Core
 
 - GUI 的 G2/G5 只呈现 Core 提供的恢复候选和确认流程，不自行把 replay 升级为 resume。
-- 该契约稳定前可并行开发 timeline/replay 的只读视图，但不能实现真实恢复按钮的业务行为。
+- schema-v1 foundation 已稳定；timeline/replay 可继续只读复用，但真实恢复按钮仍须经过单独 Host/GUI wiring 评审。
 
 ### Action 16
 

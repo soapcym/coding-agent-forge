@@ -1,5 +1,50 @@
 # Session Handoff
 
+## Context/Resume Core Foundation — 2026-07-31
+
+- Branch `codex/context-resume-core` starts from local main `4ec449c` and owns
+  one shared CLI/TUI/GUI Core Action. `src/context-resume` contains the strict
+  schema-v1 mutation contract and Host-owned settings store; existing
+  read-only replay remains a separate API.
+- Checkpoint capture is trusted-object-only: attach an `AgentSession`, then
+  capture its bounded committed messages, context boundaries, Core-observed
+  run references, and active-run crash marker. Renderer input cannot supply
+  content, JSON, paths, tool calls, provider state, approvals, or grants.
+- Resume accepts only an exact opaque binding, `confirmed: true`, and a fresh
+  instruction. It revalidates the current workspace/grant repeatedly, restores
+  user/assistant context only, allocates a fresh run, creates a fresh approval
+  session, forbids reusable old grants, injects re-read/no-replay requirements,
+  and returns a safe metadata projection. Only the latest checkpoint is
+  executable; a mandatory terminal safety successor consumes each settled
+  attempt while old checkpoints remain inspection-only.
+- Shared settings fields are limited to bounded context message/byte budgets
+  and terminal checkpoint policy. V0 migration, safe defaults, unknown-future
+  non-writable state, revision CAS, atomic mode-0600 writes, and committed
+  post-write failure are explicit. Settings cannot change tools, protected
+  paths, approvals, providers, grants, credentials, or renderer display
+  preferences.
+- Core session deletion is confirmation-only, idle-only, exact-binding,
+  grant-revalidated, serialized, protected by an idle execution lease across
+  awaited phases, and reports partial commit counts. Resume uses a per-Session
+  reservation and AbortController rather than holding the global lifecycle
+  barrier across model/tool work.
+- Next integration boundary: compose this Core from the fixed Host storage
+  root and existing `ProjectGrantStore.resolve`, grant-wrapped tool factory,
+  event stream, and a new `SessionApprovalManager` per recovery. Do not add
+  browser/HTTP/IPC/Electron/settings/delete/resume controls until that separate
+  wiring Action is reviewed. Export/download remains undefined and out of
+  scope.
+- Final Node 20.19.5 gates: `./init.sh` passed typecheck, 43 files / 511
+  deterministic offline tests, and FakeModel demo; focused Core gate passed 5
+  files / 80 tests; GUI build had zero generated-asset diff; JSON, diff,
+  capability, and harness 100/100 gates passed. Independent final review
+  passed typecheck plus 7 files / 109 tests with no remaining P0/P1/P2/P3.
+- Residual integration boundary: the future Host must use the supplied current
+  grant validator for every tool and create a new `SessionApprovalManager` per
+  recovery. Ordinary terminal auto-capture and every GUI/TUI/IPC mutation
+  control remain separately reviewed wiring. Abort remains cooperative, not a
+  hard kill of a non-cooperative in-process adapter.
+
 ## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
 
 - Local foundation branch `codex/gui-g6-electron-foundation` starts from main

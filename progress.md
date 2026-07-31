@@ -1,5 +1,55 @@
 # Session Progress Log
 
+## Context/Resume Core Foundation — 2026-07-31
+
+- Explicit roadmap authorization resumed the dependency-stopped line from
+  local main `4ec449c` on isolated branch `codex/context-resume-core`.
+- Added schema-v1 `ContextResumeCore`. Trusted checkpoint capture accepts an
+  attached `AgentSession`, never renderer-provided state, and seals bounded
+  committed messages/context/Core-observed run evidence through the existing
+  checkpoint/store contract. Crash boundaries use blocked candidates and mark
+  in-flight evidence unavailable rather than inventing missing records.
+- Read-only replay remains unchanged and separate. Executable resume requires
+  an exact opaque project/grant/session/checkpoint/digest/candidate/source-run
+  binding, explicit confirmation, and a fresh instruction. Core revalidates
+  current workspace/grant before/after load and execution, allocates a new run,
+  creates a fresh approval session, disables reusable session grants, restores
+  only bounded user/assistant text, and never restores provider state, old
+  approvals/grants/tool calls, paths, or process-local recovery authority.
+  Only the latest Session checkpoint may authorize recovery. Every settled
+  attempt seals a mandatory safety successor, consuming the source attempt
+  while retaining old checkpoints for read-only replay.
+- Added one bounded shared settings schema for context budgets and terminal
+  checkpoint policy only. V0 migration, unknown-version non-writable safe
+  default, corrupt safe default, revision compare-and-swap, same-Host write
+  serialization, mode-0600 atomic/fsync writes, and committed post-write
+  failures are explicit. Lexical root symlinks and unsafe abandoned temp files
+  fail closed; bounded safe abandoned temps are recovered.
+- Core-owned deletion requires confirmation, an idle Session, exact binding,
+  grant revalidation before list/commit, serialization against capture/resume,
+  an idle execution lease across awaited phases, and exact-session checkpoint
+  cleanup. Partial deletion reports a bounded committed count.
+- Added strict trusted restored-context validation to `AgentSession`. It
+  accepts only dense exact user/assistant text plus exact context boundaries;
+  provider/tool/approval/grant/recovery state cannot enter.
+- Product wiring remains separate: no browser/HTTP/IPC/Electron change, no GUI
+  settings/delete/resume control, no export/download, network, live provider,
+  merge, or push.
+- Resume model/tool work runs outside the global lifecycle barrier under a
+  per-Session reservation and AbortController, so close can abort and clean up
+  active recovery without an indefinitely held Core lock.
+- Final Node 20.19.5 `./init.sh` passed typecheck, 43 files / 511
+  deterministic offline tests, and the FakeModel demo. The focused Core gate
+  passed 5 files / 80 tests; GUI build produced zero generated-asset diff;
+  feature JSON, diff hygiene, capability scan, and harness validation 100/100
+  passed.
+- Independent final read-only security review passed typecheck and 7 files /
+  109 tests and found no remaining P0/P1/P2/P3. Residual integration
+  boundaries are a separately reviewed Host/GUI/TUI composition, cooperative
+  rather than hard-kill cancellation, and ordinary terminal auto-capture
+  wiring. No Electron, external network, live provider, merge, fetch, push, or
+  remote mutation was used.
+
 ## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
 
 - Explicit G6 authorization resumed the Roadmap from local main `2ea1e82` on
