@@ -25,6 +25,9 @@ import {
   HttpGuiCheckpointReplayTransport,
 } from "../src/gui-replay/replay-transport.js";
 import {
+  HttpGuiContextResumeTransport,
+} from "../src/gui-context/context-resume-transport.js";
+import {
   startStudyAiElectronDesktop,
 } from "../src/electron/desktop-main.js";
 import type {
@@ -287,6 +290,7 @@ function fakeResources(overrides: {
   inspector?: (value: unknown) => Promise<unknown>;
   approval?: (value: unknown) => Promise<unknown>;
   replay?: (value: unknown) => Promise<unknown>;
+  contextResume?: (value: unknown) => Promise<unknown>;
   close?: () => Promise<void>;
 } = {}): LocalGuiHostResources {
   return {
@@ -298,6 +302,9 @@ function fakeResources(overrides: {
       executeCheckpointReplay:
         overrides.replay ??
         (async (value) => ({ route: "replay", value })),
+      executeContextResume:
+        overrides.contextResume ??
+        (async (value) => ({ route: "context-resume", value })),
     },
     inspector: {
       execute:
@@ -416,7 +423,7 @@ describe("G6 Electron preload and renderer boundary", () => {
     ).not.toContain("electron-runtime-smoke-app");
   });
 
-  it("executes the actual preload as a frozen four-method invoke-only bridge", async () => {
+  it("executes the actual preload as a frozen five-method invoke-only bridge", async () => {
     const exposed = new Map<string, unknown>();
     const invoked: Array<{ channel: string; command: unknown }> = [];
     runInNewContext(
@@ -453,6 +460,7 @@ describe("G6 Electron preload and renderer boundary", () => {
     ) as Record<string, (value: unknown) => Promise<unknown>>;
     expect(Object.keys(bridge).sort()).toEqual([
       "approval",
+      "contextResume",
       "core",
       "inspector",
       "replay",
@@ -462,6 +470,7 @@ describe("G6 Electron preload and renderer boundary", () => {
     await bridge.approval!({ command: "inspect_gui_approval_state" });
     await bridge.inspector!({ command: "open_workspace_inspector" });
     await bridge.replay!({ command: "list_checkpoint_sessions" });
+    await bridge.contextResume!({ command: "get_shared_settings" });
     expect(invoked).toEqual([
       {
         channel: STUDYAI_DESKTOP_IPC_CHANNELS.core,
@@ -479,12 +488,17 @@ describe("G6 Electron preload and renderer boundary", () => {
         channel: STUDYAI_DESKTOP_IPC_CHANNELS.replay,
         command: { command: "list_checkpoint_sessions" },
       },
+      {
+        channel: STUDYAI_DESKTOP_IPC_CHANNELS.contextResume,
+        command: { command: "get_shared_settings" },
+      },
     ]);
   });
 
   it("accepts only the exact bridge surface and rejects accessors or extra authority", () => {
     const bridge = {
       approval: async () => undefined,
+      contextResume: async () => undefined,
       core: async () => undefined,
       inspector: async () => undefined,
       replay: async () => undefined,
@@ -595,11 +609,44 @@ describe("G6 Electron preload and renderer boundary", () => {
       ).rejects.toBeInstanceOf(
         GuiCheckpointReplayTransportError,
       );
+      const contextExecutor = vi.fn(async (raw: unknown) => {
+        const request = raw as { requestId: string };
+        return {
+          schemaVersion: 1,
+          requestId: request.requestId,
+          ok: true,
+          data: {
+            kind: "shared_settings",
+            snapshot: {
+              settings: {
+                schemaVersion: 1,
+                revision: 0,
+                updatedAt: "2026-07-31T00:00:00.000Z",
+                values: {
+                  contextMaxMessages: 128,
+                  contextMaxBytes: 256 * 1024,
+                  checkpointOnTerminal: true,
+                },
+              },
+              issue: "none",
+              writable: true,
+            },
+          },
+        };
+      });
+      await expect(
+        new HttpGuiContextResumeTransport(
+          contextExecutor,
+        ).getSettings(),
+      ).resolves.toMatchObject({
+        settings: { revision: 0 },
+      });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(coreExecutor).toHaveBeenCalledOnce();
       expect(invalidExecutor).toHaveBeenCalledOnce();
       expect(approvalExecutor).toHaveBeenCalledOnce();
       expect(replayExecutor).toHaveBeenCalledOnce();
+      expect(contextExecutor).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -607,7 +654,7 @@ describe("G6 Electron preload and renderer boundary", () => {
 });
 
 describe("G6 Electron IPC router", () => {
-  it("registers only four exact routes and binds them to one renderer sender", async () => {
+  it("registers only five exact routes and binds them to one renderer sender", async () => {
     const ipcMain = new FakeIpcMain();
     const remove = registerStudyAiDesktopIpc(
       ipcMain,
@@ -631,6 +678,17 @@ describe("G6 Electron IPC router", () => {
         { schemaVersion: 2, requestId: "a", command: "close_session" },
       ),
     ).resolves.toMatchObject({ route: "approval" });
+    await expect(
+      ipcMain.invoke(
+        STUDYAI_DESKTOP_IPC_CHANNELS.contextResume,
+        41,
+        {
+          schemaVersion: 1,
+          requestId: "context",
+          command: "get_shared_settings",
+        },
+      ),
+    ).resolves.toMatchObject({ route: "context-resume" });
     await expect(
       ipcMain.invoke(
         STUDYAI_DESKTOP_IPC_CHANNELS.core,

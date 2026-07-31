@@ -292,6 +292,7 @@ export {
 } from "./context-resume/context-resume-core.js";
 export type {
   ContextResumeAgentFactoryInput,
+  ContextResumeAttachedResumeInput,
   ContextResumeCheckpointStore,
   ContextResumeCoreCommand,
   ContextResumeCoreOptions,
@@ -300,6 +301,15 @@ export type {
   FreshApprovalSession,
   RecoveryCandidateProjection,
 } from "./context-resume/context-resume-core.js";
+export {
+  ContextResumeTuiAdapter,
+  ContextResumeTuiError,
+  runContextResumeTuiFlow,
+} from "./cli/context-resume-tui.js";
+export type {
+  ContextResumeTuiExecutor,
+  ContextResumeTuiProjectBinding,
+} from "./cli/context-resume-tui.js";
 export {
   FileSharedSettingsStore,
   SHARED_SETTINGS_LIMITS,
