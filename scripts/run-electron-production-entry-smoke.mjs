@@ -190,10 +190,70 @@ try {
     })}\n`,
   );
 } finally {
-  terminateDisposableApp("SIGTERM");
-  await delay(250);
-  terminateDisposableApp("SIGKILL");
-  await rm(temporaryRoot, { recursive: true, force: true });
+  let processCleanupError;
+  try {
+    await stopDisposableApp();
+  } catch (error) {
+    processCleanupError = error;
+  }
+  try {
+    await rm(temporaryRoot, { recursive: true, force: true });
+  } catch (error) {
+    if (processCleanupError !== undefined) {
+      throw new AggregateError(
+        [processCleanupError, error],
+        "Disposable Electron process and temp-root cleanup failed",
+      );
+    }
+    throw error;
+  }
+  if (processCleanupError !== undefined) {
+    throw processCleanupError;
+  }
+}
+
+async function stopDisposableApp() {
+  const cleanupErrors = [];
+  try {
+    terminateDisposableApp("SIGTERM");
+  } catch (error) {
+    cleanupErrors.push(asError(error));
+  }
+  const exitedAfterSigterm = await waitForDisposableAppExit(1_000);
+  if (!exitedAfterSigterm) {
+    try {
+      terminateDisposableApp("SIGKILL");
+    } catch (error) {
+      cleanupErrors.push(asError(error));
+    }
+    if (!(await waitForDisposableAppExit(2_000))) {
+      cleanupErrors.push(
+        new Error(
+          "Disposable Electron processes remained after SIGKILL",
+        ),
+      );
+    }
+  }
+  if (cleanupErrors.length === 1) {
+    throw cleanupErrors[0];
+  }
+  if (cleanupErrors.length > 1) {
+    throw new AggregateError(
+      cleanupErrors,
+      "Disposable Electron process cleanup failed",
+    );
+  }
+}
+
+async function waitForDisposableAppExit(timeoutMilliseconds) {
+  const deadline = Date.now() + timeoutMilliseconds;
+  while (Date.now() < deadline) {
+    if (readDisposableProcessCommands().length === 0) {
+      return true;
+    }
+    await delay(Math.min(100, Math.max(1, deadline - Date.now())));
+  }
+  return readDisposableProcessCommands().length === 0;
 }
 
 function readDisposableProcessCommands() {
@@ -211,23 +271,31 @@ function readDisposableProcessCommands() {
       .split(/\s+/u)
       .map((value) => Number(value))
       .filter((pid) => Number.isSafeInteger(pid) && pid > 1)
-      .map((pid) => {
-        try {
-          return execFileSync(
-            "/bin/ps",
-            ["-p", String(pid), "-o", "pid=,command="],
-            {
-              encoding: "utf8",
-              stdio: ["ignore", "pipe", "ignore"],
-            },
-          ).trim();
-        } catch {
-          return "";
-        }
-      })
+      .map((pid) => readDisposableProcessCommand(pid))
       .filter((command) => command.length > 0);
-  } catch {
-    return [];
+  } catch (error) {
+    if (hasExitStatus(error, 1)) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+function readDisposableProcessCommand(pid) {
+  try {
+    return execFileSync(
+      "/bin/ps",
+      ["-p", String(pid), "-o", "pid=,command="],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    ).trim();
+  } catch (error) {
+    if (hasExitStatus(error, 1)) {
+      return "";
+    }
+    throw error;
   }
 }
 
@@ -247,8 +315,16 @@ function terminateDisposableApp(signal) {
     if (Number.isSafeInteger(pid) && pid > 1 && pid !== process.pid) {
       try {
         process.kill(pid, signal);
-      } catch {
-        // The exact disposable process already exited.
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "ESRCH"
+        ) {
+          continue;
+        }
+        throw error;
       }
     }
   }
@@ -256,4 +332,19 @@ function terminateDisposableApp(signal) {
 
 function escapeRegularExpression(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function hasExitStatus(error, status) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === status
+  );
+}
+
+function asError(error) {
+  return error instanceof Error
+    ? error
+    : new Error("Disposable Electron process cleanup failed");
 }

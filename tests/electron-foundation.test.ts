@@ -453,6 +453,25 @@ describe("G6 Electron preload and renderer boundary", () => {
     expect(runner).toContain('"--strict"');
     expect(runner).toContain('terminateDisposableApp("SIGTERM")');
     expect(runner).toContain('terminateDisposableApp("SIGKILL")');
+    expect(runner).toContain(
+      "await waitForDisposableAppExit(1_000)",
+    );
+    expect(runner).toContain(
+      "await waitForDisposableAppExit(2_000)",
+    );
+    expect(runner).toContain('error.code === "ESRCH"');
+    expect(runner).toContain(
+      ".map((pid) => readDisposableProcessCommand(pid))",
+    );
+    expect(runner).toContain(
+      "function readDisposableProcessCommand(pid)",
+    );
+    expect(runner).toMatch(
+      /if \(hasExitStatus\(error, 1\)\) \{\s+return "";\s+\}\s+throw error;/u,
+    );
+    expect(runner).toContain(
+      "Disposable Electron processes remained after SIGKILL",
+    );
     expect(runner).toContain("await rm(temporaryRoot");
     expect(runner).not.toMatch(/\bhttps?:\/\//u);
     expect(runner).not.toContain("MiniMax");
