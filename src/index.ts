@@ -211,6 +211,40 @@ export type {
   WorkspaceSnapshotEntry,
 } from "./trajectory/workspace-diff.js";
 export {
+  CORE_EXPORT_LIMITS,
+  CORE_EXPORT_SCHEMA_VERSION,
+  CoreExportError,
+  parseCoreSessionExport,
+  prepareCoreSessionExport,
+} from "./export/export-contract.js";
+export type {
+  CoreExportErrorCode,
+  CoreExportFormat,
+  CoreExportMessageKind,
+  CoreExportRedactionCategory,
+  CoreExportRedactionCounts,
+  CoreExportStatus,
+  CoreSessionExportMessageV1,
+  CoreSessionExportReferenceV1,
+  CoreSessionExportV1,
+  PreparedCoreExport,
+  SanitizedCoreSessionExportV1,
+} from "./export/export-contract.js";
+export {
+  LOCAL_EXPORT_LIMITS,
+  LocalSecureExportHost,
+} from "./gui-host/local-export.js";
+export type {
+  LocalExportAuditProjection,
+  LocalExportAuditStatus,
+  LocalExportAuthority,
+  LocalExportBinding,
+  LocalExportConfirmation,
+  LocalExportIntentRequest,
+  LocalSecureExportHostOptions,
+  TrustedExportFilePicker,
+} from "./gui-host/local-export.js";
+export {
   decodeSessionCheckpointJson,
   readSessionCheckpointReplay,
   retainSessionCheckpoints,

@@ -45,6 +45,40 @@
   control remain separately reviewed wiring. Abort remains cooperative, not a
   hard kill of a non-cooperative in-process adapter.
 
+## Core / Host Secure Local Export Foundation — 2026-07-31
+
+- Branch `codex/gui-secure-local-export-foundation` starts from current local
+  main `4ec449c`; reviewed implementation commits are Core `3e08976` and Host
+  `abedb7c`. The Action is local-only and no renderer/Desktop route exists.
+- Core authority is `src/export/export-contract.ts`: exact schema-v1
+  `session_summary`, opaque project/session/run references, fixed canonical
+  Markdown/JSON, deterministic format-bound digest, explicit redaction rules,
+  hard input/output/string/message limits and fixed error taxonomy. Do not add
+  arbitrary templates, paths, URLs, raw checkpoint/tool/provider/approval
+  fields, or another frontend-owned serializer.
+- Host authority is `src/gui-host/local-export.ts`: strict prepare/confirm,
+  one active trusted abortable picker, at most 8 pending intents, fresh
+  five-minute exact project/grant/session/run/digest confirmation, separate
+  overwrite flag, path-private audit, one-shot lifecycle and close races.
+  Mode-0600 temp + fsync + no-clobber link/approved rename is followed by
+  inode/size/content-digest and directory durability verification.
+- Verification: focused 2 files / 16; final `./init.sh` typecheck plus 43 files /
+  507 tests and FakeModel demo; deterministic GUI and Electron-foundation
+  builds; renderer/IPC/default Host runtime zero-diff; capability/diff/JSON
+  scans and harness 100/100. Independent security review ended with no
+  remaining P0/P1/P2/P3.
+- Do not call this production desktop export. Pattern sanitization cannot prove
+  all natural-language secrecy, and portable Node pathname syscalls retain a
+  documented hostile same-account final-window TOCTOU. The next reviewed slice
+  must derive documents from current authoritative Core session data, adapt a
+  native save picker that honors AbortSignal without returning its path, expose
+  only sender-bound strict prepare/confirm/audit projections, add explicit
+  sensitive-content UX, and run real desktop E2E once the Electron runtime is
+  separately available.
+- Upload/network/clipboard/external navigation/shell, installer/sign/notarize/
+  update/publish, live provider, fetch, push and remote mutation remain outside
+  the authority boundary.
+
 ## GUI G6 Secure Electron Desktop Foundation — 2026-07-31
 
 - Local foundation branch `codex/gui-g6-electron-foundation` starts from main
