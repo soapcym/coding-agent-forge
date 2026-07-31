@@ -1,6 +1,7 @@
 import { isAbsolute, join } from "node:path";
 
 import type { TrustedDirectoryPicker } from "../gui-host/directory-picker-contract.js";
+import type { TrustedExportFilePicker } from "../gui-host/local-export.js";
 import {
   createLocalGuiHostResources,
   type LocalGuiHostResources,
@@ -22,6 +23,7 @@ export interface StudyAiElectronDesktopOptions {
   createResources?: (options: {
     storageDirectory: string;
     directoryPicker: TrustedDirectoryPicker;
+    exportFilePicker: TrustedExportFilePicker;
   }) => Promise<LocalGuiHostResources>;
 }
 
@@ -63,6 +65,7 @@ export async function startStudyAiElectronDesktop(
     PRIVATE_STORAGE_DIRECTORY,
   );
   const directoryPicker = new ElectronTrustedDirectoryPicker(ports);
+  const exportFilePicker = new ElectronTrustedExportFilePicker(ports);
   const createResources =
     options.createResources ?? createLocalGuiHostResources;
   let resources: LocalGuiHostResources | undefined;
@@ -127,6 +130,7 @@ export async function startStudyAiElectronDesktop(
     resources = await createResources({
       storageDirectory,
       directoryPicker,
+      exportFilePicker,
     });
     assertStartupActive(shutdownRequested);
     window = ports.createBrowserWindow(
@@ -269,5 +273,70 @@ class ElectronTrustedDirectoryPicker implements TrustedDirectoryPicker {
     }
     const selected = result.filePaths[0];
     return selected && isAbsolute(selected) ? selected : undefined;
+  }
+}
+
+export class ElectronTrustedExportFilePicker
+  implements TrustedExportFilePicker
+{
+  constructor(private readonly ports: ElectronDesktopPorts) {}
+
+  async pickExportFile(options: {
+    format: "markdown" | "json";
+    suggestedFileName:
+      | "studyai-session-export.md"
+      | "studyai-session-export.json";
+    allowedExtension: ".md" | ".json";
+    signal: AbortSignal;
+  }): Promise<string | undefined> {
+    if (options.signal.aborted) return undefined;
+    let resolveAborted: (() => void) | undefined;
+    const aborted = new Promise<undefined>((resolve) => {
+      resolveAborted = () => resolve(undefined);
+      options.signal.addEventListener("abort", resolveAborted, {
+        once: true,
+      });
+    });
+    try {
+      const selected = await Promise.race([
+        this.ports.dialog.showSaveDialog({
+          title: "Export sanitized local session",
+          defaultPath: options.suggestedFileName,
+          buttonLabel: "Choose export file",
+          filters: [
+            {
+              name:
+                options.format === "markdown"
+                  ? "Markdown"
+                  : "JSON",
+              extensions:
+                options.allowedExtension === ".md"
+                  ? ["md"]
+                  : ["json"],
+            },
+          ],
+          properties: [
+            "showOverwriteConfirmation",
+            "createDirectory",
+            "dontAddToRecent",
+          ],
+        }),
+        aborted,
+      ]);
+      if (
+        selected === undefined ||
+        options.signal.aborted ||
+        selected.canceled ||
+        selected.filePath === undefined ||
+        !isAbsolute(selected.filePath)
+      ) {
+        return undefined;
+      }
+      return selected.filePath;
+    } finally {
+      if (resolveAborted !== undefined) {
+        options.signal.removeEventListener("abort", resolveAborted);
+      }
+    }
   }
 }

@@ -35,6 +35,22 @@ import {
   type ContextResumeCoreResponse,
 } from "../context-resume/context-resume-core.js";
 import {
+  CORE_EXPORT_LIMITS,
+  CORE_EXPORT_SCHEMA_VERSION,
+  CoreExportError,
+  type CoreExportErrorCode,
+  type CoreExportStatus,
+  type CoreSessionExportMessageV1,
+  type CoreSessionExportV1,
+} from "../export/export-contract.js";
+import {
+  GUI_LOCAL_EXPORT_SCHEMA_VERSION,
+  GuiLocalExportContractError,
+  decodeGuiLocalExportCommand,
+  type GuiLocalExportCommand,
+  type GuiLocalExportResponse,
+} from "../gui-export/local-export-contract.js";
+import {
   GUI_CORE_LIMITS,
   GUI_CORE_SCHEMA_VERSION,
   GuiContractDecodeError,
@@ -59,6 +75,10 @@ import {
   type HostCheckpointReplayCatalog,
 } from "./checkpoint-replay-catalog.js";
 import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
+import {
+  type LocalExportBinding,
+  type LocalSecureExportHost,
+} from "./local-export.js";
 import {
   ProjectGrantError,
   ProjectGrantStore,
@@ -151,7 +171,15 @@ export interface LocalGuiCoreHostOptions {
     | "captureCheckpoint"
     | "terminalCheckpointEnabled"
     | "execute"
-    | "close"
+      | "close"
+  >;
+  /**
+   * Optional Host-owned local export side-effect boundary. Renderer input can
+   * only reach it through the strict product command decoder.
+   */
+  localExportHost?: Pick<
+    LocalSecureExportHost,
+    "prepareIntent" | "confirm" | "close"
   >;
   sessionFactory?: GuiSessionFactory;
   approvalNowFactory?: () => Date;
@@ -425,6 +453,98 @@ export class LocalGuiCoreHost {
     return response;
   }
 
+  async executeLocalExport(
+    raw: unknown,
+  ): Promise<GuiLocalExportResponse> {
+    let command: GuiLocalExportCommand;
+    try {
+      command = decodeGuiLocalExportCommand(raw);
+    } catch (error) {
+      const code =
+        error instanceof GuiLocalExportContractError &&
+        error.code === "UNKNOWN_SCHEMA"
+          ? "EXPORT_UNSUPPORTED_VERSION"
+          : "EXPORT_INVALID_REQUEST";
+      return localExportFailure(
+        safeLocalExportRequestId(raw),
+        code,
+        code === "EXPORT_UNSUPPORTED_VERSION"
+          ? "Unsupported local export schema version."
+          : "Invalid local export request.",
+      );
+    }
+    const exportHost = this.options.localExportHost;
+    if (this.closed || exportHost === undefined) {
+      return localExportFailure(
+        command.requestId,
+        "EXPORT_CLOSED",
+        "Secure local export is unavailable.",
+      );
+    }
+    try {
+      const projection =
+        command.command === "prepare_session_export"
+          ? await exportHost.prepareIntent({
+              schemaVersion: CORE_EXPORT_SCHEMA_VERSION,
+              binding: exportBinding(command),
+              format: command.format,
+              document: await this.createCurrentRunExportDocument(
+                command,
+              ),
+            })
+          : await exportHost.confirm({
+              schemaVersion: CORE_EXPORT_SCHEMA_VERSION,
+              intentId: command.intentId,
+              projectId: command.projectId,
+              grantId: command.grantId,
+              sessionId: command.sessionId,
+              runId: command.runId,
+              exportDigest: command.exportDigest,
+              decision: command.decision,
+              overwrite: command.overwrite,
+            });
+      this.assertOpen();
+      return {
+        schemaVersion: GUI_LOCAL_EXPORT_SCHEMA_VERSION,
+        requestId: command.requestId,
+        ok: true,
+        data: {
+          kind: "local_export",
+          projection,
+        },
+      };
+    } catch (error) {
+      const normalized = normalizeLocalExportError(error);
+      return localExportFailure(
+        command.requestId,
+        normalized.code,
+        normalized.message,
+      );
+    }
+  }
+
+  /**
+   * Trusted authority callback for LocalSecureExportHost. A prepared intent
+   * becomes stale as soon as the grant, selected run, terminal state, or Host
+   * lifecycle changes.
+   */
+  async isCurrentLocalExportBinding(
+    binding: LocalExportBinding,
+  ): Promise<boolean> {
+    if (this.closed) return false;
+    try {
+      await this.resolveProject(binding.projectId, binding.grantId);
+      const runtime = this.requireRuntime(
+        binding.projectId,
+        binding.grantId,
+        binding.sessionId,
+      );
+      return isCurrentTerminalExportRun(runtime, binding.runId);
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Trusted callback target for a Session created by Context/Resume Core.
    * It accepts process objects, never renderer JSON, and is invoked only after
@@ -499,6 +619,11 @@ export class LocalGuiCoreHost {
 
   private async closeOwnedResources(): Promise<void> {
     const errors: unknown[] = [];
+    try {
+      await this.options.localExportHost?.close();
+    } catch (error) {
+      errors.push(error);
+    }
     const contextCore = this.options.contextResumeCore;
     if (contextCore !== undefined) {
       for (const project of this.runtimes.values()) {
@@ -616,6 +741,89 @@ export class LocalGuiCoreHost {
       case "close_session":
         return this.closeSessionRuntime(command, runtime);
     }
+  }
+
+  private async createCurrentRunExportDocument(
+    command: Extract<
+      GuiLocalExportCommand,
+      { command: "prepare_session_export" }
+    >,
+  ): Promise<CoreSessionExportV1> {
+    await this.resolveProject(command.projectId, command.grantId);
+    this.assertOpen();
+    const runtime = this.requireRuntime(
+      command.projectId,
+      command.grantId,
+      command.sessionId,
+    );
+    if (!isCurrentTerminalExportRun(runtime, command.runId)) {
+      throw new CoreExportError(
+        "EXPORT_BINDING_STALE",
+        "Only the current terminal run can be exported.",
+      );
+    }
+    const record = runtime.runRecords.get(command.runId)!;
+    const terminal = [...runtime.events]
+      .reverse()
+      .find(
+        (event) =>
+          event.runId === command.runId &&
+          isTerminalGuiEvent(event),
+      )!;
+    const messages: CoreSessionExportMessageV1[] = [];
+    let retainedBytes = 0;
+    for (const event of runtime.events) {
+      if (
+        event.runId !== command.runId ||
+        (event.type !== "user_message" &&
+          event.type !== "assistant_text") ||
+        messages.length >= CORE_EXPORT_LIMITS.maxMessages
+      ) {
+        continue;
+      }
+      const content = boundExportText(
+        event.text,
+        CORE_EXPORT_LIMITS.maxMessageBytes,
+      );
+      const bytes = Buffer.byteLength(content, "utf8");
+      if (
+        retainedBytes + bytes >
+        CORE_EXPORT_LIMITS.maxTotalTextBytes / 2
+      ) {
+        break;
+      }
+      messages.push({
+        kind:
+          event.type === "user_message" ? "request" : "response",
+        content,
+      });
+      retainedBytes += bytes;
+    }
+    const summary =
+      [...messages]
+        .reverse()
+        .find((message) => message.kind === "response")?.content ??
+      "The terminal run did not retain an assistant response.";
+    return {
+      schemaVersion: CORE_EXPORT_SCHEMA_VERSION,
+      kind: "session_summary",
+      createdAt: terminal.timestamp,
+      references: {
+        project: command.projectId,
+        session: command.sessionId,
+        run: command.runId,
+      },
+      status: exportStatus(record.stopReason!),
+      title: boundExportText(
+        record.task,
+        CORE_EXPORT_LIMITS.maxTitleBytes,
+      ),
+      summary: boundExportText(
+        summary,
+        CORE_EXPORT_LIMITS.maxSummaryBytes,
+      ),
+      messages,
+    };
   }
 
   private resolveApprovalCommand(
@@ -2049,6 +2257,156 @@ function contextResumeUnavailable(
         "The Context/Resume Core request could not be completed.",
     },
   };
+}
+
+function localExportFailure(
+  requestId: string,
+  code: CoreExportErrorCode,
+  message: string,
+): GuiLocalExportResponse {
+  return {
+    schemaVersion: GUI_LOCAL_EXPORT_SCHEMA_VERSION,
+    requestId,
+    ok: false,
+    error: {
+      code,
+      message: boundExportText(message, 1_000),
+    },
+  };
+}
+
+function normalizeLocalExportError(error: unknown): {
+  code: CoreExportErrorCode;
+  message: string;
+} {
+  if (error instanceof CoreExportError) {
+    return { code: error.code, message: error.message };
+  }
+  if (
+    error instanceof ProjectGrantError ||
+    error instanceof GuiHostError
+  ) {
+    return {
+      code:
+        error instanceof GuiHostError &&
+        error.code === "HOST_UNAVAILABLE"
+          ? "EXPORT_CLOSED"
+          : "EXPORT_BINDING_STALE",
+      message:
+        error instanceof GuiHostError &&
+        error.code === "HOST_UNAVAILABLE"
+          ? "Secure local export is unavailable."
+          : "The export binding is no longer current.",
+    };
+  }
+  return {
+    code: "EXPORT_WRITE_FAILED",
+    message: "Secure local export could not complete.",
+  };
+}
+
+function exportBinding(
+  command: GuiLocalExportCommand,
+): LocalExportBinding {
+  return {
+    projectId: command.projectId,
+    grantId: command.grantId,
+    sessionId: command.sessionId,
+    runId: command.runId,
+  };
+}
+
+function isCurrentTerminalExportRun(
+  runtime: SessionRuntime,
+  runId: string,
+): boolean {
+  const record = runtime.runRecords.get(runId);
+  return (
+    runtime.session.status === "idle" &&
+    runtime.currentRunId === runId &&
+    record?.terminal === true &&
+    record.stopReason !== undefined &&
+    runtime.events.some(
+      (event) =>
+        event.runId === runId && isTerminalGuiEvent(event),
+    )
+  );
+}
+
+function isTerminalGuiEvent(
+  event: GuiEventEnvelope,
+): event is Extract<
+  GuiEventEnvelope,
+  {
+    type:
+      | "run_completed"
+      | "run_stopped"
+      | "run_failed"
+      | "run_cancelled";
+  }
+> {
+  return (
+    event.type === "run_completed" ||
+    event.type === "run_stopped" ||
+    event.type === "run_failed" ||
+    event.type === "run_cancelled"
+  );
+}
+
+function exportStatus(
+  stopReason: NonNullable<
+    SessionRuntime["runRecords"] extends Map<string, infer R>
+      ? R extends { stopReason?: infer S }
+        ? S
+        : never
+      : never
+  >,
+): CoreExportStatus {
+  switch (stopReason) {
+    case "completed":
+      return "completed";
+    case "max_steps":
+      return "interrupted";
+    case "failed":
+      return "failed";
+    case "cancelled":
+      return "cancelled";
+  }
+}
+
+function boundExportText(value: string, maxBytes: number): string {
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  const marker = "\n[TRUNCATED_FOR_LOCAL_EXPORT]";
+  const contentLimit = Math.max(
+    0,
+    maxBytes - Buffer.byteLength(marker, "utf8"),
+  );
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (
+      Buffer.byteLength(value.slice(0, middle), "utf8") <=
+      contentLimit
+    ) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  while (
+    low > 0 &&
+    low < value.length &&
+    value.charCodeAt(low) >= 0xdc00 &&
+    value.charCodeAt(low) <= 0xdfff
+  ) {
+    low -= 1;
+  }
+  return `${value.slice(0, low)}${marker}`;
+}
+
+function safeLocalExportRequestId(raw: unknown): string {
+  return safeRequestId(raw);
 }
 
 function safeRequestId(raw: unknown): string {

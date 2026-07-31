@@ -17,6 +17,10 @@ import {
 } from "./checkpoint-replay-catalog.js";
 import type { TrustedDirectoryPicker } from "./directory-picker-contract.js";
 import {
+  LocalSecureExportHost,
+  type TrustedExportFilePicker,
+} from "./local-export.js";
+import {
   LocalGuiCoreHost,
   createDefaultOfflineAgent,
   createGrantValidatedTools,
@@ -40,6 +44,11 @@ export interface LocalGuiHostResourceOptions {
    */
   storageDirectory: string;
   directoryPicker: TrustedDirectoryPicker;
+  /**
+   * Optional trusted/native export picker. When absent, the local export
+   * product route remains fail-closed and unavailable.
+   */
+  exportFilePicker?: TrustedExportFilePicker;
 }
 
 /**
@@ -60,6 +69,7 @@ export async function createLocalGuiHostResources(
   let settingsStore: FileSharedSettingsStore | undefined;
   let replayCatalog: HostCheckpointReplayCatalog | undefined;
   let contextCore: ContextResumeCore | undefined;
+  let localExportHost: LocalSecureExportHost | undefined;
   let host: LocalGuiCoreHost | undefined;
   try {
     try {
@@ -133,11 +143,21 @@ export async function createLocalGuiHostResources(
         });
       },
     });
+    if (options.exportFilePicker !== undefined) {
+      localExportHost = new LocalSecureExportHost({
+        filePicker: options.exportFilePicker,
+        authority: {
+          isCurrent: (binding) =>
+            host?.isCurrentLocalExportBinding(binding) ?? false,
+        },
+      });
+    }
     host = new LocalGuiCoreHost({
       grantStore,
       directoryPicker: options.directoryPicker,
       checkpointReplayCatalog: replayCatalog,
       contextResumeCore: contextCore,
+      ...(localExportHost ? { localExportHost } : {}),
     });
     const inspector = new LocalWorkspaceInspector(grantStore);
     let closePromise: Promise<void> | undefined;
@@ -160,6 +180,11 @@ export async function createLocalGuiHostResources(
       cleanupErrors.push(cleanupError);
     });
     if (host === undefined) {
+      await localExportHost?.close().catch(
+        (cleanupError: unknown) => {
+          cleanupErrors.push(cleanupError);
+        },
+      );
       await contextCore?.close().catch((cleanupError: unknown) => {
         cleanupErrors.push(cleanupError);
       });

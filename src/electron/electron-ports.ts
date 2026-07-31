@@ -19,6 +19,25 @@ export interface ElectronDialogPort {
     canceled: boolean;
     filePaths: string[];
   }>;
+  showSaveDialog(options: {
+    title: string;
+    defaultPath: string;
+    buttonLabel: string;
+    filters: readonly [
+      {
+        name: string;
+        extensions: readonly ["md"] | readonly ["json"];
+      },
+    ];
+    properties: readonly [
+      "showOverwriteConfirmation",
+      "createDirectory",
+      "dontAddToRecent",
+    ];
+  }): Promise<{
+    canceled: boolean;
+    filePath?: string;
+  }>;
 }
 
 export interface ElectronIpcSenderPort {

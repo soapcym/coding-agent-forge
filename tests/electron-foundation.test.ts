@@ -329,6 +329,9 @@ function fakeDesktopPorts(
         canceled: false,
         filePaths: [join(root, "project")],
       }),
+      showSaveDialog: async () => ({
+        canceled: true,
+      }),
     },
     createBrowserWindow: () => window,
   };
