@@ -11,7 +11,8 @@
   },
   "files": [
     "src/electron/electron-shim.d.ts",
-    "src/electron/runtime-main.ts"
+    "src/electron/runtime-main.ts",
+    "src/electron/runtime-debug-main.ts"
   ],
   "include": []
 }

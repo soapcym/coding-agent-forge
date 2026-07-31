@@ -755,15 +755,14 @@ its old buttons immediately. The default GUI Host still registers only read-only
 tools; ask/write behavior is exercised through deterministic offline injected
 tools rather than adding GUI write authority.
 
-## G6 secure Electron desktop foundation
+## G6 secure Electron desktop and MiniMax provider boundary
 
-The first G6 slice reuses the same local FakeModel Host and browser renderer
-through a conservative Electron main/preload boundary. Main owns the native
-directory picker, private storage root, Local GUI Host, lifecycle, and four
-fixed IPC handlers. The sandboxed/context-isolated renderer receives only four
-invoke methods for Core, read-only Inspector, renderer-safe Approval, and
-read-only checkpoint replay. Existing strict versioned decoders and all
-Host/Core approval, grant, path, tool, and replay checks remain authoritative.
+The desktop reuses the same browser renderer through a conservative Electron
+main/preload boundary. Main owns native pickers, the private storage root,
+Local GUI Host, lifecycle, and six fixed IPC handlers. The normal development/
+production entry reads the project-local `.env` only in the trusted Host and
+defaults new sessions to MiniMax. A separate offline debug entry never reads
+live configuration and keeps FakeModel for deterministic package smoke.
 
 The BrowserWindow disables Node integration, workers/subframes Node, DevTools,
 webviews and insecure content. A file-local CSP allows no network connections,
@@ -771,6 +770,16 @@ frames, workers, forms, external media, or object loads. Main denies all
 navigation, new windows, downloads, webview attachment and permissions.
 Closing the window/app or losing the renderer closes the Host before exit,
 which cancels active work and does not auto-resume anything.
+
+Renderer snapshots contain only bounded provider status and each session's
+`offline_fake` or `minimax_live` label. API keys, endpoints, headers, raw
+provider requests/responses, thinking, and provider continuation state never
+cross IPC. Invalid or missing live configuration prevents session creation
+with a fixed safe error and does not fall back. Live sessions use only the
+existing grant-validated read-only GUI tools, discard trajectories, and are
+excluded from checkpoint/resume persistence. Offline Context/Resume remains
+unchanged. No deterministic test or package smoke performs a real MiniMax
+request.
 
 Build and test this source-only foundation without starting Electron:
 
@@ -785,12 +794,12 @@ manifest and lock so its Node 22+ installer requirements do not change the Node
 and a clean offline reinstall succeeds. For real local package E2E, the runner
 copies the runtime and minimal built app into a unique temporary `.app`,
 ad-hoc signs only that disposable copy, launches it through LaunchServices with
-isolated private paths, and removes it. The smoke verifies the four-method
+isolated private paths, and removes it. The smoke verifies the six-method
 bridge, FakeModel terminal behavior, renderer Node isolation, no-network CSP,
 navigation denial, forged-path rejection, and approval allowlist. The original
 runtime is not modified. This is not distribution signing, notarization,
-installer publishing, auto-update, multi-platform certification, or a live
-provider path. See
+installer publishing, auto-update, multi-platform certification, or real live
+provider validation. See
 [`src/electron/README.md`](src/electron/README.md).
 
 ## Secure local export foundation

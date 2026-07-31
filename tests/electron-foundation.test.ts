@@ -439,9 +439,13 @@ describe("G6 Electron preload and renderer boundary", () => {
       ),
       "utf8",
     );
-    expect(runner).toContain(
-      'main: "dist-electron/electron/runtime-main.js"',
+    const rootPackage = JSON.parse(
+      readFileSync(join(process.cwd(), "package.json"), "utf8"),
+    ) as { main?: unknown };
+    expect(rootPackage.main).toBe(
+      "dist-electron/electron/runtime-main.js",
     );
+    expect(runner).toContain('join(root, "package.json")');
     expect(runner).not.toContain(
       'main: "scripts/electron-runtime-smoke-app.mjs"',
     );
@@ -474,8 +478,10 @@ describe("G6 Electron preload and renderer boundary", () => {
     );
     expect(runner).toContain("await rm(temporaryRoot");
     expect(runner).not.toMatch(/\bhttps?:\/\//u);
-    expect(runner).not.toContain("MiniMax");
-    expect(runner).not.toContain("@anthropic-ai/sdk");
+    expect(runner).toContain('join(root, "package.json")');
+    expect(runner).toContain('join(root, "node_modules", "@anthropic-ai", "sdk")');
+    expect(runner).not.toContain("ANTHROPIC_API_KEY");
+    expect(runner).not.toContain("demo:live");
     expect(runner).not.toContain("ELECTRON_RUN_AS_NODE");
   });
 
@@ -484,18 +490,24 @@ describe("G6 Electron preload and renderer boundary", () => {
       join(process.cwd(), "src", "electron", "runtime-main.ts"),
       "utf8",
     );
-    expect(entry).not.toMatch(
+    const bootstrap = readFileSync(
+      join(process.cwd(), "src", "electron", "runtime-bootstrap.ts"),
+      "utf8",
+    );
+    expect(bootstrap).not.toMatch(
       /await\s+startStudyAiElectronDesktop\s*\(/u,
     );
-    expect(entry).toMatch(
+    expect(bootstrap).toMatch(
       /void\s+startStudyAiElectronDesktop\s*\(/u,
     );
-    expect(entry).toContain(").catch(() => {");
-    expect(entry).toContain(
+    expect(bootstrap).toContain(").catch(() => {");
+    expect(bootstrap).toContain(
       '"studyAI Electron desktop failed to start safely.\\n"',
     );
-    expect(entry).toContain("app as ElectronAppPort).exit(1)");
-    expect(entry).not.toMatch(/catch\s*\(error/u);
+    expect(bootstrap).toContain("app as ElectronAppPort).exit(1)");
+    expect(bootstrap).not.toMatch(/catch\s*\(error/u);
+    expect(entry).toContain('mode: "minimax_live"');
+    expect(entry).toContain('join(ELECTRON_REPOSITORY_ROOT, ".env")');
   });
 
   it("executes the actual preload as a frozen six-method invoke-only bridge", async () => {

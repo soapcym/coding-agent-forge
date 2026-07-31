@@ -108,12 +108,18 @@ export type GuiSessionFactory = (
     readOnlyTools: Tool[];
     validateGrant: () => Promise<void>;
   },
-) => AgentSession;
+) =>
+  | AgentSession
+  | {
+      session: AgentSession;
+      providerMode: "offline_fake" | "minimax_live";
+    };
 
 interface SessionRuntime {
   projectId: string;
   grantId: string;
   session: AgentSession;
+  providerMode: "offline_fake" | "minimax_live";
   events: GuiEventEnvelope[];
   createdAt: string;
   lastActivityAt: string;
@@ -182,6 +188,7 @@ export interface LocalGuiCoreHostOptions {
     "prepareIntent" | "confirm" | "close"
   >;
   sessionFactory?: GuiSessionFactory;
+  providerStatus?: () => GuiSnapshot["provider"];
   approvalNowFactory?: () => Date;
   approvalGrantIdFactory?: () => string;
 }
@@ -628,7 +635,10 @@ export class LocalGuiCoreHost {
     if (contextCore !== undefined) {
       for (const project of this.runtimes.values()) {
         for (const runtime of project.sessions.values()) {
-          if (runtime.session.status === "running") {
+          if (
+            runtime.providerMode === "offline_fake" &&
+            runtime.session.status === "running"
+          ) {
             try {
               await contextCore.captureCheckpoint(
                 runtime.projectId,
@@ -1066,6 +1076,9 @@ export class LocalGuiCoreHost {
       ...(this.selectedProjectId
         ? { selectedProjectId: this.selectedProjectId }
         : {}),
+      ...(this.options.providerStatus?.()
+        ? { provider: this.options.providerStatus!() }
+        : {}),
     };
   }
 
@@ -1324,6 +1337,7 @@ export class LocalGuiCoreHost {
         const contextCore = this.options.contextResumeCore;
         if (
           !this.closed &&
+          runtime.providerMode === "offline_fake" &&
           contextCore?.terminalCheckpointEnabled() === true
         ) {
           await contextCore.captureCheckpoint(
@@ -1535,7 +1549,7 @@ export class LocalGuiCoreHost {
         );
       }
     };
-    const session = this.sessionFactory(canonicalWorkspace, {
+    const created = this.sessionFactory(canonicalWorkspace, {
       sessionIdFactory: () => `session-${randomUUID()}`,
       runIdFactory: () => `run-${randomUUID()}`,
       validateGrant,
@@ -1544,19 +1558,28 @@ export class LocalGuiCoreHost {
         validateGrant,
       ),
     });
+    const session = created instanceof AgentSession
+      ? created
+      : created.session;
+    const providerMode = created instanceof AgentSession
+      ? "offline_fake"
+      : created.providerMode;
     const approvals = this.createApprovalManager(session.id);
     const runtime = this.runtimeFromSession(
       projectId,
       grantId,
       session,
       approvals,
+      providerMode,
     );
     try {
-      await this.options.contextResumeCore?.attachSession(
-        projectId,
-        grantId,
-        session,
-      );
+      if (providerMode === "offline_fake") {
+        await this.options.contextResumeCore?.attachSession(
+          projectId,
+          grantId,
+          session,
+        );
+      }
     } catch (error) {
       runtime.unsubscribe();
       approvals.close("session_closed");
@@ -1584,11 +1607,13 @@ export class LocalGuiCoreHost {
     grantId: string,
     session: AgentSession,
     approvals: SessionApprovalManager,
+    providerMode: "offline_fake" | "minimax_live" = "offline_fake",
   ): SessionRuntime {
     const runtime: SessionRuntime = {
       projectId,
       grantId,
       session,
+      providerMode,
       events: [],
       createdAt: new Date().toISOString(),
       lastActivityAt: new Date().toISOString(),
@@ -1833,6 +1858,7 @@ function runtimeView(runtime: SessionRuntime): GuiSession {
   return {
     sessionId: snapshot.id,
     status: snapshot.status,
+    providerMode: runtime.providerMode,
     ...(snapshot.taskState ? { taskState: snapshot.taskState } : {}),
     ...(runtime.currentRunId
       ? { currentRunId: runtime.currentRunId }

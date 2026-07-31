@@ -391,7 +391,7 @@ describe("G1A GUI fixture renderer", () => {
       .join("\n");
 
     expect(browserBundle).not.toMatch(
-      /(?:ToolRegistry|AgentLoop|AnthropicCompatibleModel|MiniMax|process\.env|node:fs|node:child_process)/u,
+      /(?:ToolRegistry|AgentLoop|AnthropicCompatibleModel|@anthropic-ai|api\.minimax|ANTHROPIC_API_KEY|process\.env|node:fs|node:child_process)/u,
     );
     expect(browserBundle).not.toMatch(
       /(?:node:crypto|Buffer|session-checkpoint|file-session-checkpoint-store)/u,

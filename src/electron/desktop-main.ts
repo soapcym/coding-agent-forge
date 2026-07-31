@@ -2,6 +2,7 @@ import { isAbsolute, join } from "node:path";
 
 import type { TrustedDirectoryPicker } from "../gui-host/directory-picker-contract.js";
 import type { TrustedExportFilePicker } from "../gui-host/local-export.js";
+import type { DesktopModelProviderOptions } from "../gui-host/desktop-model-provider.js";
 import {
   createLocalGuiHostResources,
   type LocalGuiHostResources,
@@ -24,7 +25,9 @@ export interface StudyAiElectronDesktopOptions {
     storageDirectory: string;
     directoryPicker: TrustedDirectoryPicker;
     exportFilePicker: TrustedExportFilePicker;
+    provider: DesktopModelProviderOptions;
   }) => Promise<LocalGuiHostResources>;
+  provider?: DesktopModelProviderOptions;
 }
 
 export interface StudyAiElectronDesktopController {
@@ -131,6 +134,7 @@ export async function startStudyAiElectronDesktop(
       storageDirectory,
       directoryPicker,
       exportFilePicker,
+      provider: options.provider ?? { mode: "offline_fake" },
     });
     assertStartupActive(shutdownRequested);
     window = ports.createBrowserWindow(

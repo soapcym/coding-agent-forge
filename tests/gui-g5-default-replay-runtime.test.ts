@@ -203,7 +203,7 @@ describe("G5 default read-only replay runtime composition", () => {
       /(?:request|raw|renderer).*(?:storageDirectory|canonicalPath)/u,
     );
     expect(source).not.toMatch(
-      /(?:process\.env|ModelAdapter|provider|live)/u,
+      /(?:process\.env|ANTHROPIC_API_KEY|api\.minimax)/u,
     );
     expect(main).toContain("createLocalGuiHostResources");
     expect(main).not.toContain("HostCheckpointReplayCatalog");

@@ -309,11 +309,47 @@ function projectsPanel(state, displayPreferences) {
                 text: "+ 添加目录",
             }),
             displayPreferencesPanel(displayPreferences),
+            providerStatusPanel(state),
             node("p", {
                 attrs: { class: "host-boundary" },
                 text: state.connection === "connected"
-                    ? "FakeModel 本地 Core Host · live provider 已关闭"
+                    ? state.provider?.mode === "minimax_live"
+                        ? state.provider.configuration === "ready"
+                            ? "MiniMax live 为新会话默认模型；凭据仅在 Host 内存中。"
+                            : "MiniMax live 配置不可用；新会话将被安全阻止，不会回退到 FakeModel。"
+                        : "Offline FakeModel Host · 不读取 MiniMax 凭据或发起模型网络请求。"
                     : "Core Host 连接异常；未自动批准、重试或恢复。",
+            }),
+        ],
+    });
+}
+function providerStatusPanel(state) {
+    const provider = state.provider;
+    const live = provider?.mode === "minimax_live";
+    const ready = provider?.configuration === "ready";
+    return node("section", {
+        attrs: {
+            class: `provider-status ${live ? "is-live" : "is-offline"} ${ready ? "is-ready" : "is-unavailable"}`,
+            "aria-label": "模型模式",
+        },
+        children: [
+            node("p", { attrs: { class: "eyebrow" }, text: "MODEL MODE" }),
+            node("p", {
+                attrs: { class: "provider-name" },
+                text: provider?.displayName ?? "Provider status unavailable",
+            }),
+            node("p", {
+                text: live
+                    ? ready
+                        ? "真实请求可能产生费用；任务、上下文、工具定义与结果会发送到 MiniMax。新建 session 后生效。"
+                        : "Host 未能安全加载项目本地配置。请修复 .env 后重启桌面应用。"
+                    : "确定性离线路径，仅用于测试、评估与本地 debug 冒烟。",
+            }),
+            node("p", {
+                attrs: { class: "provider-boundary" },
+                text: live
+                    ? "API key、请求头、thinking 与 provider state 不进入 renderer；live session 不写 checkpoint。"
+                    : "无真实 provider 调用。",
             }),
         ],
     });
@@ -447,7 +483,11 @@ function chatPanel(project, state, approvals) {
                             children: [
                                 node("h3", { text: "还没有 Core session" }),
                                 node("p", {
-                                    text: "新建会话后才能提交离线 FakeModel 任务。",
+                                    text: state.provider?.mode === "minimax_live"
+                                        ? state.provider.configuration === "ready"
+                                            ? "新建会话后将使用 MiniMax live；真实请求可能产生费用。"
+                                            : "MiniMax 配置不可用；Host 会阻止新会话且不会静默回退。"
+                                        : "新建会话后可提交离线 FakeModel 任务。",
                                 }),
                             ],
                         }),
@@ -468,7 +508,7 @@ function chatHeader(project, session, active) {
                     node("p", {
                         attrs: { class: "session-label" },
                         text: session
-                            ? `当前 session · ${shortId(session.sessionId)} · ${streamLabels[session.streamState]}`
+                            ? `当前 session · ${shortId(session.sessionId)} · ${session.providerMode === "minimax_live" ? "MiniMax live" : "Offline FakeModel"} · ${streamLabels[session.streamState]}`
                             : "尚未创建 session",
                     }),
                 ],
@@ -532,7 +572,7 @@ function sessionStrip(project) {
                 node("span", { text: `会话 ${index + 1}` }),
                 node("span", {
                     attrs: { class: "session-button-meta" },
-                    text: `${session.status === "running"
+                    text: `${session.providerMode === "minimax_live" ? "live" : "offline"} · ${session.status === "running"
                         ? session.taskState ?? "running"
                         : session.lastRun?.stopReason ?? "empty"} · ${session.lastActivityAt?.slice(11, 19) ?? "no activity"}`,
                 }),
@@ -1040,7 +1080,9 @@ function composer(project, active) {
                             name: "task",
                             rows: "3",
                             maxlength: "16384",
-                            placeholder: "输入离线 FakeModel 任务…",
+                            placeholder: project.session?.providerMode === "minimax_live"
+                                ? "输入 MiniMax live 任务（可能产生费用）…"
+                                : "输入离线 FakeModel 任务…",
                             "data-role": "task-input",
                             "data-focus-key": "task-input",
                             value: project.draft,

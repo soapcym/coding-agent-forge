@@ -1,0 +1,215 @@
+import { AgentLoop } from "../agent/agent-loop.js";
+import {
+  MINIMAX_CN_ANTHROPIC_BASE_URL,
+  type LiveModelConfig,
+} from "../config/live-model-config.js";
+import { loadLiveModelConfigFromEnvFile } from "../config/live-model-env-file.js";
+import type { ModelAdapter } from "../models/model.js";
+import type { ModelCallOptions } from "../models/model.js";
+import type { ModelRequest, ModelResponse } from "../core/types.js";
+import type { Tool } from "../tools/tool.js";
+import { ToolRegistry } from "../tools/tool-registry.js";
+import type { TrajectorySink } from "../trajectory/trajectory.js";
+import { DeclaredReadOnlyWorkspaceDiffTracker } from "../trajectory/workspace-diff.js";
+import { createDefaultOfflineAgent } from "./local-core-host.js";
+
+const MINIMAX_GLOBAL_ANTHROPIC_BASE_URL =
+  "https://api.minimax.io/anthropic";
+const ALLOWED_BASE_URLS = new Set([
+  MINIMAX_CN_ANTHROPIC_BASE_URL,
+  MINIMAX_GLOBAL_ANTHROPIC_BASE_URL,
+]);
+const MAX_MODEL_ID_LENGTH = 128;
+const MAX_MODEL_TOKENS = 32_768;
+const MAX_SUMMARY_TOKENS = 8_192;
+const MAX_TIMEOUT_MS = 600_000;
+
+export type DesktopProviderMode = "offline_fake" | "minimax_live";
+
+export interface GuiProviderStatus {
+  mode: DesktopProviderMode;
+  configuration: "ready" | "unavailable";
+  displayName: "Offline FakeModel" | "MiniMax live";
+  networkRequests: boolean;
+  credentialsExposedToRenderer: false;
+  liveSessionsPersisted: false;
+}
+
+export interface DesktopModelProviderOptions {
+  mode: DesktopProviderMode;
+  envFilePath?: string;
+  loadConfig?: (path: string) => Promise<LiveModelConfig>;
+  createLiveModel?: (config: LiveModelConfig) => ModelAdapter;
+}
+
+class DiscardDesktopLiveTrajectorySink implements TrajectorySink {
+  async append(): Promise<void> {
+    // Live provider state, thinking, and raw tool IO are never persisted.
+  }
+}
+
+export class DesktopLiveProviderUnavailableError extends Error {
+  constructor() {
+    super("MiniMax configuration is unavailable or invalid.");
+    this.name = "DesktopLiveProviderUnavailableError";
+  }
+}
+
+/** Host-only provider selection. The renderer sees status(), never config. */
+export class DesktopModelProvider {
+  private constructor(
+    private readonly mode: DesktopProviderMode,
+    private readonly config: LiveModelConfig | undefined,
+    private readonly createLiveModel: (config: LiveModelConfig) => ModelAdapter,
+  ) {}
+
+  static async create(
+    options: DesktopModelProviderOptions,
+  ): Promise<DesktopModelProvider> {
+    const createLiveModel =
+      options.createLiveModel ??
+      ((config: LiveModelConfig) => new LazyAnthropicCompatibleModel(config));
+    if (options.mode === "offline_fake") {
+      return new DesktopModelProvider("offline_fake", undefined, createLiveModel);
+    }
+    let config: LiveModelConfig | undefined;
+    try {
+      if (!options.envFilePath) throw new Error("Missing Host config path.");
+      config = await (options.loadConfig ?? loadLiveModelConfigFromEnvFile)(
+        options.envFilePath,
+      );
+      assertDesktopMiniMaxConfig(config);
+    } catch {
+      config = undefined;
+    }
+    return new DesktopModelProvider("minimax_live", config, createLiveModel);
+  }
+
+  status(): GuiProviderStatus {
+    const live = this.mode === "minimax_live";
+    return {
+      mode: this.mode,
+      configuration: !live || this.config ? "ready" : "unavailable",
+      displayName: live ? "MiniMax live" : "Offline FakeModel",
+      networkRequests: live,
+      credentialsExposedToRenderer: false,
+      liveSessionsPersisted: false,
+    };
+  }
+
+  createAgent(cwd: string, readOnlyTools: readonly Tool[]): AgentLoop {
+    if (this.mode === "offline_fake") {
+      return createDefaultOfflineAgent(cwd, readOnlyTools);
+    }
+    if (!this.config) throw new DesktopLiveProviderUnavailableError();
+    return new AgentLoop(
+      new ExactSecretRedactingModel(
+        this.createLiveModel(this.config),
+        this.config.apiKey,
+      ),
+      new ToolRegistry([...readOnlyTools]),
+      new DiscardDesktopLiveTrajectorySink(),
+      {
+        cwd,
+        workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
+      },
+    );
+  }
+}
+
+class ExactSecretRedactingModel implements ModelAdapter {
+  readonly name: string;
+
+  constructor(
+    private readonly delegate: ModelAdapter,
+    private readonly secret: string,
+  ) {
+    this.name = delegate.name;
+  }
+
+  async complete(
+    request: ModelRequest,
+    options: ModelCallOptions = {},
+  ): Promise<ModelResponse> {
+    const response = await this.delegate.complete(request, options);
+    if (
+      response.toolCalls.some(
+        (call) => call.id.includes(this.secret) || call.name.includes(this.secret),
+      )
+    ) {
+      throw new Error("Live model response was rejected safely.");
+    }
+    return {
+      ...response,
+      content: redactExactSecret(response.content, this.secret),
+      toolCalls: response.toolCalls.map((call) => ({
+        id: call.id,
+        name: call.name,
+        input: redactJsonSecrets(call.input, this.secret),
+      })),
+    };
+  }
+}
+
+class LazyAnthropicCompatibleModel implements ModelAdapter {
+  readonly name: string;
+  private model: Promise<ModelAdapter> | undefined;
+
+  constructor(private readonly config: LiveModelConfig) {
+    this.name = `anthropic-compatible:${config.modelId}`;
+  }
+
+  async complete(
+    request: ModelRequest,
+    options: ModelCallOptions = {},
+  ): Promise<ModelResponse> {
+    this.model ??= import("../models/anthropic-compatible-model.js").then(
+      ({ AnthropicCompatibleModel }) =>
+        new AnthropicCompatibleModel(this.config),
+    );
+    return (await this.model).complete(request, options);
+  }
+}
+
+function assertDesktopMiniMaxConfig(config: LiveModelConfig): void {
+  const parsed = new URL(config.baseUrl);
+  if (
+    !ALLOWED_BASE_URLS.has(config.baseUrl) ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new Error("Desktop MiniMax endpoint is not allowed.");
+  }
+  if (
+    config.modelId.length < 1 ||
+    config.modelId.length > MAX_MODEL_ID_LENGTH ||
+    /[\u0000-\u001f\u007f]/u.test(config.modelId) ||
+    config.maxTokens > MAX_MODEL_TOKENS ||
+    config.summaryMaxTokens > MAX_SUMMARY_TOKENS ||
+    config.timeoutMs > MAX_TIMEOUT_MS
+  ) {
+    throw new Error("Desktop MiniMax limits are invalid.");
+  }
+}
+
+function redactExactSecret(value: string, secret: string): string {
+  return secret.length > 0 ? value.replaceAll(secret, "[REDACTED]") : value;
+}
+
+function redactJsonSecrets(value: unknown, secret: string): unknown {
+  if (typeof value === "string") return redactExactSecret(value, secret);
+  if (Array.isArray(value)) {
+    return value.map((item) => redactJsonSecrets(item, secret));
+  }
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        redactExactSecret(key, secret),
+        redactJsonSecrets(item, secret),
+      ]),
+    );
+  }
+  return value;
+}

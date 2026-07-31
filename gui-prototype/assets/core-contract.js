@@ -443,9 +443,13 @@ function isSession(value) {
             "createdAt",
             "lastActivityAt",
             "lastRun",
+            "providerMode",
         ]) ||
         !isIdentifier(value.sessionId) ||
         (value.status !== "idle" && value.status !== "running") ||
+        (value.providerMode !== undefined &&
+            value.providerMode !== "offline_fake" &&
+            value.providerMode !== "minimax_live") ||
         (value.taskState !== undefined &&
             ![
                 "running",
@@ -514,11 +518,12 @@ function isRunSummary(value) {
 }
 function isSnapshot(value) {
     if (!isRecord(value) ||
-        !hasExactKeys(value, ["projects"], ["selectedProjectId"]) ||
+        !hasExactKeys(value, ["projects"], ["selectedProjectId", "provider"]) ||
         !Array.isArray(value.projects) ||
         value.projects.length > GUI_CORE_LIMITS.maxProjects ||
         (value.selectedProjectId !== undefined &&
-            !isIdentifier(value.selectedProjectId))) {
+            !isIdentifier(value.selectedProjectId)) ||
+        (value.provider !== undefined && !isProviderStatus(value.provider))) {
         return false;
     }
     const ids = new Set();
@@ -573,6 +578,27 @@ function isSnapshot(value) {
         value.projects.some((project) => isRecord(project) &&
             project.projectId === value.selectedProjectId &&
             project.selected === true));
+}
+function isProviderStatus(value) {
+    return (isRecord(value) &&
+        hasExactKeys(value, [
+            "mode",
+            "configuration",
+            "displayName",
+            "networkRequests",
+            "credentialsExposedToRenderer",
+            "liveSessionsPersisted",
+        ]) &&
+        (value.mode === "offline_fake" || value.mode === "minimax_live") &&
+        (value.configuration === "ready" || value.configuration === "unavailable") &&
+        ((value.mode === "offline_fake" &&
+            value.displayName === "Offline FakeModel" &&
+            value.networkRequests === false) ||
+            (value.mode === "minimax_live" &&
+                value.displayName === "MiniMax live" &&
+                value.networkRequests === true)) &&
+        value.credentialsExposedToRenderer === false &&
+        value.liveSessionsPersisted === false);
 }
 export function decodeGuiEvent(raw) {
     if (!isRecord(raw) ||

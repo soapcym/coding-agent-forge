@@ -38,6 +38,7 @@ export type GuiCoreErrorCode =
   | "RESET_CONFIRMATION_REQUIRED"
   | "EVENT_GAP"
   | "HOST_UNAVAILABLE"
+  | "LIVE_PROVIDER_UNAVAILABLE"
   | "HOST_INTERNAL_ERROR";
 
 export interface GuiProject {
@@ -60,6 +61,7 @@ export type GuiTaskState =
 export interface GuiSession {
   sessionId: string;
   status: GuiSessionStatus;
+  providerMode?: "offline_fake" | "minimax_live";
   taskState?: GuiTaskState;
   currentRunId?: string;
   createdAt?: string;
@@ -99,6 +101,14 @@ export interface GuiProjectSnapshot extends GuiProject {
 export interface GuiSnapshot {
   projects: GuiProjectSnapshot[];
   selectedProjectId?: string;
+  provider?: {
+    mode: "offline_fake" | "minimax_live";
+    configuration: "ready" | "unavailable";
+    displayName: "Offline FakeModel" | "MiniMax live";
+    networkRequests: boolean;
+    credentialsExposedToRenderer: false;
+    liveSessionsPersisted: false;
+  };
 }
 
 interface GuiCommandBase {
@@ -925,10 +935,14 @@ function isSession(value: unknown): value is GuiSession {
         "createdAt",
         "lastActivityAt",
         "lastRun",
+        "providerMode",
       ],
     ) ||
     !isIdentifier(value.sessionId) ||
     (value.status !== "idle" && value.status !== "running") ||
+    (value.providerMode !== undefined &&
+      value.providerMode !== "offline_fake" &&
+      value.providerMode !== "minimax_live") ||
     (value.taskState !== undefined &&
       ![
         "running",
@@ -1024,11 +1038,12 @@ function isRunSummary(value: unknown): value is GuiRunSummary {
 function isSnapshot(value: unknown): value is GuiSnapshot {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["projects"], ["selectedProjectId"]) ||
+    !hasExactKeys(value, ["projects"], ["selectedProjectId", "provider"]) ||
     !Array.isArray(value.projects) ||
     value.projects.length > GUI_CORE_LIMITS.maxProjects ||
     (value.selectedProjectId !== undefined &&
-      !isIdentifier(value.selectedProjectId))
+      !isIdentifier(value.selectedProjectId)) ||
+    (value.provider !== undefined && !isProviderStatus(value.provider))
   ) {
     return false;
   }
@@ -1099,6 +1114,30 @@ function isSnapshot(value: unknown): value is GuiSnapshot {
         project.projectId === value.selectedProjectId &&
         project.selected === true,
     )
+  );
+}
+
+function isProviderStatus(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, [
+      "mode",
+      "configuration",
+      "displayName",
+      "networkRequests",
+      "credentialsExposedToRenderer",
+      "liveSessionsPersisted",
+    ]) &&
+    (value.mode === "offline_fake" || value.mode === "minimax_live") &&
+    (value.configuration === "ready" || value.configuration === "unavailable") &&
+    ((value.mode === "offline_fake" &&
+      value.displayName === "Offline FakeModel" &&
+      value.networkRequests === false) ||
+      (value.mode === "minimax_live" &&
+        value.displayName === "MiniMax live" &&
+        value.networkRequests === true)) &&
+    value.credentialsExposedToRenderer === false &&
+    value.liveSessionsPersisted === false
   );
 }
 

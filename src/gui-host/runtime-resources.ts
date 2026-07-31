@@ -11,6 +11,7 @@ import {
   FileSessionCheckpointStore,
 } from "../persistence/file-session-checkpoint-store.js";
 import { readOnlyFilesystemTools } from "../tools/filesystem-tools.js";
+import { AgentSession } from "../session/agent-session.js";
 import {
   HostCheckpointReplayCatalog,
   HostCheckpointReplayCatalogError,
@@ -27,6 +28,12 @@ import {
 } from "./local-core-host.js";
 import { ProjectGrantStore } from "./project-grants.js";
 import { LocalWorkspaceInspector } from "./workspace-inspector.js";
+import {
+  DesktopLiveProviderUnavailableError,
+  DesktopModelProvider,
+  type DesktopModelProviderOptions,
+} from "./desktop-model-provider.js";
+import { GuiHostError } from "./local-core-host.js";
 
 const CHECKPOINT_STORAGE_DIRECTORY = "session-checkpoints";
 const SHARED_SETTINGS_DIRECTORY = "shared-settings";
@@ -49,6 +56,8 @@ export interface LocalGuiHostResourceOptions {
    * product route remains fail-closed and unavailable.
    */
   exportFilePicker?: TrustedExportFilePicker;
+  /** Trusted startup selection. Electron production supplies MiniMax live. */
+  provider?: DesktopModelProviderOptions;
 }
 
 /**
@@ -62,6 +71,9 @@ export interface LocalGuiHostResourceOptions {
 export async function createLocalGuiHostResources(
   options: LocalGuiHostResourceOptions,
 ): Promise<LocalGuiHostResources> {
+  const provider = await DesktopModelProvider.create(
+    options.provider ?? { mode: "offline_fake" },
+  );
   const grantStore = await ProjectGrantStore.create(
     options.storageDirectory,
   );
@@ -158,6 +170,29 @@ export async function createLocalGuiHostResources(
       checkpointReplayCatalog: replayCatalog,
       contextResumeCore: contextCore,
       ...(localExportHost ? { localExportHost } : {}),
+      providerStatus: () => provider.status(),
+      sessionFactory: (canonicalWorkspace, sessionOptions) => {
+        try {
+          return {
+            session: new AgentSession(
+              provider.createAgent(
+                canonicalWorkspace,
+                sessionOptions.readOnlyTools,
+              ),
+              sessionOptions,
+            ),
+            providerMode: provider.status().mode,
+          };
+        } catch (error) {
+          if (error instanceof DesktopLiveProviderUnavailableError) {
+            throw new GuiHostError(
+              "LIVE_PROVIDER_UNAVAILABLE",
+              "MiniMax configuration is unavailable or invalid. Check the Host-side .env file.",
+            );
+          }
+          throw error;
+        }
+      },
     });
     const inspector = new LocalWorkspaceInspector(grantStore);
     let closePromise: Promise<void> | undefined;

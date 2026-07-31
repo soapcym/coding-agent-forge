@@ -66,6 +66,7 @@ export interface CoreProjectState extends GuiProjectSnapshot {
 export interface CoreGuiState {
   projects: CoreProjectState[];
   selectedProjectId?: string;
+  provider?: GuiSnapshot["provider"];
   connection: GuiConnectionState;
   hostError?: string;
 }
@@ -85,6 +86,7 @@ export function createCoreGuiState(snapshot: GuiSnapshot): CoreGuiState {
     ...(snapshot.selectedProjectId
       ? { selectedProjectId: snapshot.selectedProjectId }
       : {}),
+    ...(snapshot.provider ? { provider: structuredClone(snapshot.provider) } : {}),
     connection: "connected",
   };
 }
@@ -128,6 +130,9 @@ export function mergeCoreSnapshot(
     ...(snapshot.selectedProjectId
       ? { selectedProjectId: snapshot.selectedProjectId }
       : { selectedProjectId: undefined }),
+    ...(snapshot.provider
+      ? { provider: structuredClone(snapshot.provider) }
+      : { provider: undefined }),
     connection: "connected",
     hostError: undefined,
   };

@@ -39,6 +39,7 @@ const IGNORED_SEARCH_DIRECTORIES = new Set([
   "coverage",
   "dist",
 ]);
+const SENSITIVE_ENV_FILE_PATTERN = /^\.env(?:\.|$)/iu;
 
 interface WorkspacePath {
   workspaceRoot: string;
@@ -119,6 +120,7 @@ export const listFilesTool: Tool = {
 
   async execute(input, context) {
     const parsed = parseListFilesInput(input);
+    assertNotSensitiveEnvironmentPath(parsed.path);
     const target = await resolveWorkspacePath(context.cwd, parsed.path);
     const targetStat = await safeWorkspaceStat(
       target.workspaceRoot,
@@ -159,6 +161,9 @@ export const listFilesTool: Tool = {
 
           visitedEntries += 1;
           const absoluteEntry = resolve(directory, entry.name);
+          if (isSensitiveEnvironmentName(entry.name)) {
+            continue;
+          }
           entries.push({
             path: toWorkspacePath(target.workspaceRoot, absoluteEntry),
             type: entry.isFile()
@@ -230,7 +235,9 @@ export const readFileTool: Tool = {
 
   async execute(input, context) {
     const parsed = parseReadFileInput(input);
+    assertNotSensitiveEnvironmentPath(parsed.path);
     const target = await resolveWorkspacePath(context.cwd, parsed.path);
+    assertNotSensitiveEnvironmentPath(target.displayPath);
     const targetStat = await safeWorkspaceStat(
       target.workspaceRoot,
       target.absolutePath,
@@ -327,7 +334,9 @@ export const searchCodeTool: Tool = {
 
   async execute(input, context) {
     const parsed = parseSearchTextInput(input);
+    assertNotSensitiveEnvironmentPath(parsed.path);
     const target = await resolveWorkspacePath(context.cwd, parsed.path);
+    assertNotSensitiveEnvironmentPath(target.displayPath);
     const targetStat = await safeWorkspaceStat(
       target.workspaceRoot,
       target.absolutePath,
@@ -564,6 +573,9 @@ async function collectSearchFiles(
         visitedEntries += 1;
 
         const absoluteEntry = resolve(directory, entry.name);
+        if (isSensitiveEnvironmentName(entry.name)) {
+          continue;
+        }
         if (
           entry.isDirectory() &&
           !IGNORED_SEARCH_DIRECTORIES.has(entry.name)
@@ -585,6 +597,19 @@ async function collectSearchFiles(
 
   files.sort((left, right) => left.localeCompare(right));
   return { files, truncated, visitedEntries };
+}
+
+function isSensitiveEnvironmentName(name: string): boolean {
+  return SENSITIVE_ENV_FILE_PATTERN.test(name);
+}
+
+function assertNotSensitiveEnvironmentPath(displayPath: string): void {
+  if (displayPath.split(/[\\/]/u).some(isSensitiveEnvironmentName)) {
+    throw new ToolExecutionError(
+      "PROTECTED_PATH",
+      "Environment configuration files are protected from workspace tools.",
+    );
+  }
 }
 
 function parseListFilesInput(input: unknown): ListFilesInput {
