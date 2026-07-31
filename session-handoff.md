@@ -1,5 +1,34 @@
 # Session Handoff
 
+## Context/Resume Product Wiring — 2026-07-31
+
+- Verified isolated branch `codex/context-resume-product-wiring` starts from
+  local main `7b7bab1` and contains `54f8571`, `e6f29c7`, `ade2f5e`, and
+  `5b909c8`. It is the complete serial Context/Resume Host/browser/TUI/HTTP/
+  Electron product-wiring Action; secure export desktop wiring remains next.
+- Authority remains in the existing schema-v1 Core. The default Host shares
+  one private checkpoint store with a non-owning replay view, owns settings in
+  another fixed child, attaches Sessions before use, captures configured
+  terminal checkpoints, and captures active crash boundaries on shutdown.
+- Recovery UI transports only exact opaque bindings and a fresh instruction.
+  Core revalidates current workspace/grant, creates a fresh run and approval
+  manager, forbids reusable session grants, restores no provider/tool/approval/
+  grant state, and consumes each attempt with a successor checkpoint. Recovered
+  events use the existing safe event stream.
+- Browser settings use exact schema/revision CAS. Resume and delete each require
+  separate confirmation; ordinary saved-session delete targets are rebuilt
+  from the current explicitly loaded read-only replay metadata. Display
+  preferences remain renderer-memory-only and independent.
+- Verification: focused 9 / 78; full `./init.sh` 49 / 537 plus FakeModel demo;
+  independent typecheck + 14 / 126; GUI/Electron builds and diff/JSON/capability
+  checks. Real temp-copy-only ad-hoc-signed Electron smoke passed with five
+  fixed methods, safe Context projections, FakeModel terminal and prior
+  renderer isolation/CSP/navigation gates. Review found no P0/P1/P2/P3.
+- Preserve remaining boundaries: do not wire the live MiniMax TUI implicitly,
+  restore old approvals/grants/provider state/tool calls, expose paths or
+  checkpoint JSON, or turn replay into authority. No remote operation or
+  distribution signing/publish/update was performed.
+
 ## GUI G6 Disposable-Signed Runtime Verification — 2026-07-31
 
 - Branch `codex/gui-g6-electron-runtime-adhoc-verification` starts from local

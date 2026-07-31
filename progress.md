@@ -1,5 +1,46 @@
 # Session Progress Log
 
+## Context/Resume Product Wiring — 2026-07-31
+
+- From local main `7b7bab1`, isolated branch
+  `codex/context-resume-product-wiring` completed four reviewable slices:
+  `54f8571` Host-owned checkpoint lifecycle, `e6f29c7` strict HTTP/Electron/TUI
+  projections, `ade2f5e` explicit browser settings/resume/delete controls, and
+  `5b909c8` reproducible assets/roadmap evidence.
+- Default Host composition opens one fixed private checkpoint store shared by
+  `ContextResumeCore` and a non-owning read-only replay catalog, plus one fixed
+  private shared-settings child. Renderer requests cannot choose or receive
+  those paths. Sessions attach before exposure; normal terminal capture follows
+  Core settings; shutdown records active crash boundaries before abort.
+- Cross-process resume remains Core-owned. Exact project/grant/session/
+  checkpoint/digest/candidate/source-run binding, current grant checks, a new
+  run, fresh approval, `allowSessionGrants: false`, and mandatory successor
+  capture are preserved. A trusted object-only hook projects the same recovered
+  Session/controller/approval manager through the existing safe GUI event
+  stream; no renderer-created Session or restored provider/tool/approval/grant
+  state exists.
+- Browser controls require explicit metadata load, fresh instruction and a
+  second confirmation. Saved-session deletion reconstructs the selected opaque
+  session only from the current read-only replay catalog, confirms separately,
+  and does not clear renderer-only display preferences. Strict decoders reject
+  extra fields, stale bindings, old run IDs, paths and authority flags.
+- Loopback `/api/context-resume` reuses exact Host/Origin/JSON/HttpOnly
+  capability/body gates. Electron adds one bounded sender-bound fifth invoke
+  route; TUI uses the same Core schema and requires candidate selection plus
+  the exact `RESUME` token. The live MiniMax host remains untouched.
+- Node 20.19.5 gates passed: focused 9 files / 78 tests; full `./init.sh`
+  typecheck, 49 files / 537 deterministic offline tests and FakeModel demo;
+  independent cross-boundary typecheck plus 14 files / 126 tests; GUI and
+  Electron-foundation builds; JSON/diff/capability scans.
+- Real disposable package E2E passed after ad-hoc signing only the temp copy:
+  Electron `43.2.0`, Chromium `150.0.7871.129`, five bridge methods,
+  Context settings/candidate projections, FakeModel terminal, renderer
+  `process`/`require` undefined, network CSP none and navigation denied.
+  No P0/P1/P2/P3 remained in the read-only safety pass.
+- No external network, live provider, distribution signing/notarization,
+  installer publish/update, fetch, push or remote mutation occurred. Secure
+  local export desktop wiring remains the next serial Action.
+
 ## GUI G6 Disposable-Signed Runtime Verification — 2026-07-31
 
 - From local main `92c46e3`, isolated branch
