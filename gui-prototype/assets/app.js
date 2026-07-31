@@ -39,7 +39,9 @@ function render(focusKey) {
     root?.removeAttribute("aria-busy");
     if (focusKey !== undefined) {
         const target = Array.from(root?.querySelectorAll("[data-focus-key]") ?? []).find((element) => element.dataset.focusKey === focusKey);
-        target?.focus();
+        if (target && target !== target.ownerDocument.activeElement) {
+            target.focus();
+        }
     }
 }
 function selectedLocalExportState() {
