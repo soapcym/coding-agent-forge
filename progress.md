@@ -1,5 +1,41 @@
 # Session Progress Log
 
+## Electron Production Bootstrap Repair — 2026-07-31
+
+- Isolated branch `codex/electron-production-bootstrap-fix` from local main
+  `8f94e54` fixes the packaged production entry without changing Core, Host,
+  IPC, preload, renderer, provider, or filesystem authority. Commits are
+  `9cf1b27` (design/plan), `7bbe165` (bootstrap and production-entry
+  regression), and `743bf9c` (fail-closed disposable cleanup).
+- Root cause was top-level `await startStudyAiElectronDesktop(...)` in the ESM
+  production entry. Startup awaited `app.whenReady()` while Electron was still
+  evaluating that entry, leaving a live headless main process with no
+  BrowserWindow or Renderer Helper. The minimal fix schedules the existing
+  async desktop bootstrap without awaiting module evaluation and handles
+  rejection with fixed safe stderr plus `app.exit(1)`.
+- RED evidence used the actual compiled production entry, not the separate
+  smoke wrapper: the base revision observed the main PID but timed out with no
+  Renderer Helper. GREEN observes both exact disposable main and Renderer
+  Helper processes. The separate real Electron FakeModel E2E still reaches a
+  terminal run through all six fixed preload methods with renderer Node and
+  network authority absent.
+- Independent safety review found and then verified fixes for two cleanup
+  fail-open edges: signal acceptance was not proof of exit, and per-PID `ps`
+  failures were initially treated as process disappearance. The runner now
+  performs bounded TERM/KILL polling to exact-path zero, reports survivors,
+  suppresses only ESRCH/status-1 disappearance, and attempts temp-root removal
+  even when process cleanup fails. Final review found no remaining P0-P3.
+- Final Node 20.19.5 evidence passed the 15-file / 142-test cross-boundary
+  target, full `./init.sh` typecheck plus 51 files / 546 deterministic tests and
+  FakeModel demo, the actual production-entry gate, and the separate six-method
+  real Electron FakeModel E2E. Both disposable-process and temp-root scans were
+  empty after launch.
+- This branch is ready only for the integration coordinator's separate review.
+  No existing delivered app was modified, and no replacement stable package
+  may be produced until this source fix is integrated. No fetch, push, remote
+  change, live provider, distribution signing, notarization, publish, or
+  auto-update occurred.
+
 ## Secure Local Export Desktop Wiring — 2026-07-31
 
 - From local main `1f097b5`, isolated branch
