@@ -57,6 +57,7 @@ export {
 } from "./session/agent-session.js";
 export type {
   AgentSessionOptions,
+  AgentSessionRestoredContext,
   AgentSessionSnapshot,
   AgentSessionStatus,
   ContextBoundaryRecord,
@@ -249,6 +250,40 @@ export {
   FileSessionCheckpointStore,
   FileSessionCheckpointStoreError,
 } from "./persistence/file-session-checkpoint-store.js";
+export {
+  CONTEXT_RESUME_CORE_LIMITS,
+  CONTEXT_RESUME_CORE_SCHEMA_VERSION,
+  ContextResumeCore,
+  decodeContextResumeCoreCommand,
+} from "./context-resume/context-resume-core.js";
+export type {
+  ContextResumeAgentFactoryInput,
+  ContextResumeCheckpointStore,
+  ContextResumeCoreCommand,
+  ContextResumeCoreOptions,
+  ContextResumeCoreResponse,
+  ContextResumeCoreResponseData,
+  FreshApprovalSession,
+  RecoveryCandidateProjection,
+} from "./context-resume/context-resume-core.js";
+export {
+  FileSharedSettingsStore,
+  SHARED_SETTINGS_LIMITS,
+  SHARED_SETTINGS_SCHEMA_VERSION,
+  SharedSettingsStoreError,
+  decodeSharedAgentSettings,
+  defaultSharedAgentSettings,
+  validateSharedAgentSettingsPatch,
+} from "./context-resume/shared-settings.js";
+export type {
+  FileSharedSettingsStoreOptions,
+  SharedAgentSettings,
+  SharedAgentSettingsPatch,
+  SharedSettingsFaultInjector,
+  SharedSettingsLoadIssue,
+  SharedSettingsSnapshot,
+  SharedSettingsStoreErrorCode,
+} from "./context-resume/shared-settings.js";
 export type {
   FileSessionCheckpointStoreErrorCode,
   FileSessionCheckpointStoreOptions,
