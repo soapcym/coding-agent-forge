@@ -39,6 +39,7 @@ try {
     join(buildDirectory, "gui-approval"),
     join(buildDirectory, "gui-preferences"),
     join(buildDirectory, "gui-context"),
+    join(buildDirectory, "gui-export"),
     join(buildDirectory, "gui-replay"),
     join(buildDirectory, "approval"),
   ]) {
@@ -55,6 +56,7 @@ try {
         .replaceAll("../gui-prototype/", "./")
         .replaceAll("../gui-preferences/", "./")
         .replaceAll("../gui-context/", "./")
+        .replaceAll("../gui-export/", "./")
         .replaceAll("../gui-replay/", "./")
         .replaceAll("../approval/", "./");
       writeFileSync(join(assetDirectory, outputName), compiled, "utf8");
@@ -74,6 +76,7 @@ const sourceFiles = [
   ...sourcePaths(join(root, "src", "gui-approval")),
   ...sourcePaths(join(root, "src", "gui-preferences")),
   ...sourcePaths(join(root, "src", "gui-context")),
+  ...sourcePaths(join(root, "src", "gui-export")),
   ...browserReplaySourceFiles,
   join(root, "src", "approval", "approval-contract.ts"),
 ];

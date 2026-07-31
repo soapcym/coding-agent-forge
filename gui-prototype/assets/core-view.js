@@ -1,7 +1,7 @@
 import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
 import { renderGuiCheckpointReplayBrowserPanel } from "./replay-browser-view.js";
 import { renderGuiContextResumePanel } from "./context-resume-browser-view.js";
-import { renderGuiLocalExportPanel } from "../gui-export/local-export-browser-view.js";
+import { renderGuiLocalExportPanel } from "./local-export-browser-view.js";
 import { defaultGuiDisplayPreferences, projectGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {

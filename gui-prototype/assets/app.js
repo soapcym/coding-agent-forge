@@ -10,8 +10,8 @@ import { GuiCheckpointReplayTransportError, HttpGuiCheckpointReplayTransport, } 
 import { applyGuiDisplayPreferenceChange, defaultGuiDisplayPreferences, resetGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 import { applyGuiContextResumeCompleted, applyGuiContextResumeLoad, applyGuiContextResumeSettings, applyGuiContextSessionDeleted, beginGuiContextResumeOperation, bindGuiContextResumeBrowserState, failGuiContextResumeOperation, isGuiContextResumeBusy, selectGuiRecoveryCandidate, selectedGuiRecoveryCandidate, updateGuiRecoveryInstruction, } from "./context-resume-browser-state.js";
 import { GuiContextResumeTransportError, HttpGuiContextResumeTransport, } from "./context-resume-transport.js";
-import { applyGuiLocalExportProjection, beginGuiLocalExportOperation, bindGuiLocalExportBrowserState, failGuiLocalExportOperation, isGuiLocalExportBusy, resetGuiLocalExport, setGuiLocalExportFormat, setGuiLocalExportSensitiveConfirmation, } from "../gui-export/local-export-browser-state.js";
-import { GuiLocalExportTransportError, HttpGuiLocalExportTransport, } from "../gui-export/local-export-transport.js";
+import { applyGuiLocalExportProjection, beginGuiLocalExportOperation, bindGuiLocalExportBrowserState, failGuiLocalExportOperation, isGuiLocalExportBusy, resetGuiLocalExport, setGuiLocalExportFormat, setGuiLocalExportSensitiveConfirmation, } from "./local-export-browser-state.js";
+import { GuiLocalExportTransportError, HttpGuiLocalExportTransport, } from "./local-export-transport.js";
 const root = document.querySelector("#app");
 if (root === null) {
     throw new Error("Missing GUI prototype root.");

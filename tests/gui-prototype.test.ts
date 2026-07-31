@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 import {
@@ -301,6 +301,7 @@ describe("G1A GUI fixture renderer", () => {
       join(sourceRoot, "gui-prototype"),
       join(sourceRoot, "gui-approval"),
       join(sourceRoot, "gui-context"),
+      join(sourceRoot, "gui-export"),
       join(sourceRoot, "gui-preferences"),
     ];
     const sourcePaths = [
@@ -361,6 +362,24 @@ describe("G1A GUI fixture renderer", () => {
         manifest.outputs?.[name],
         `${name} does not match the recorded build output`,
       ).toBe(actualHash);
+    }
+  });
+
+  it("keeps every relative browser-module import inside the committed asset bundle", () => {
+    const assetDirectory = join(process.cwd(), "gui-prototype", "assets");
+    for (const name of readdirSync(assetDirectory).filter((entry) =>
+      entry.endsWith(".js"),
+    )) {
+      const source = readFileSync(join(assetDirectory, name), "utf8");
+      for (const specifier of source.matchAll(
+        /from\s+["'](\.[^"']+)["']/gu,
+      )) {
+        const resolved = join(assetDirectory, specifier[1]!);
+        expect(
+          existsSync(resolved),
+          `${name} imports missing browser asset ${specifier[1]}`,
+        ).toBe(true);
+      }
     }
   });
 
