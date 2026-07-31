@@ -1,5 +1,31 @@
 # Session Handoff
 
+## Secure Local Export Desktop Wiring — 2026-07-31
+
+- Verified isolated branch `codex/gui-secure-local-export-desktop-wiring`
+  starts from local main `1f097b5`; implementation commits are `7a7e9f3` and
+  `faed46a`.
+- The strict product route exports only the exact current terminal run from
+  Host-owned records/events. Prepare/confirm preserve fresh one-shot exact
+  project/grant/session/run/digest binding, current grant/run revalidation,
+  expiry, explicit overwrite and atomic mode-0600 write. Sensitive-content
+  confirmation is mandatory for approve.
+- Electron native save selection stays main/Host-only and observes close via
+  `AbortSignal`. The sixth fixed sender-bound IPC response is capped at
+  128 KiB; renderer receives no path, content, grant, file name, document,
+  filesystem/download/shell primitive or generic channel.
+- Verification passed: focused 5 / 36; full `./init.sh` 51 / 544 plus FakeModel
+  demo; independent typecheck + 14 / 106; GUI/Electron builds,
+  diff/JSON/capability and harness 100/100. Real disposable ad-hoc-signed
+  Electron package smoke passed with six fixed methods and secure atomic
+  export; review found no P0/P1/P2/P3.
+- Before local-main integration, rerun diff/JSON hygiene and preserve the
+  intentional untracked `ACTIONS_0_TO_8_ROADMAP.md` byte-for-byte. After
+  integration, local-only G1-G6/Context/Resume/export work is complete.
+  Distribution signing/notarization/installer publishing/auto-update,
+  other-platform certification, live providers and remote operations remain
+  unauthorized. Natural-language redaction and pathname-TOCTOU limits remain.
+
 ## Context/Resume Product Wiring — 2026-07-31
 
 - Verified isolated branch `codex/context-resume-product-wiring` starts from

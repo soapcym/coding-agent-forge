@@ -810,7 +810,12 @@ same-directory temporary file plus fsync and atomic no-clobber/new or
 rename/approved-replacement commit. Renderer-safe audit projections contain no
 path or content.
 
-This source foundation is intentionally not wired into the renderer, browser
-transport, preload, Electron runtime, or default Host composition. Native save
-dialog wiring and desktop E2E remain a later reviewed integration. See
+Desktop product wiring now derives exports only from the exact current
+terminal Host-owned run, adapts Electron's native save dialog behind an
+abortable path-private boundary, and exposes one strict sender-bound IPC
+prepare/confirm projection. Renderer UX chooses only the fixed format and
+requires an explicit sensitive-content warning checkbox; existing files use a
+separate overwrite action. The real disposable Electron package smoke verifies
+the sixth fixed bridge route and an atomic mode-0600 write without returning
+the path or content to renderer. See
 [`src/export/README.md`](src/export/README.md).

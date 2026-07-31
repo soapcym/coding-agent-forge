@@ -564,7 +564,8 @@ tool/trajectory inspector、写后 Core invalidation 事件仍属后续阶段
 
 ## G5：Persistence、Replay 与 Settings
 
-**状态：** 完整 G5 仍等待 secure local export 桌面接线；独立 Context/Resume checkpoint 数据契约预研
+**状态：** G5 的 Context/Resume、Replay、Settings 与 secure local export
+桌面接线均已完成；独立 Context/Resume checkpoint 数据契约预研
 已于 2026-07-30 完成，Host-owned file-backed checkpoint store 里程碑已于
 2026-07-31 完成并通过当前 G4/QA `main` 上的隔离集成验证；fixture/source-only
 只读 replay presentation 与 renderer-only display preference contract 同日
@@ -576,8 +577,9 @@ display preference browser wiring 也已完成；default local Host runtime 现�
 也已完成。共享 schema-v1 Context/Resume Core foundation 于 2026-07-31
 完成，覆盖 trusted Session checkpoint capture、shared settings、Core delete
 与 fresh-run executable recovery。其 local Host、browser、TUI、HTTP 与
-Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍未接入。
-剩余 secure export 桌面接线与 G7 边界见下文。
+Electron 第五路 IPC 产品接线已于 2026-07-31 完成；secure local export
+随后以第六路专用 IPC、原生 save picker 与显式敏感内容确认完成。live
+provider 仍未接入，G7 的发布授权边界见下文。
 
 **目标：** 为 GUI 提供可恢复的本地窗口/session 体验、只读 replay 和分层设置，同时保持 Core 为任务事实与敏感配置的唯一权威。
 
@@ -903,10 +905,27 @@ Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍�
 - 独立只读安全复核最终无 P0/P1/P2/P3；Node 20.19.5 focused 2 files / 16、
   `./init.sh` 43 files / 507 tests + FakeModel demo、GUI/Electron-foundation
   source-only builds 与 renderer/IPC/runtime zero-diff gates 通过。
-- 这仍不是 production desktop export：pattern redaction 不能证明所有自然语言
-  secret，Node pathname API 保留 hostile same-account final-syscall TOCTOU；
-  native picker 必须 honor AbortSignal，sender-bound desktop wiring/UX/E2E
-  仍需未来独立 review。
+- Pattern redaction 仍不能证明所有自然语言 secret，Node pathname API 仍保留
+  hostile same-account final-syscall TOCTOU；桌面接线不能消除这两个边界。
+
+### Secure local export desktop wiring（2026-07-31）
+
+- Host 只从 exact current terminal run record 与该 run 的 bounded user/
+  assistant events 构建 schema-v1 document；renderer 不能提供正文、path、
+  template、checkpoint、tool/provider/approval/grant 或任意 metadata。
+- Electron main 的 native save adapter 只把绝对路径交给
+  `LocalSecureExportHost`，并用 `AbortSignal` 与 dialog 结果竞速；第六个 fixed
+  sender-bound IPC route 限制响应为 128 KiB，只返回 opaque binding/digest、
+  redaction/count、destination state、expiry 与 status。
+- Renderer 只能选 Markdown/JSON；prepare 后显示脱敏计数与 destination state，
+  必须勾选“自然语言敏感信息无法完全证明已移除”才可确认。existing file 使用
+  明确的覆盖按钮；path/content/grant/file name 不进入 renderer。
+- Fresh five-minute one-shot binding、current grant/run revalidation、显式
+  overwrite、0600 temp、fsync 与 atomic commit 均复用 foundation。
+- Full `./init.sh` 通过 51 files / 544 deterministic tests + FakeModel demo；
+  independent cross-boundary 14 / 106、GUI/Electron build、diff/JSON/capability
+  与 harness 100/100 通过。真实 disposable ad-hoc-signed Electron 43.2.0 /
+  Chromium 150 package E2E 通过六路 bridge 与 Host atomic 0600 export。
 
 ### 前置依赖
 
@@ -945,7 +964,7 @@ Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍�
 - [x] resume 必须确认、重新授权并创建新 run；GUI/TUI/HTTP/IPC 已复用同一 Core 合约接入。
 - [x] renderer 存储和 IPC 中不存在 key 或 provider secret。
 - [x] shared Core settings 损坏/迁移失败时回退安全默认值，不启用额外权限；GUI 设置页已接入 exact schema/CAS。
-- [ ] 导出数据有界、可审查，并明确可能包含敏感任务文本。
+- [x] 导出数据有界、可审查，并明确可能包含敏感任务文本。
 
 ### 建议测试
 
@@ -967,7 +986,8 @@ Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍�
 
 ## G6：Electron Desktop Packaging
 
-**状态：** 最小安全 foundation 与 macOS arm64 本地 runtime/package smoke 已完成；
+**状态：** 最小安全 foundation、Context/Resume 与 secure export 六路 IPC、
+macOS arm64 本地 runtime/package smoke 已完成；
 分发签名、公证、安装器发布与其他平台认证仍未授权
 
 **目标：** 在 Web 原型和 Core contract 稳定后，将 GUI 封装为最小权限的 Electron 桌面应用，而不改变 Agent Core 业务行为。
@@ -1060,9 +1080,12 @@ Electron 第五路 IPC 产品接线已于 2026-07-31 完成；live provider 仍�
 - Context/Resume product wiring 后的 real package E2E 已再次通过：bridge 扩展为
   五个固定 method，并额外验证 Core settings/candidate 安全投影；原四路安全
   断言、FakeModel terminal、renderer isolation、CSP 与 navigation deny 全部保留。
+- Secure local export desktop wiring 后的 real package E2E 再次通过：bridge
+  扩展为六个固定 method，renderer 通过 strict prepare/confirm 触发 Host-owned
+  atomic mode-0600 write，但投影不包含 path/content/grant；所有既有隔离、CSP、
+  navigation 与 FakeModel 断言继续通过。
 - 该证据不是分发签名或发布候选：notarization、installer、auto-update、
-  publish、其他平台 smoke 与 live provider 仍未授权。Context/Resume 产品接线
-  已完成；export foundation 的桌面产品接线仍是后续独立审查 Action。
+  publish、其他平台 smoke 与 live provider 仍未授权。
 
 ---
 

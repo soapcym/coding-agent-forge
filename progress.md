@@ -1,5 +1,38 @@
 # Session Progress Log
 
+## Secure Local Export Desktop Wiring — 2026-07-31
+
+- From local main `1f097b5`, isolated branch
+  `codex/gui-secure-local-export-desktop-wiring` completed `7a7e9f3`
+  (Host-owned terminal export/native picker) and `faed46a` (strict renderer,
+  HTTP/IPC, UX and real Electron E2E).
+- Export input is derived only from the exact current terminal run record and
+  bounded user/assistant event text. Renderer cannot supply a path, document,
+  content, template, checkpoint, tool/provider/approval/grant value, or generic
+  metadata; stale/nonterminal/noncurrent run bindings fail closed.
+- Electron owns the native save picker and privately passes its absolute result
+  to `LocalSecureExportHost`; the adapter honors Host close/cancel via
+  `AbortSignal`. The sixth fixed sender-bound route has a 128-KiB response cap
+  and returns only opaque digest/count/destination/expiry/status projection.
+- Renderer chooses Markdown/JSON, sees no path/content/grant/file name, and
+  must explicitly acknowledge the natural-language sensitivity limit before
+  approve. Existing destinations additionally require the explicit overwrite
+  action. The foundation's five-minute one-shot exact confirmation, current
+  grant/run checks, 0600 temporary file, fsync and atomic commit remain intact.
+- Node 20.19.5 focused export/Electron gate passed 5 files / 36 tests; full
+  `./init.sh` passed typecheck, 51 files / 544 deterministic tests and
+  FakeModel demo; independent cross-boundary typecheck + 14 files / 106 tests,
+  GUI/Electron build, diff/JSON/capability scans and harness 100/100 passed.
+- Real disposable local package E2E passed after ad-hoc signing only the temp
+  copy: Electron `43.2.0`, Chromium `150.0.7871.129`, six bridge methods,
+  FakeModel terminal, renderer `process`/`require` undefined, network CSP none,
+  navigation denied and Host atomic mode-0600 export with no path/content in
+  renderer. No P0/P1/P2/P3 remained.
+- Pattern redaction cannot prove every natural-language secret, and portable
+  Node pathname APIs retain the documented hostile same-account final-syscall
+  TOCTOU limit. No distribution signing/notarization/installer publish/update,
+  external network, live provider, fetch, push or remote mutation occurred.
+
 ## Context/Resume Product Wiring — 2026-07-31
 
 - From local main `7b7bab1`, isolated branch
