@@ -24,6 +24,7 @@
     "experiment:live:plan": "tsx src/evaluation/live-edit-protocol-plan.ts",
     "build:tui-release": "tsc -p tsconfig.release.json && node dist/evaluation/tui-release-package.js",
     "tui:live": "tsx src/cli/live-main.ts",
+    "tui:deepseek": "tsx src/cli/deepseek-live-main.ts",
     "probe:live": "node --env-file-if-exists=.env --import tsx src/live-probe.ts",
     "demo:live": "node --env-file-if-exists=.env --import tsx src/live-demo.ts"
   },

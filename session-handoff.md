@@ -1,5 +1,34 @@
 # Session Handoff
 
+## DeepSeek Responses Action 18 Handoff — 2026-08-01
+
+- Current worktree is detached at base `a15c528`; Action 18 changes are
+  intentionally uncommitted. Do not submit, push, or merge without separate
+  authorization.
+- Primary implementation is
+  `src/models/deepseek-responses-model.ts`; Host config is isolated in
+  `src/config/deepseek-responses-config.ts` and
+  `src/config/deepseek-responses-env-file.ts`; the explicit entry is
+  `npm run tui:deepseek` via `src/cli/deepseek-live-host.ts`.
+- Preserve the core boundary: no AgentLoop/Approval/ToolRegistry/cancellation
+  rewrite and no raw Responses reasoning/function item in providerState,
+  Session snapshot, checkpoint, renderer, trajectory, or log. The provider raw
+  continuation cache is bounded and process-local to the adapter.
+- Keep the request stateless and function-only. Do not add
+  `previous_response_id`, `store`, server `web_search`, or provider-owned tool
+  execution. Tool ordering/concurrency/approval remains ToolRegistry-owned.
+- Host must keep the fixed endpoint/model allowlist and exact fresh
+  `DEEPSEEK LIVE` confirmation before `.env.deepseek` is read. Missing/invalid
+  live config fails closed; never silently replace a requested live session
+  with FakeModel.
+- Verified offline under Node 20.19.5: focused 8 files / 65 tests; final
+  `./init.sh` typecheck plus 55 files / 576 tests and FakeModel demo. No real
+  DeepSeek request/key/account/balance/cost was used or verified.
+- Remaining product boundary: this Action adds a TUI live Host, not an Electron
+  Desktop provider mode or renderer selector. Any live smoke, Desktop wiring,
+  streaming Responses, retry policy, server search, or persistent continuation
+  is a separately authorized Action.
+
 ## Electron Production Bootstrap Repair — 2026-07-31
 
 - Review branch `codex/electron-production-bootstrap-fix` starts at local main
