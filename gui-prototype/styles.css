@@ -25,10 +25,13 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 15% 0%, #f9fbf7 0, transparent 36rem),
-    #eef1ed;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+#app {
+  min-height: 100vh;
 }
 
 button,
@@ -53,15 +56,17 @@ textarea:focus-visible {
 
 .app-shell {
   display: grid;
-  grid-template-columns: minmax(210px, 260px) minmax(0, 1fr) minmax(300px, 390px);
-  width: min(1540px, 100%);
-  min-height: calc(100vh - 48px);
-  margin: 0 auto;
+  grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(300px, 390px);
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  margin: 0;
   overflow: hidden;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .app-shell[data-gui-font-scale="small"] {
@@ -73,11 +78,11 @@ textarea:focus-visible {
 }
 
 .app-shell[data-gui-panel-layout="focus_chat"] {
-  grid-template-columns: minmax(180px, 220px) minmax(520px, 1fr) minmax(250px, 310px);
+  grid-template-columns: minmax(230px, 280px) minmax(520px, 1fr) minmax(250px, 310px);
 }
 
 .app-shell[data-gui-panel-layout="focus_inspector"] {
-  grid-template-columns: minmax(175px, 210px) minmax(320px, 0.72fr) minmax(390px, 1.28fr);
+  grid-template-columns: minmax(230px, 280px) minmax(320px, 0.72fr) minmax(390px, 1.28fr);
 }
 
 .app-shell[data-gui-theme="dark"] {
@@ -793,7 +798,9 @@ h3 {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-height: calc(100vh - 48px);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .chat-header {
@@ -868,7 +875,7 @@ h3 {
 
 .timeline-scroll {
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: 0;
   padding: 20px 26px;
   overflow-y: auto;
 }
@@ -1070,6 +1077,7 @@ h3 {
 }
 
 .composer-wrap {
+  flex: 0 0 auto;
   padding: 0 26px 24px;
 }
 

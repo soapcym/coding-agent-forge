@@ -40,7 +40,7 @@ const snapshot: GuiSnapshot = {
 };
 
 describe("Electron desktop GUI layout round 1", () => {
-  it("keeps project and session management in the left sidebar", () => {
+  it("keeps the center free of process-local session management", () => {
     const html = serializeGuiViewForTest(
       buildCoreGuiView(createCoreGuiState(snapshot)),
     );
@@ -55,16 +55,13 @@ describe("Electron desktop GUI layout round 1", () => {
       "</header>",
     );
 
-    expect(sidebar).toContain('class="project-sessions"');
-    expect(sidebar).toContain('class="session-list"');
-    expect(sidebar).toContain('data-action="select-session"');
-    expect(sidebar).toContain('data-action="request-new-session"');
-    expect(sidebar).toContain('data-action="request-reset-session"');
-    expect(sidebar).toContain("会话 1");
-    expect(sidebar).toContain("会话 2");
-    expect(chatHeader).toContain("会话 1");
-    expect(chatHeader).not.toContain("request-new-session");
-    expect(chatHeader).not.toContain("request-reset-session");
+    expect(sidebar).not.toContain('class="session-list"');
+    expect(sidebar).not.toContain('data-action="select-session"');
+    expect(sidebar).not.toContain('data-action="request-new-session"');
+    expect(sidebar).not.toContain('data-action="request-reset-session"');
+    expect(chatHeader).toContain("选择 Thread");
+    expect(chatHeader).not.toContain('data-action="thread-create"');
+    expect(chatHeader).not.toContain('data-action="thread-open"');
     expect(html).not.toContain('class="session-strip"');
   });
 
