@@ -13,6 +13,10 @@ const storageDirectory = join(homedir(), ".studyai", "gui-host");
 const resources = await createLocalGuiHostResources({
   storageDirectory,
   directoryPicker: new MacOsDirectoryPicker(),
+  provider: {
+    mode: "deepseek_live",
+    envFilePath: join(repositoryRoot, ".env"),
+  },
 });
 let server: LocalGuiHttpServer;
 try {
@@ -34,10 +38,10 @@ try {
 }
 
 process.stdout.write(
-  `Local FakeModel GUI Host listening on ${server.origin}\n`,
+  `Local DeepSeek V4 Flash GUI Host listening on ${server.origin}\n`,
 );
 process.stdout.write(
-  "Live providers are disabled. Open the URL locally and press Ctrl+C to stop.\n",
+  "Provider requests begin only after a task is submitted. Open the URL locally and press Ctrl+C to stop.\n",
 );
 
 let shutdownPromise: Promise<void> | undefined;

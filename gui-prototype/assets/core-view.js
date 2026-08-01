@@ -23,6 +23,19 @@ const streamLabels = {
     partial: "部分历史",
     disconnected: "Core 已断开",
 };
+function isLiveProviderMode(mode) {
+    return mode === "deepseek_live" || mode === "minimax_live";
+}
+function providerModeLabel(mode) {
+    if (mode === "deepseek_live")
+        return "DeepSeek V4 Flash live";
+    if (mode === "minimax_live")
+        return "MiniMax live";
+    return "Offline FakeModel";
+}
+function providerServiceLabel(mode) {
+    return mode === "deepseek_live" ? "DeepSeek" : "MiniMax";
+}
 export function buildCoreGuiView(state, approvals, replay, displayPreferences, contextResume, localExport) {
     const selected = selectedCoreProject(state);
     const preferences = displayPreferences ?? defaultGuiDisplayPreferences();
@@ -313,11 +326,11 @@ function projectsPanel(state, displayPreferences) {
             node("p", {
                 attrs: { class: "host-boundary" },
                 text: state.connection === "connected"
-                    ? state.provider?.mode === "minimax_live"
-                        ? state.provider.configuration === "ready"
-                            ? "MiniMax live 为新会话默认模型；凭据仅在 Host 内存中。"
-                            : "MiniMax live 配置不可用；新会话将被安全阻止，不会回退到 FakeModel。"
-                        : "Offline FakeModel Host · 不读取 MiniMax 凭据或发起模型网络请求。"
+                    ? isLiveProviderMode(state.provider?.mode)
+                        ? state.provider?.configuration === "ready"
+                            ? `${providerModeLabel(state.provider?.mode)} 为新会话默认模型；凭据仅在 Host 内存中。`
+                            : `${providerModeLabel(state.provider?.mode)} 配置不可用；新会话将被安全阻止，不会回退到 FakeModel。`
+                        : "Offline FakeModel Host · 不读取 live provider 凭据或发起模型网络请求。"
                     : "Core Host 连接异常；未自动批准、重试或恢复。",
             }),
         ],
@@ -325,7 +338,7 @@ function projectsPanel(state, displayPreferences) {
 }
 function providerStatusPanel(state) {
     const provider = state.provider;
-    const live = provider?.mode === "minimax_live";
+    const live = isLiveProviderMode(provider?.mode);
     const ready = provider?.configuration === "ready";
     return node("section", {
         attrs: {
@@ -341,7 +354,7 @@ function providerStatusPanel(state) {
             node("p", {
                 text: live
                     ? ready
-                        ? "真实请求可能产生费用；任务、上下文、工具定义与结果会发送到 MiniMax。新建 session 后生效。"
+                        ? `真实请求可能产生费用；任务、上下文、工具定义与结果会发送到 ${providerServiceLabel(provider?.mode)}。新建 session 后生效。`
                         : "Host 未能安全加载项目本地配置。请修复 .env 后重启桌面应用。"
                     : "确定性离线路径，仅用于测试、评估与本地 debug 冒烟。",
             }),
@@ -483,10 +496,10 @@ function chatPanel(project, state, approvals) {
                             children: [
                                 node("h3", { text: "还没有 Core session" }),
                                 node("p", {
-                                    text: state.provider?.mode === "minimax_live"
-                                        ? state.provider.configuration === "ready"
-                                            ? "新建会话后将使用 MiniMax live；真实请求可能产生费用。"
-                                            : "MiniMax 配置不可用；Host 会阻止新会话且不会静默回退。"
+                                    text: isLiveProviderMode(state.provider?.mode)
+                                        ? state.provider?.configuration === "ready"
+                                            ? `新建会话后将使用 ${providerModeLabel(state.provider?.mode)}；真实请求可能产生费用。`
+                                            : `${providerServiceLabel(state.provider?.mode)} 配置不可用；Host 会阻止新会话且不会静默回退。`
                                         : "新建会话后可提交离线 FakeModel 任务。",
                                 }),
                             ],
@@ -508,7 +521,7 @@ function chatHeader(project, session, active) {
                     node("p", {
                         attrs: { class: "session-label" },
                         text: session
-                            ? `当前 session · ${shortId(session.sessionId)} · ${session.providerMode === "minimax_live" ? "MiniMax live" : "Offline FakeModel"} · ${streamLabels[session.streamState]}`
+                            ? `当前 session · ${shortId(session.sessionId)} · ${providerModeLabel(session.providerMode)} · ${streamLabels[session.streamState]}`
                             : "尚未创建 session",
                     }),
                 ],
@@ -572,7 +585,7 @@ function sessionStrip(project) {
                 node("span", { text: `会话 ${index + 1}` }),
                 node("span", {
                     attrs: { class: "session-button-meta" },
-                    text: `${session.providerMode === "minimax_live" ? "live" : "offline"} · ${session.status === "running"
+                    text: `${isLiveProviderMode(session.providerMode) ? "live" : "offline"} · ${session.status === "running"
                         ? session.taskState ?? "running"
                         : session.lastRun?.stopReason ?? "empty"} · ${session.lastActivityAt?.slice(11, 19) ?? "no activity"}`,
                 }),
@@ -611,8 +624,8 @@ function timelinePanel(session, approvals) {
                             children: [
                                 node("h3", { text: "还没有 Core event" }),
                                 node("p", {
-                                    text: session.providerMode === "minimax_live"
-                                        ? "输入任务以运行 MiniMax live；真实请求可能产生费用。"
+                                    text: isLiveProviderMode(session.providerMode)
+                                        ? `输入任务以运行 ${providerModeLabel(session.providerMode)}；真实请求可能产生费用。`
                                         : "输入任务以运行离线 FakeModel。",
                                 }),
                             ],
@@ -1090,8 +1103,8 @@ function composer(project, active) {
                             name: "task",
                             rows: "3",
                             maxlength: "16384",
-                            placeholder: project.session?.providerMode === "minimax_live"
-                                ? "输入 MiniMax live 任务（可能产生费用）…"
+                            placeholder: isLiveProviderMode(project.session?.providerMode)
+                                ? `输入 ${providerModeLabel(project.session?.providerMode)} 任务（可能产生费用）…`
                                 : "输入离线 FakeModel 任务…",
                             "data-role": "task-input",
                             "data-focus-key": "task-input",

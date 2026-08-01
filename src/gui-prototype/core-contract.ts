@@ -49,6 +49,10 @@ export interface GuiProject {
 }
 
 export type GuiSessionStatus = "idle" | "running";
+export type GuiProviderMode =
+  | "offline_fake"
+  | "deepseek_live"
+  | "minimax_live";
 export type GuiTaskState =
   | "running"
   | "waiting_approval"
@@ -61,7 +65,7 @@ export type GuiTaskState =
 export interface GuiSession {
   sessionId: string;
   status: GuiSessionStatus;
-  providerMode?: "offline_fake" | "minimax_live";
+  providerMode?: GuiProviderMode;
   taskState?: GuiTaskState;
   currentRunId?: string;
   createdAt?: string;
@@ -102,9 +106,12 @@ export interface GuiSnapshot {
   projects: GuiProjectSnapshot[];
   selectedProjectId?: string;
   provider?: {
-    mode: "offline_fake" | "minimax_live";
+    mode: GuiProviderMode;
     configuration: "ready" | "unavailable";
-    displayName: "Offline FakeModel" | "MiniMax live";
+    displayName:
+      | "Offline FakeModel"
+      | "DeepSeek V4 Flash live"
+      | "MiniMax live";
     networkRequests: boolean;
     credentialsExposedToRenderer: false;
     liveSessionsPersisted: false;
@@ -942,6 +949,7 @@ function isSession(value: unknown): value is GuiSession {
     (value.status !== "idle" && value.status !== "running") ||
     (value.providerMode !== undefined &&
       value.providerMode !== "offline_fake" &&
+      value.providerMode !== "deepseek_live" &&
       value.providerMode !== "minimax_live") ||
     (value.taskState !== undefined &&
       ![
@@ -1128,13 +1136,18 @@ function isProviderStatus(value: unknown): boolean {
       "credentialsExposedToRenderer",
       "liveSessionsPersisted",
     ]) &&
-    (value.mode === "offline_fake" || value.mode === "minimax_live") &&
+    (value.mode === "offline_fake" ||
+      value.mode === "deepseek_live" ||
+      value.mode === "minimax_live") &&
     (value.configuration === "ready" || value.configuration === "unavailable") &&
     ((value.mode === "offline_fake" &&
       value.displayName === "Offline FakeModel" &&
       value.networkRequests === false) ||
       (value.mode === "minimax_live" &&
         value.displayName === "MiniMax live" &&
+        value.networkRequests === true) ||
+      (value.mode === "deepseek_live" &&
+        value.displayName === "DeepSeek V4 Flash live" &&
         value.networkRequests === true)) &&
     value.credentialsExposedToRenderer === false &&
     value.liveSessionsPersisted === false

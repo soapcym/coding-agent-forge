@@ -176,7 +176,7 @@ try {
     launcherError = error;
   });
 
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 30_000;
   let mainProcessObserved = false;
   let browserWindowRenderer = false;
   let lastCommands = [];

@@ -60,6 +60,7 @@ import {
   type GuiCoreResponse,
   type GuiCoreResponseData,
   type GuiEventEnvelope,
+  type GuiProviderMode,
   type GuiSession,
   type GuiSnapshot,
 } from "../gui-prototype/core-contract.js";
@@ -112,14 +113,14 @@ export type GuiSessionFactory = (
   | AgentSession
   | {
       session: AgentSession;
-      providerMode: "offline_fake" | "minimax_live";
+      providerMode: GuiProviderMode;
     };
 
 interface SessionRuntime {
   projectId: string;
   grantId: string;
   session: AgentSession;
-  providerMode: "offline_fake" | "minimax_live";
+  providerMode: GuiProviderMode;
   events: GuiEventEnvelope[];
   createdAt: string;
   lastActivityAt: string;
@@ -1607,7 +1608,7 @@ export class LocalGuiCoreHost {
     grantId: string,
     session: AgentSession,
     approvals: SessionApprovalManager,
-    providerMode: "offline_fake" | "minimax_live" = "offline_fake",
+    providerMode: GuiProviderMode = "offline_fake",
   ): SessionRuntime {
     const runtime: SessionRuntime = {
       projectId,

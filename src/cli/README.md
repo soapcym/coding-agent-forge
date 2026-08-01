@@ -8,9 +8,9 @@ npx --no-install tsx src/cli/main.ts
 
 The standalone entrypoint always uses a deterministic repeating `FakeModel`. It does not
 read `.env`, inspect environment variables, or construct a live provider.
-Action 17 provides a separate `npm run tui:live` host that explicitly injects
-the Anthropic-compatible MiniMax runner; it is never selected implicitly from
-ambient credentials or by this offline entrypoint.
+`npm run tui:live` explicitly launches the DeepSeek V4 Flash Responses Host;
+`npm run tui:minimax` retains the Anthropic-compatible MiniMax Host. Neither is
+selected from ambient credentials or by this offline entrypoint.
 The default runner registers only the existing bounded filesystem tools, exact
 read-only `pwd`/`ls` command tool, and controlled edit tools. `tools` / `/tools`
 shows their cloned definitions' effective read-only, concurrency, and approval
@@ -78,9 +78,15 @@ second interrupt forces the UI to exit.
 `max_steps` is rendered as `interrupted`/`run_stopped`, never completed, and
 does not create a cancelled-run recovery candidate.
 
-## Action 17 live MiniMax host
+## Default DeepSeek and explicit MiniMax live hosts
 
-`npm run tui:live` requires interactive stdin and stdout, prints a disclosure
+`npm run tui:live` (also available as `npm run tui:deepseek`) requires
+interactive stdin and stdout, prints a DeepSeek disclosure, then requires the
+exact confirmation `DEEPSEEK LIVE`. Only after confirmation does it read the
+allowlisted `DEEPSEEK_*` fields from the bounded project-root `.env`. It never
+enables DeepSeek server-side `web_search`.
+
+`npm run tui:minimax` retains the Action 17 compatibility host. It prints a disclosure
 covering real requests, possible fees, and external transmission of tasks,
 context, tool definitions, and tool results, then requires the exact
 confirmation word `LIVE`. Only after confirmation does it read the bounded
@@ -88,8 +94,8 @@ regular UTF-8 `.env` file and construct the provider.
 
 The host reuses this CLI's Session/Event/approval/cancellation/recovery path and
 the same seven controlled coding tools. It does not persist an AgentLoop
-trajectory: provider state and thinking are held only in process-local Session
-memory for provider continuation. Fixed safe failure messages prevent raw
+trajectory. MiniMax provider state and DeepSeek raw Responses continuation are
+held only in process-local memory for correct continuation. Fixed safe failure messages prevent raw
 configuration or provider errors from reaching terminal output, and the
 provider adapter pins SDK logging off regardless of ambient `ANTHROPIC_LOG`.
 Missing or invalid configuration, non-TTY execution, EOF, interruption,

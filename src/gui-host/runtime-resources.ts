@@ -56,7 +56,7 @@ export interface LocalGuiHostResourceOptions {
    * product route remains fail-closed and unavailable.
    */
   exportFilePicker?: TrustedExportFilePicker;
-  /** Trusted startup selection. Electron production supplies MiniMax live. */
+  /** Trusted startup selection. Production entrypoints supply DeepSeek live. */
   provider?: DesktopModelProviderOptions;
 }
 
@@ -185,9 +185,13 @@ export async function createLocalGuiHostResources(
           };
         } catch (error) {
           if (error instanceof DesktopLiveProviderUnavailableError) {
+            const displayName =
+              error.mode === "deepseek_live"
+                ? "DeepSeek V4 Flash"
+                : "MiniMax";
             throw new GuiHostError(
               "LIVE_PROVIDER_UNAVAILABLE",
-              "MiniMax configuration is unavailable or invalid. Check the Host-side .env file.",
+              `${displayName} configuration is unavailable or invalid. Check the Host-side .env file.`,
             );
           }
           throw error;
