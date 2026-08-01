@@ -36,6 +36,7 @@ export interface AgentSessionOptions {
   maxContextMessages?: number;
   maxContextBytes?: number;
   restoredContext?: AgentSessionRestoredContext;
+  initialContext?: AgentSessionInitialContext;
 }
 
 export interface ContextBoundaryRecord {
@@ -66,6 +67,17 @@ export interface AgentSessionRestoredContext {
   sessionId: string;
   messages: Array<Pick<Message, "role" | "content">>;
   contextBoundaries: ContextBoundaryRecord[];
+}
+
+/**
+ * Provider-neutral context for a brand-new runtime Session. Unlike
+ * restoredContext this never restores a prior Session identity or interrupted
+ * task state. It is intended for trusted Core coordinators such as a durable
+ * Thread runtime, not for renderer-supplied state.
+ */
+export interface AgentSessionInitialContext {
+  messages: Array<Pick<Message, "role" | "content">>;
+  contextBoundaries?: ContextBoundaryRecord[];
 }
 
 export interface SessionRecoveryCandidate {
@@ -196,6 +208,11 @@ export class AgentSession {
     ) {
       throw new Error("maxContextBytes must be a positive integer.");
     }
+    if (options.restoredContext && options.initialContext) {
+      throw new Error(
+        "restoredContext and initialContext are mutually exclusive.",
+      );
+    }
     if (options.restoredContext) {
       const restored = validateRestoredContext(
         options.restoredContext,
@@ -208,6 +225,15 @@ export class AgentSession {
       this.currentTaskState = "interrupted";
     } else {
       this.sessionId = this.sessionIdFactory();
+      if (options.initialContext) {
+        const initial = validateInitialContext(
+          options.initialContext,
+          this.maxContextMessages,
+          this.maxContextBytes,
+        );
+        this.history = initial.messages;
+        this.boundaries = initial.contextBoundaries;
+      }
     }
   }
 
@@ -869,6 +895,39 @@ function validateRestoredContext(
     sessionId: value.sessionId,
     messages,
     contextBoundaries: boundaries,
+  };
+}
+
+function validateInitialContext(
+  value: AgentSessionInitialContext,
+  maxMessages: number,
+  maxBytes: number,
+): {
+  messages: Message[];
+  contextBoundaries: ContextBoundaryRecord[];
+} {
+  if (
+    !isPlainDataObject(
+      value,
+      value.contextBoundaries === undefined
+        ? ["messages"]
+        : ["messages", "contextBoundaries"],
+    )
+  ) {
+    throw new Error("Initial session context is invalid.");
+  }
+  const restored = validateRestoredContext(
+    {
+      sessionId: "initial-context",
+      messages: value.messages,
+      contextBoundaries: value.contextBoundaries ?? [],
+    },
+    maxMessages,
+    maxBytes,
+  );
+  return {
+    messages: restored.messages,
+    contextBoundaries: restored.contextBoundaries,
   };
 }
 
