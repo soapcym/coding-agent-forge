@@ -57,6 +57,7 @@ export {
 } from "./session/agent-session.js";
 export type {
   AgentSessionOptions,
+  AgentSessionInitialContext,
   AgentSessionRestoredContext,
   AgentSessionSnapshot,
   AgentSessionStatus,
@@ -124,6 +125,44 @@ export type {
   ModelAdapter,
   ModelCallOptions,
 } from "./models/model.js";
+export {
+  createPersistentThread,
+  decodeThreadDocumentJson,
+  ModelThreadSummarizer,
+  planThreadContext,
+  sanitizeThreadText,
+  sealThreadDocument,
+  THREAD_LIMITS,
+  THREAD_SCHEMA_VERSION,
+  THREAD_STORE_SCHEMA_VERSION,
+  validatePersistentThread,
+} from "./thread/thread.js";
+export type {
+  PersistentThread,
+  SealedThreadDocument,
+  ThreadChatMessage,
+  ThreadContextLimits,
+  ThreadContextPlan,
+  ThreadContextSummary,
+  ThreadEventIndexEntry,
+  ThreadMetadata,
+  ThreadRunIndexEntry,
+  ThreadSummarizer,
+  ThreadSummaryRequest,
+} from "./thread/thread.js";
+export {
+  FileThreadStore,
+  ThreadStoreError,
+} from "./thread/file-thread-store.js";
+export type {
+  ThreadRunLease,
+  ThreadStoreSummary,
+} from "./thread/file-thread-store.js";
+export { PersistentThreadRuntime } from "./thread/persistent-thread-runtime.js";
+export type {
+  FreshThreadRunAuthorization,
+  PersistentThreadRuntimeOptions,
+} from "./thread/persistent-thread-runtime.js";
 export {
   DEFAULT_MAX_TOKENS,
   DEFAULT_MODEL_ID,
