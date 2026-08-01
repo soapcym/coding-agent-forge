@@ -262,7 +262,11 @@ describe("DeepSeek default entrypoints and renderer contract", () => {
       "utf8",
     );
     expect(electronEntry).toContain('mode: "deepseek_live"');
-    expect(electronEntry).toContain('ELECTRON_REPOSITORY_ROOT, ".env"');
+    expect(electronEntry).toContain('.getPath("appData")');
+    expect(electronEntry).toContain(
+      'applicationSupportDirectory, "studyAI", "live.env"',
+    );
+    expect(electronEntry).not.toContain("ELECTRON_REPOSITORY_ROOT");
     expect(guiEntry).toContain('mode: "deepseek_live"');
     expect(guiEntry).toContain('repositoryRoot, ".env"');
   });

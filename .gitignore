@@ -3,9 +3,12 @@ node_modules
 .electron-cache/
 dist/
 dist-electron/
+artifacts/
 coverage/
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
 trajectories/*.jsonl
 reports/generated/

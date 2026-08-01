@@ -1488,3 +1488,12 @@ package smoke.
 - Follow-up verification: Node 20.19.5 typecheck, 7 files / 48 targeted tests,
   GUI rebuild, Electron foundation 51/39 boundary scan, feature JSON and diff
   hygiene all passed.
+
+## Electron Debug Delivery Handoff — 2026-08-02
+
+- Use `nvm use 20.19.5` and `npm run package:desktop:debug` only from a clean
+  committed worktree. The fixed local artifact is `artifacts/studyAI-debug.app`.
+- Debug remains `offline_fake`; production Electron reads only trusted
+  `~/Library/Application Support/studyAI/live.env`. Do not bundle `.env` or
+  `live.env`, and retain the package verifier, strict signing check, and clean
+  source checks.

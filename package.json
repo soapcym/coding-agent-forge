@@ -14,6 +14,8 @@
     "test:watch": "vitest",
     "build:gui": "node gui-prototype/build.mjs",
     "build:electron-foundation": "npm run build:gui && node scripts/build-electron-foundation.mjs",
+    "package:desktop:debug": "node scripts/package-desktop-debug.mjs",
+    "verify:desktop:debug": "node scripts/verify-desktop-debug-package.mjs",
     "verify:electron-runtime": "node scripts/verify-electron-runtime-lock.mjs",
     "test:electron-production-entry": "npm run verify:electron-runtime && npm run build:electron-foundation && node scripts/run-electron-production-entry-smoke.mjs",
     "test:electron-runtime": "npm run verify:electron-runtime && npm run build:electron-foundation && node scripts/run-electron-runtime-smoke.mjs",

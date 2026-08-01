@@ -1847,3 +1847,13 @@ signed debug package from `runtime-debug-main` only.
 - Node 20.19.5 targeted verification passed typecheck, 7 files / 48 tests, GUI
   asset rebuild, Electron foundation scan of 51 trusted and 39 renderer-boundary
   files, feature JSON validation and `git diff --check`.
+
+## Action 21 Reproducible Electron Debug Delivery — 2026-08-02
+
+- `npm run package:desktop:debug` requires a clean committed worktree, builds a
+  fixed offline FakeModel app at `artifacts/studyAI-debug.app`, verifies pinned
+  Electron, rejects credential-shaped files, writes non-secret metadata, then
+  ad-hoc signs and strict-verifies the result.
+- Production Electron reads DeepSeek configuration only from trusted
+  `~/Library/Application Support/studyAI/live.env`; the debug package never
+  includes live config or starts a live provider.

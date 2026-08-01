@@ -7,9 +7,10 @@ separate debug entry remains strictly offline FakeModel-only.
 ## Boundary
 
 - `runtime-main.ts` is the normal Electron package entry. It supplies the fixed
-  project-local `.env` path to the trusted Host and defaults new sessions to
-  DeepSeek. `runtime-debug-main.ts` never reads live configuration and exists
-  only for local disposable debug packages and automated smoke.
+  external macOS Application Support `live.env` path to the trusted Host and
+  defaults new sessions to DeepSeek. `runtime-debug-main.ts` never reads live
+  configuration and exists only for local disposable debug packages and
+  automated smoke.
 - `desktop-main.ts` owns the BrowserWindow, native directory/save pickers,
   fixed private Host storage root, model provider composition, and shutdown.
 - `ipc-router.ts` registers exactly seven renderer channels: Core, read-only
@@ -31,8 +32,10 @@ new-window request, navigation, redirect, webview attachment, download, and
 permission request.
 
 DeepSeek configuration is read at Host startup through a bounded regular-file,
-no-symlink loader that accepts only allowlisted `DEEPSEEK_*` fields from the
-project-root `.env`. The API key, endpoint, headers, raw reasoning, and provider
+no-symlink loader that accepts only allowlisted `DEEPSEEK_*` fields from
+`~/Library/Application Support/studyAI/live.env`. The production Electron entry
+does not read a bundled file or the project-root `.env`. The API key, endpoint,
+headers, raw reasoning, and provider
 continuation state never cross IPC. The renderer receives only
 `deepseek_live`, `minimax_live`, or `offline_fake`, configuration availability,
 and the mode captured by each session. Invalid live configuration blocks
@@ -84,6 +87,41 @@ npx --no-install vitest run tests/electron-foundation.test.ts
 npm run test:electron-production-entry
 npm run test:electron-runtime
 ```
+
+## Reproducible local debug delivery
+
+From a committed, clean worktree using Node 20.19.5, with the locked Electron
+runtime already installed under `electron-runtime/node_modules`, run:
+
+```bash
+npm run package:desktop:debug
+```
+
+The command verifies the Electron `43.2.0` lock, rebuilds the Electron
+foundation, copies only the allowlisted offline runtime payload, writes
+`Contents/Resources/app/build-metadata.json`, ad-hoc signs the result, and runs
+strict code-signing plus package-structure verification. It refuses a dirty
+worktree before building and verifies the source worktree is still clean after
+building. The fixed output is `artifacts/studyAI-debug.app`.
+
+The debug package always enters through `runtime-debug-main` and therefore uses
+FakeModel without reading live configuration or making provider requests. The
+package scanner rejects `.env`, `.env.*`, `live.env`, and every `*.env` file at
+any depth. Build metadata contains only the commit SHA, UTC build time, package
+version, pinned Electron version, and `debug` channel. The workflow intentionally
+does not perform Developer ID signing, notarization, installer creation,
+publishing, or auto-update.
+
+For the production Electron entry only, create the Host-owned external file:
+
+```text
+~/Library/Application Support/studyAI/live.env
+```
+
+Populate it with the documented allowlisted `DEEPSEEK_*` fields and keep it
+private to the local macOS account. It is never copied into the application
+bundle. Missing or invalid configuration is reported safely in the GUI and
+blocks live Session creation without falling back to FakeModel.
 
 The build compiles the local main/Core graph, rebuilds the existing GUI assets,
 and scans the renderer/preload boundary for provider SDK, credential, endpoint,

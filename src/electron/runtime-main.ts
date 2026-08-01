@@ -1,13 +1,17 @@
+import { app } from "electron";
 import { join } from "node:path";
 
 import {
-  ELECTRON_REPOSITORY_ROOT,
   launchStudyAiElectronRuntime,
 } from "./runtime-bootstrap.js";
 
-// Production/dev Desktop defaults to DeepSeek Responses. Configuration is read only by
-// the trusted Host from the project-local file and never crosses IPC.
+const applicationSupportDirectory = (app as {
+  getPath(name: "appData"): string;
+}).getPath("appData");
+
+// Production Desktop defaults to DeepSeek Responses. Only trusted main/Host code
+// receives this fixed external path; the bundle and project-root .env are never read.
 launchStudyAiElectronRuntime({
   mode: "deepseek_live",
-  envFilePath: join(ELECTRON_REPOSITORY_ROOT, ".env"),
+  envFilePath: join(applicationSupportDirectory, "studyAI", "live.env"),
 });

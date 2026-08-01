@@ -475,7 +475,9 @@ function providerStatusPanel(state: CoreGuiState): UiNode {
         text: live
           ? ready
             ? `真实请求可能产生费用；任务、上下文、工具定义与结果会发送到 ${providerServiceLabel(provider?.mode)}。新建 session 后生效。`
-            : "Host 未能安全加载项目本地配置。请修复 .env 后重启桌面应用。"
+            : provider?.mode === "deepseek_live"
+              ? "Host 未能安全加载 ~/Library/Application Support/studyAI/live.env。请修复该文件后重启桌面应用。"
+              : "Host 未能安全加载本地 MiniMax 配置。请修复配置后重启桌面应用。"
           : "确定性离线路径，仅用于测试、评估与本地 debug 冒烟。",
       }),
       node("p", {

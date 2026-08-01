@@ -511,7 +511,12 @@ describe("G6 Electron preload and renderer boundary", () => {
     expect(bootstrap).toContain("app as ElectronAppPort).exit(1)");
     expect(bootstrap).not.toMatch(/catch\s*\(error/u);
     expect(entry).toContain('mode: "deepseek_live"');
-    expect(entry).toContain('join(ELECTRON_REPOSITORY_ROOT, ".env")');
+    expect(entry).toContain('.getPath("appData")');
+    expect(entry).toContain(
+      'join(applicationSupportDirectory, "studyAI", "live.env")',
+    );
+    expect(entry).not.toContain("ELECTRON_REPOSITORY_ROOT");
+    expect(entry).not.toContain('join(ELECTRON_REPOSITORY_ROOT, ".env")');
   });
 
   it("executes the actual preload as a frozen seven-method invoke-only bridge", async () => {
