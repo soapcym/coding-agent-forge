@@ -1294,6 +1294,13 @@ G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的�
 - 第二阶段才评审 Responses SSE 到 AgentEvent 的安全投影；DeepSeek server-side `web_search` 是单独的网络/数据授权项，不随 adapter 自动开放。
 - 验收至少覆盖：多轮 function-call/result 配对、reasoning 回放、取消、结构化错误、工具并发/串行语义、provider 失败回退与 FakeModel 离线回归；真实请求、费用和 API key 使用仍须单独授权。
 
+### live GUI/TUI evaluation capture
+
+- **状态：未排期、待单独产品与安全决策。** GUI/TUI 的 live 模式默认继续不落盘原始轨迹；本项仅记录未来可能性，不授权实现、试跑或启用采集。
+- 若未来实施，只允许用户在每次评测前显式授权的 `evaluation capture`，不得沿用普通 live 会话授权、静默开启或默认 opt-in。
+- 默认只采集脱敏的结构化指标与摘要；原始任务文本、文件内容、工具输入/输出、thinking、provider state、请求头和密钥默认不采集。
+- capture 必须有独立硬限额与明确保留期限，产物必须保持本地且不可提交 Git，并与普通会话、checkpoint 以及用户聊天历史在存储、生命周期和读取接口上隔离。
+
 - G1–G7 的默认实现与验收全部使用 FakeModel、离线 fixture 和本地临时工作区。
 - 已存在 ModelAdapter 不等于 GUI 获准调用真实 MiniMax。
 - 首次 GUI 真实模型验证必须单独获得授权，并预先限定：
