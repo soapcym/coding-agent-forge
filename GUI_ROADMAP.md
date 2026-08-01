@@ -1262,6 +1262,31 @@ G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的�
 
 ## 未来真实模型授权边界
 
+## 未排期 / 待决策：产品级会话与工具能力补齐
+
+以下仅记录后续评审方向，不授权立即实现、开放真实模型、放宽工具权限或执行联网请求。
+
+### 1. 持久 Thread 与上下文压缩
+
+- 将长期的 `Thread`（标题、项目绑定、安全聊天历史、事件索引与归档状态）与进程内 `AgentSession`、单次 `Run` 分离；退出或重启后可重新列出、打开、继续或 fork Thread。
+- 完整历史用于用户回看；模型上下文采用“受控摘要 + 近期原文”的压缩链，达到上下文预算时生成新的可审查摘要，而不是删除历史。
+- checkpoint、原始 trajectory、provider state、工具输入/输出、审批/授权与凭据不得混入 Thread 存储。恢复执行始终是新 Run，并重新校验项目、当前权限与审批。
+
+### 2. 工具能力对齐与 GUI 受控接入
+
+- GUI 当前只注册 `list_files`、`read_file`、`search_code`。后续可在同一 Host/Core 与 Approval/ToolRegistry 边界下，逐项接入已有 `apply_patch`、`search_replace`、`write_file`、受控 `run_command`；不得在 renderer 直接实现或执行工具。
+- 后续能力按独立设计、测试和安全评审逐项引入：受限 test/lint/build recipe、只读 Git 观察、代码智能/LSP、受控 Web search/fetch、MCP、skills/plugins、完整文件操作、子 agent。不得以“对齐主流产品”为由一次开放任意 shell、任意网络或通用写入。
+- Web research 第一版仅限只读 search/fetch、来源链接和内容/长度限制；默认不发送 workspace 内容、任务原文、密钥或登录态，并将网页内容视为不可信输入。
+- 每个新工具须声明最小权限、输入/输出与资源上限、审批方式、审计/事件投影、取消/超时、workspace/network 边界及 GUI 是否可见；高风险能力在具备独立执行器、最小环境变量、默认断网和资源限制前不得开放。
+
+### 3. DeepSeek V4 Flash Responses API（未排期）
+
+- 新增独立 `DeepSeekResponsesModel` adapter；不得把 DeepSeek 的 Responses item/stream 语义硬塞进现有 Anthropic-compatible adapter，也不得改写 AgentLoop 的工具执行、审批或取消控制流。
+- 第一阶段仅支持非流式请求与自有 function tools：把内部 `Message[]` 映射为 `input` items，并把 `message`、`reasoning`、`function_call`、`function_call_output` 映射回通用 ModelResponse/ToolCall。DeepSeek Responses 为无状态接口，完整必要历史仍由本地 Harness 维护和发送。
+- 仅在运行内存中保留 DeepSeek 要求回放的 reasoning/function items；不得写入 live checkpoint、普通 Thread、renderer、trajectory 或日志。provider 切换、恢复或状态失效必须从本地安全历史全量重建。
+- 第二阶段才评审 Responses SSE 到 AgentEvent 的安全投影；DeepSeek server-side `web_search` 是单独的网络/数据授权项，不随 adapter 自动开放。
+- 验收至少覆盖：多轮 function-call/result 配对、reasoning 回放、取消、结构化错误、工具并发/串行语义、provider 失败回退与 FakeModel 离线回归；真实请求、费用和 API key 使用仍须单独授权。
+
 - G1–G7 的默认实现与验收全部使用 FakeModel、离线 fixture 和本地临时工作区。
 - 已存在 ModelAdapter 不等于 GUI 获准调用真实 MiniMax。
 - 首次 GUI 真实模型验证必须单独获得授权，并预先限定：
