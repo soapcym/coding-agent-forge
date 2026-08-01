@@ -382,6 +382,7 @@ src/
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
+├── thread/         # Long-lived Threads, safe history, store, and compression
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
 └── trajectory/     # Versioned sinks, bounded workspace summaries, read-only replay
 ```
@@ -503,6 +504,31 @@ grants, or replay old tool calls. Reset/new clears the candidate. A
 non-cooperative in-process resource still cannot be hard-killed.
 `max_steps` is separately observable as `interrupted`/`run_stopped`; it is not
 reported as completed and does not create a cancelled-run recovery candidate.
+
+## Persistent Threads and semantic context compression
+
+Action 18 adds a long-lived, project-bound `Thread` above short-lived runtime
+`AgentSession`/Run objects. The Host-owned file store persists a stable opaque
+Thread ID, bounded fixed metadata, common-secret-redacted user/assistant chat,
+safe event indexes, terminal run references, and an optional controlled
+semantic summary. Restarted processes can list and open those Threads without
+constructing a model, tool registry, approval, workspace grant, or executable
+resume action.
+
+The Thread schema cannot represent checkpoints, trajectories, provider state,
+raw tool input/output, approvals, grants, environment values, storage paths, or
+old tool calls. Failed, cancelled, and `max_steps` runs retain safe terminal
+evidence but do not enter chat/model context. Every continuation requires a new
+instruction, a new runtime Session/Run, repeated current workspace/permission
+validation, a fresh approval boundary, and `allowSessionGrants: false`.
+
+Before the configured model-context budget is exceeded, complete older turns
+are summarized through an injected `ThreadSummarizer`; recent complete turns
+stay verbatim and full redacted chat remains on disk. The provided
+`ModelThreadSummarizer` uses the existing `ModelAdapter` with an empty tool list
+and treats source text and summary as untrusted historical context. Unit tests
+use `FakeModel`; no GUI/TUI/Electron/live-provider wiring or real request is
+part of Action 18. See [`src/thread/README.md`](src/thread/README.md).
 
 ## Checkpoint persistence and Context/Resume Core
 

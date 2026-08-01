@@ -256,6 +256,13 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 **目标：** 基于共享 Session/Event Core，完成 MVP 的会话新建/重置、聊天流、内联工具活动、清晰错误、证据保留和安全重试。
 
+> 2026-08-01：Action 18 已新增长期 Thread/短期 AgentSession-Run 分层、
+> Host-owned file store 与语义压缩 Core，但尚未接入 GUI。后续接线必须只投影
+> 严格解码的 Thread 列表/安全聊天/事件索引；renderer 不得获得 storage path、
+> checkpoint/trajectory、provider state、原始工具 I/O、approval/grant 或恢复执行
+> 权限。Thread continuation 仍需新指令、当前 workspace/permission 重校验和
+> fresh approval，不能把“打开历史”升级为“续跑旧动作”。
+
 ### 前置依赖
 
 - G1 的版本化 Core transport。
