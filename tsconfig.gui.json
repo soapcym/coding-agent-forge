@@ -13,6 +13,7 @@
     "src/gui-preferences/**/*.ts",
     "src/gui-context/**/*.ts",
     "src/gui-export/**/*.ts",
+    "src/gui-thread/**/*.ts",
     "src/gui-replay/replay-browser-state.ts",
     "src/gui-replay/replay-browser-view.ts",
     "src/gui-replay/replay-contract.ts",

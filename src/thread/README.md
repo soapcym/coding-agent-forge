@@ -1,6 +1,6 @@
 # Persistent Thread Core
 
-Action 18 separates a long-lived product `Thread` from runtime
+Action 19 separates a long-lived product `Thread` from runtime
 `AgentSession`/Run objects.
 
 - A Thread has one stable opaque ID and exact project binding. It stores only
@@ -28,7 +28,13 @@ Action 18 separates a long-lived product `Thread` from runtime
   `ModelAdapter` with no tools. The summary is framed as untrusted historical
   context and is committed only together with a successful run.
 
-There is deliberately no GUI/TUI/HTTP/Electron or live-provider composition in
-this Action. A later Host wiring Action must keep paths and authorization
-objects private, choose the provider explicitly, and independently review how
-Thread listing and opening are projected to an untrusted renderer.
+The later GUI wiring composes this Core only in the trusted Host. Its exact
+schema-v1 renderer contract exposes bounded catalog metadata and redacted
+user/assistant history; it cannot represent project paths, grant or approval
+objects, checkpoint/trajectory data, provider state, raw tool I/O, or stored
+event/run/session identities. `continue_thread` repeats the current project
+grant and canonical-workspace checks, creates a fresh approval manager and
+runtime Session/Run, and never converts opening history into executable
+recovery. DeepSeek remains the normal GUI default, MiniMax remains explicit,
+and deterministic GUI/package tests inject offline FakeModel without issuing a
+live request.

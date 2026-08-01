@@ -131,8 +131,8 @@ try {
         );
         addProject.click();
         const newSession = await waitFor(
-          () => document.querySelector('[data-action="request-new-session"]'),
-          "new session button"
+          () => document.querySelector('[data-action="thread-create"]'),
+          "new Thread button"
         );
         newSession.click();
         const textarea = await waitFor(
@@ -299,7 +299,8 @@ try {
       "core",
       "inspector",
       "localExport",
-      "replay"
+      "replay",
+      "thread"
     ],
     nodeType: "undefined",
     requireType: "undefined",

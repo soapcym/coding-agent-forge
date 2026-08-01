@@ -22,6 +22,7 @@ import {
 } from "../approval/session-grants.js";
 import { FakeModel } from "../models/fake-model.js";
 import { AgentSession } from "../session/agent-session.js";
+import type { AgentSessionInitialContext } from "../session/agent-session.js";
 import type { AgentEvent } from "../session/events.js";
 import { readOnlyFilesystemTools } from "../tools/filesystem-tools.js";
 import type { Tool } from "../tools/tool.js";
@@ -84,6 +85,29 @@ import {
   ProjectGrantError,
   ProjectGrantStore,
 } from "./project-grants.js";
+import {
+  GUI_THREAD_LIMITS,
+  GUI_THREAD_SCHEMA_VERSION,
+  GuiThreadContractError,
+  decodeGuiThreadCommand,
+  type GuiThreadCommand,
+  type GuiThreadErrorCode,
+  type GuiThreadProjection,
+  type GuiThreadResponse,
+  type GuiThreadResponseData,
+  type GuiThreadSummary,
+} from "../gui-thread/thread-contract.js";
+import {
+  FileThreadStore,
+  ThreadStoreError,
+} from "../thread/file-thread-store.js";
+import { PersistentThreadRuntime } from "../thread/persistent-thread-runtime.js";
+import {
+  createPersistentThread,
+  type PersistentThread,
+  type ThreadContextLimits,
+  type ThreadSummarizer,
+} from "../thread/thread.js";
 
 const MAX_RETAINED_EVENTS = 500;
 const MAX_RETAINED_EVENT_BYTES = 2 * 1024 * 1024;
@@ -92,6 +116,11 @@ const MAX_RETAINED_RUN_RECORDS = 100;
 const MAX_ARCHIVED_SESSIONS = 50;
 const MAX_TERMINAL_EVENTS_PER_SESSION = 64;
 const MAX_ARCHIVED_EVIDENCE_BYTES = 256 * 1024;
+const DEFAULT_THREAD_CONTEXT_LIMITS: ThreadContextLimits = {
+  maxMessages: 128,
+  maxBytes: 256 * 1024,
+  recentTurns: 16,
+};
 const RETRY_REVALIDATION_DIRECTIVE = [
   "Retry safety requirement:",
   "- Re-read and revalidate current workspace state before any side effect.",
@@ -108,6 +137,7 @@ export type GuiSessionFactory = (
     runIdFactory: () => string;
     readOnlyTools: Tool[];
     validateGrant: () => Promise<void>;
+    initialContext?: AgentSessionInitialContext;
   },
 ) =>
   | AgentSession
@@ -145,6 +175,8 @@ interface SessionRuntime {
   approvalRevocations: Map<string, string>;
   unsubscribe: () => void;
   runPromise?: Promise<void>;
+  threadId?: string;
+  onRunStarted?: (runId: string) => void;
 }
 
 interface ProjectRuntime {
@@ -155,6 +187,7 @@ interface ProjectRuntime {
     terminalEvents: GuiEventEnvelope[];
   }>;
   selectedSessionId?: string;
+  selectedThreadId?: string;
 }
 
 export interface LocalGuiCoreHostOptions {
@@ -188,6 +221,10 @@ export interface LocalGuiCoreHostOptions {
     LocalSecureExportHost,
     "prepareIntent" | "confirm" | "close"
   >;
+  /** Host-owned durable Thread store. No storage path crosses this boundary. */
+  threadStore?: FileThreadStore;
+  threadSummarizer?: ThreadSummarizer;
+  threadContextLimits?: ThreadContextLimits;
   sessionFactory?: GuiSessionFactory;
   providerStatus?: () => GuiSnapshot["provider"];
   approvalNowFactory?: () => Date;
@@ -218,6 +255,10 @@ export class LocalGuiCoreHost {
   private readonly lifecycleController = new AbortController();
   private selectedProjectId: string | undefined;
   private closePromise: Promise<void> | undefined;
+  private readonly activeThreadRuns = new Map<
+    string,
+    { controller: AbortController; completion: Promise<void> }
+  >();
   private closed = false;
 
   constructor(private readonly options: LocalGuiCoreHostOptions) {
@@ -271,6 +312,60 @@ export class LocalGuiCoreHost {
       }
       const normalized = normalizeHostError(error);
       return failure(
+        command.requestId,
+        normalized.code,
+        normalized.message,
+      );
+    }
+  }
+
+  async executeThread(raw: unknown): Promise<GuiThreadResponse> {
+    let command: GuiThreadCommand;
+    try {
+      command = decodeGuiThreadCommand(raw);
+    } catch (error) {
+      const code =
+        error instanceof GuiThreadContractError
+          ? error.code
+          : "INVALID_REQUEST";
+      return threadFailure(safeRequestId(raw), code, "Invalid GUI Thread request.");
+    }
+    if (this.closed) {
+      return threadFailure(
+        command.requestId,
+        "HOST_UNAVAILABLE",
+        "The GUI Thread Host is closed.",
+      );
+    }
+    if (
+      this.options.threadStore === undefined ||
+      this.options.threadSummarizer === undefined
+    ) {
+      return threadFailure(
+        command.requestId,
+        "THREAD_STORE_UNAVAILABLE",
+        "Persistent Threads are unavailable.",
+      );
+    }
+    try {
+      const data = await this.dispatchThread(command);
+      this.assertOpen();
+      return {
+        schemaVersion: GUI_THREAD_SCHEMA_VERSION,
+        requestId: command.requestId,
+        ok: true,
+        data,
+      };
+    } catch (error) {
+      if (this.closed) {
+        return threadFailure(
+          command.requestId,
+          "HOST_UNAVAILABLE",
+          "The GUI Thread Host is closed.",
+        );
+      }
+      const normalized = normalizeThreadHostError(error);
+      return threadFailure(
         command.requestId,
         normalized.code,
         normalized.message,
@@ -627,6 +722,12 @@ export class LocalGuiCoreHost {
 
   private async closeOwnedResources(): Promise<void> {
     const errors: unknown[] = [];
+    const threadCompletions = [...this.activeThreadRuns.values()].map(
+      (run) => run.completion,
+    );
+    for (const run of this.activeThreadRuns.values()) {
+      run.controller.abort(new Error("The GUI Core Host closed."));
+    }
     try {
       await this.options.localExportHost?.close();
     } catch (error) {
@@ -638,6 +739,7 @@ export class LocalGuiCoreHost {
         for (const runtime of project.sessions.values()) {
           if (
             runtime.providerMode === "offline_fake" &&
+            runtime.threadId === undefined &&
             runtime.session.status === "running"
           ) {
             try {
@@ -660,6 +762,12 @@ export class LocalGuiCoreHost {
           new Error("The GUI Core Host closed."),
         );
         runtime.unsubscribe();
+      }
+    }
+    if (threadCompletions.length > 0) {
+      const threadResults = await Promise.allSettled(threadCompletions);
+      for (const result of threadResults) {
+        if (result.status === "rejected") errors.push(result.reason);
       }
     }
     if (contextCore !== undefined) {
@@ -945,6 +1053,300 @@ export class LocalGuiCoreHost {
       );
     }
     return projectGuiSessionGrant(grant, revocationId);
+  }
+
+  private async dispatchThread(
+    command: GuiThreadCommand,
+  ): Promise<GuiThreadResponseData> {
+    const resolved = await this.resolveProject(
+      command.projectId,
+      command.grantId,
+    );
+    const store = this.options.threadStore!;
+    switch (command.command) {
+      case "list_threads": {
+        const all = await store.list(command.projectId);
+        await this.requireSameWorkspace(
+          command.projectId,
+          command.grantId,
+          resolved.canonicalPath,
+        );
+        const retained = all.slice(0, GUI_THREAD_LIMITS.maxThreadsPerProject);
+        return {
+          kind: "thread_catalog",
+          projectId: command.projectId,
+          threads: retained.map((thread) => ({
+            threadId: thread.id,
+            title: thread.title,
+            createdAt: thread.createdAt,
+            updatedAt: thread.updatedAt,
+            messageCount: thread.messageCount,
+            runCount: thread.runCount,
+          })),
+          truncated: all.length > retained.length,
+        };
+      }
+      case "create_thread": {
+        const now = new Date().toISOString();
+        const thread = await store.create(
+          createPersistentThread({
+            id: `thread-${randomUUID()}`,
+            projectId: command.projectId,
+            title: "New Thread",
+            createdAt: now,
+          }),
+        );
+        try {
+          await this.requireSameWorkspace(
+            command.projectId,
+            command.grantId,
+            resolved.canonicalPath,
+          );
+        } catch (error) {
+          // The Thread remains inert and project-bound if a grant is revoked
+          // after its atomic creation. It is not exposed through this response.
+          throw error;
+        }
+        this.selectThread(command.projectId, thread.id);
+        return {
+          kind: "thread_created",
+          projectId: command.projectId,
+          thread: projectThread(thread),
+        };
+      }
+      case "open_thread": {
+        const thread = await this.requireProjectThread(
+          command.projectId,
+          command.threadId,
+        );
+        await this.requireSameWorkspace(
+          command.projectId,
+          command.grantId,
+          resolved.canonicalPath,
+        );
+        this.selectThread(command.projectId, thread.id);
+        return {
+          kind: "thread_opened",
+          projectId: command.projectId,
+          thread: projectThread(thread),
+        };
+      }
+      case "continue_thread":
+        return this.startThreadInstruction(
+          command,
+          resolved.canonicalPath,
+        );
+    }
+  }
+
+  private async startThreadInstruction(
+    command: Extract<GuiThreadCommand, { command: "continue_thread" }>,
+    canonicalWorkspace: string,
+  ): Promise<GuiThreadResponseData> {
+    const store = this.options.threadStore!;
+    const thread = await this.requireProjectThread(
+      command.projectId,
+      command.threadId,
+    );
+    if (this.activeThreadRuns.has(thread.id)) {
+      throw new ThreadStoreError(
+        "THREAD_RUN_ACTIVE",
+        "Another run is already active for this Thread.",
+      );
+    }
+    const validateGrant = () =>
+      this.requireSameWorkspace(
+        command.projectId,
+        command.grantId,
+        canonicalWorkspace,
+      );
+    const controller = new AbortController();
+    let createdSession:
+      | { session: AgentSession; providerMode: GuiProviderMode }
+      | undefined;
+    let registeredRuntime: SessionRuntime | undefined;
+    let resolveAccepted!: (value: { sessionId: string; runId: string }) => void;
+    let rejectAccepted!: (error: unknown) => void;
+    let acceptedSettled = false;
+    const accepted = new Promise<{ sessionId: string; runId: string }>(
+      (resolve, reject) => {
+        resolveAccepted = resolve;
+        rejectAccepted = reject;
+      },
+    );
+    const runtime = new PersistentThreadRuntime({
+      store,
+      threadId: thread.id,
+      projectId: thread.projectId,
+      summarizer: this.options.threadSummarizer!,
+      contextLimits:
+        this.options.threadContextLimits ?? DEFAULT_THREAD_CONTEXT_LIMITS,
+      sessionIdFactory: () => `session-${randomUUID()}`,
+      createSession: ({ sessionId, initialContext }) => {
+        const created = this.sessionFactory(canonicalWorkspace, {
+          sessionIdFactory: () => sessionId,
+          runIdFactory: () => `run-${randomUUID()}`,
+          validateGrant,
+          readOnlyTools: createGrantValidatedTools(
+            readOnlyFilesystemTools,
+            validateGrant,
+          ),
+          initialContext,
+        });
+        createdSession = created instanceof AgentSession
+          ? { session: created, providerMode: "offline_fake" }
+          : created;
+        return createdSession.session;
+      },
+      revalidateWorkspaceAndPermissions: async () => {
+        await validateGrant();
+      },
+      createFreshRunAuthorization: async ({ sessionId }) => {
+        if (!createdSession || createdSession.session.id !== sessionId) {
+          throw new Error("Fresh Thread Session is unavailable.");
+        }
+        const approvals = this.createApprovalManager(sessionId);
+        const sessionRuntime = this.runtimeFromSession(
+          command.projectId,
+          command.grantId,
+          createdSession.session,
+          approvals,
+          createdSession.providerMode,
+        );
+        sessionRuntime.threadId = thread.id;
+        sessionRuntime.pendingTask = { displayTask: command.instruction };
+        sessionRuntime.abortController = controller;
+        sessionRuntime.onRunStarted = (runId) => {
+          if (acceptedSettled) return;
+          acceptedSettled = true;
+          resolveAccepted({ sessionId, runId });
+        };
+        registeredRuntime = sessionRuntime;
+        this.registerThreadSession(sessionRuntime, thread.id);
+        return {
+          approvalCallback: approvals.callback,
+          approvalAuthorizationValidator: approvals.validateAuthorization,
+          close: () => {
+            approvals.close("session_closed");
+          },
+        };
+      },
+    });
+    let completion!: Promise<void>;
+    const rawCompletion = runtime.runNewInstruction(command.instruction, {
+      signal: controller.signal,
+    });
+    completion = rawCompletion
+      .then(() => undefined)
+      .catch((error) => {
+        if (!acceptedSettled) {
+          acceptedSettled = true;
+          rejectAccepted(error);
+        }
+      })
+      .finally(() => {
+        if (this.activeThreadRuns.get(thread.id)?.completion === completion) {
+          this.activeThreadRuns.delete(thread.id);
+        }
+        if (registeredRuntime?.runPromise === completion) {
+          registeredRuntime.runPromise = undefined;
+        }
+      });
+    this.activeThreadRuns.set(thread.id, { controller, completion });
+    if (registeredRuntime) registeredRuntime.runPromise = completion;
+    let ids: { sessionId: string; runId: string };
+    try {
+      ids = await accepted;
+    } catch (error) {
+      await completion;
+      this.removeThreadSessionBeforeStart(registeredRuntime);
+      throw error;
+    }
+    if (registeredRuntime) registeredRuntime.runPromise = completion;
+    return {
+      kind: "thread_instruction_accepted",
+      projectId: command.projectId,
+      threadId: thread.id,
+      sessionId: ids.sessionId,
+      runId: ids.runId,
+      createsFreshSession: true,
+      createsFreshRun: true,
+      revalidatesWorkspaceAndPermissions: true,
+      requiresFreshApproval: true,
+      restoresProviderState: false,
+      restoresToolCalls: false,
+      restoresApprovals: false,
+      restoresGrants: false,
+    };
+  }
+
+  private registerThreadSession(runtime: SessionRuntime, threadId: string): void {
+    const project =
+      this.runtimes.get(runtime.projectId) ?? {
+        sessions: new Map<string, SessionRuntime>(),
+        sessionOrder: [],
+        archivedEvidence: [],
+      };
+    project.sessions.set(runtime.session.id, runtime);
+    project.sessionOrder.push(runtime.session.id);
+    project.selectedSessionId = runtime.session.id;
+    project.selectedThreadId = threadId;
+    trimProjectSessions(project);
+    this.runtimes.set(runtime.projectId, project);
+    this.selectedProjectId = runtime.projectId;
+  }
+
+  private removeThreadSessionBeforeStart(runtime: SessionRuntime | undefined): void {
+    if (!runtime || runtime.currentRunId !== undefined) return;
+    const project = this.runtimes.get(runtime.projectId);
+    runtime.unsubscribe();
+    runtime.approvals.close("session_closed");
+    project?.sessions.delete(runtime.session.id);
+    if (project) {
+      project.sessionOrder = project.sessionOrder.filter(
+        (sessionId) => sessionId !== runtime.session.id,
+      );
+      if (project.selectedSessionId === runtime.session.id) {
+        project.selectedSessionId = project.sessionOrder.at(-1);
+      }
+    }
+  }
+
+  private selectThread(projectId: string, threadId: string): void {
+    const project =
+      this.runtimes.get(projectId) ?? {
+        sessions: new Map<string, SessionRuntime>(),
+        sessionOrder: [],
+        archivedEvidence: [],
+      };
+    project.selectedThreadId = threadId;
+    this.runtimes.set(projectId, project);
+    this.selectedProjectId = projectId;
+  }
+
+  private async requireProjectThread(
+    projectId: string,
+    threadId: string,
+  ): Promise<PersistentThread> {
+    const thread = await this.options.threadStore!.read(threadId);
+    if (!thread || thread.projectId !== projectId) {
+      throw new ThreadStoreError("THREAD_NOT_FOUND", "Thread was not found.");
+    }
+    return thread;
+  }
+
+  private async requireSameWorkspace(
+    projectId: string,
+    grantId: string,
+    canonicalWorkspace: string,
+  ): Promise<void> {
+    const resolved = await this.resolveProject(projectId, grantId);
+    if (resolved.canonicalPath !== canonicalWorkspace) {
+      throw new ProjectGrantError(
+        "GRANT_INVALID",
+        "The granted directory identity has changed.",
+      );
+    }
   }
 
   private async dispatch(
@@ -1655,6 +2057,8 @@ export class LocalGuiCoreHost {
   ): void {
     if (event.type === "run_started") {
       runtime.currentRunId = event.runId;
+      runtime.onRunStarted?.(event.runId);
+      runtime.onRunStarted = undefined;
       const pendingTask = runtime.pendingTask;
       runtime.pendingTask = undefined;
       if (pendingTask !== undefined) {
@@ -2093,6 +2497,120 @@ function projectAgentEvent(
   }
 }
 
+function projectThread(thread: PersistentThread): GuiThreadProjection {
+  const messages: GuiThreadProjection["messages"] = [];
+  let bytes = 2;
+  let omitted = 0;
+  for (let index = thread.messages.length - 1; index >= 0; index -= 1) {
+    const source = thread.messages[index]!;
+    const bounded = boundUtf8(
+      source.content,
+      GUI_THREAD_LIMITS.maxHistoryMessageBytes,
+    );
+    const message = {
+      role: source.role,
+      content: bounded.text,
+      createdAt: source.createdAt,
+      redacted: source.redacted,
+      truncated: source.truncated || bounded.truncated,
+    };
+    const messageBytes = Buffer.byteLength(JSON.stringify(message), "utf8") + 1;
+    if (
+      messages.length >= GUI_THREAD_LIMITS.maxHistoryMessages ||
+      bytes + messageBytes > GUI_THREAD_LIMITS.maxHistoryBytes
+    ) {
+      omitted = index + 1;
+      break;
+    }
+    messages.unshift(message);
+    bytes += messageBytes;
+  }
+  return {
+    threadId: thread.id,
+    title: thread.title,
+    createdAt: thread.createdAt,
+    updatedAt: thread.updatedAt,
+    messageCount: thread.messages.length,
+    runCount: thread.runs.length,
+    messages,
+    historyTruncated:
+      omitted > 0 ||
+      messages.length !== thread.messages.length ||
+      messages.some((message) => message.truncated),
+    continuation: {
+      createsFreshSession: true,
+      createsFreshRun: true,
+      revalidatesWorkspaceAndPermissions: true,
+      requiresFreshApproval: true,
+      restoresProviderState: false,
+      restoresToolCalls: false,
+      restoresApprovals: false,
+      restoresGrants: false,
+    },
+  };
+}
+
+function boundUtf8(
+  value: string,
+  maxBytes: number,
+): { text: string; truncated: boolean } {
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) {
+    return { text: value, truncated: false };
+  }
+  let end = value.length;
+  while (
+    end > 0 &&
+    Buffer.byteLength(value.slice(0, end), "utf8") > maxBytes
+  ) {
+    end -= 1;
+  }
+  while (
+    end > 0 &&
+    end < value.length &&
+    value.charCodeAt(end) >= 0xdc00 &&
+    value.charCodeAt(end) <= 0xdfff
+  ) {
+    end -= 1;
+  }
+  return { text: value.slice(0, end), truncated: true };
+}
+
+function normalizeThreadHostError(error: unknown): {
+  code: GuiThreadErrorCode;
+  message: string;
+} {
+  if (error instanceof ProjectGrantError) {
+    return {
+      code: "PROJECT_GRANT_REQUIRED",
+      message: "The project grant is missing, revoked, or invalid.",
+    };
+  }
+  if (error instanceof ThreadStoreError) {
+    if (error.code === "THREAD_NOT_FOUND") {
+      return { code: "THREAD_NOT_FOUND", message: "Thread was not found." };
+    }
+    if (error.code === "THREAD_RUN_ACTIVE") {
+      return { code: "THREAD_BUSY", message: "Thread already has an active run." };
+    }
+    return {
+      code: "THREAD_STORE_UNAVAILABLE",
+      message: "Persistent Thread storage is unavailable.",
+    };
+  }
+  if (error instanceof GuiHostError) {
+    if (error.code === "LIVE_PROVIDER_UNAVAILABLE") {
+      return { code: error.code, message: error.message };
+    }
+    if (error.code === "HOST_UNAVAILABLE") {
+      return { code: error.code, message: "The GUI Thread Host is closed." };
+    }
+  }
+  return {
+    code: "HOST_INTERNAL_ERROR",
+    message: "The GUI Thread Host could not complete the request.",
+  };
+}
+
 function normalizeHostError(error: unknown): GuiHostError {
   if (error instanceof GuiHostError) {
     return error;
@@ -2247,6 +2765,22 @@ function failure(
 ): GuiCoreResponse {
   return {
     schemaVersion: GUI_CORE_SCHEMA_VERSION,
+    requestId,
+    ok: false,
+    error: {
+      code,
+      message: message.slice(0, 1_000),
+    },
+  };
+}
+
+function threadFailure(
+  requestId: string,
+  code: GuiThreadErrorCode,
+  message: string,
+): GuiThreadResponse {
+  return {
+    schemaVersion: GUI_THREAD_SCHEMA_VERSION,
     requestId,
     ok: false,
     error: {

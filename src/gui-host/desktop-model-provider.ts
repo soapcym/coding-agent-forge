@@ -17,6 +17,11 @@ import { ToolRegistry } from "../tools/tool-registry.js";
 import type { TrajectorySink } from "../trajectory/trajectory.js";
 import { DeclaredReadOnlyWorkspaceDiffTracker } from "../trajectory/workspace-diff.js";
 import { createDefaultOfflineAgent } from "./local-core-host.js";
+import { FakeModel } from "../models/fake-model.js";
+import {
+  ModelThreadSummarizer,
+  type ThreadSummarizer,
+} from "../thread/thread.js";
 
 const MINIMAX_GLOBAL_ANTHROPIC_BASE_URL =
   "https://api.minimax.io/anthropic";
@@ -178,6 +183,53 @@ export class DesktopModelProvider {
       this.selection.config.apiKey,
     );
   }
+
+  createThreadSummarizer(): ThreadSummarizer {
+    if (this.selection.mode === "offline_fake") {
+      return new ModelThreadSummarizer(
+        new FakeModel(
+          [
+            {
+              content:
+                "Earlier completed Thread turns were compacted by the deterministic offline FakeModel.",
+              toolCalls: [],
+            },
+          ],
+          { repeatLastResponse: true },
+        ),
+      );
+    }
+    if (this.selection.mode === "deepseek_live") {
+      if (!this.selection.config) {
+        return unavailableThreadSummarizer("deepseek_live");
+      }
+      return new ModelThreadSummarizer(
+        new ExactSecretRedactingModel(
+          this.selection.createModel(this.selection.config),
+          this.selection.config.apiKey,
+        ),
+      );
+    }
+    if (!this.selection.config) {
+      return unavailableThreadSummarizer("minimax_live");
+    }
+    return new ModelThreadSummarizer(
+      new ExactSecretRedactingModel(
+        this.selection.createModel(this.selection.config),
+        this.selection.config.apiKey,
+      ),
+    );
+  }
+}
+
+function unavailableThreadSummarizer(
+  mode: Exclude<DesktopProviderMode, "offline_fake">,
+): ThreadSummarizer {
+  return {
+    async summarize() {
+      throw new DesktopLiveProviderUnavailableError(mode);
+    },
+  };
 }
 
 function createDesktopLiveAgent(

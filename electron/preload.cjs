@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld(
     inspector: invoke("studyai:desktop:inspector"),
     localExport: invoke("studyai:desktop:local-export"),
     replay: invoke("studyai:desktop:checkpoint-replay"),
+    thread: invoke("studyai:desktop:thread"),
   }),
 );

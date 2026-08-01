@@ -303,6 +303,7 @@ describe("G1A GUI fixture renderer", () => {
       join(sourceRoot, "gui-context"),
       join(sourceRoot, "gui-export"),
       join(sourceRoot, "gui-preferences"),
+      join(sourceRoot, "gui-thread"),
     ];
     const sourcePaths = [
       ...sourceDirectories.flatMap((directory) =>

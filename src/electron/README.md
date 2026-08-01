@@ -12,10 +12,11 @@ separate debug entry remains strictly offline FakeModel-only.
   only for local disposable debug packages and automated smoke.
 - `desktop-main.ts` owns the BrowserWindow, native directory/save pickers,
   fixed private Host storage root, model provider composition, and shutdown.
-- `ipc-router.ts` registers exactly six renderer channels: Core, read-only
+- `ipc-router.ts` registers exactly seven renderer channels: Core, read-only
   Inspector, renderer-safe Approval, read-only checkpoint replay, and the
-  strict Context/Resume and secure local-export command projections.
-- `electron/preload.cjs` exposes exactly six `invoke` functions. It exposes no
+  strict Context/Resume, secure local-export, and persistent-Thread command
+  projections.
+- `electron/preload.cjs` exposes exactly seven `invoke` functions. It exposes no
   raw `ipcRenderer`, event subscription, Node, filesystem, environment, shell,
   navigation, download, or persistence API.
 - Existing renderer transports continue to build versioned request IDs and
@@ -57,6 +58,7 @@ to the renderer:
 | Replay | `LocalGuiCoreHost.executeCheckpointReplay` | 520 KiB |
 | Context/Resume | `LocalGuiCoreHost.executeContextResume` | 600 KiB |
 | Local export | `LocalGuiCoreHost.executeLocalExport` | 128 KiB |
+| Persistent Thread | `LocalGuiCoreHost.executeThread` | 384 KiB |
 
 These limits do not replace the stricter existing schema limits. Approval uses
 the renderer allowlist, so trusted management commands never become renderer
@@ -113,7 +115,7 @@ embedded checksum, and a clean offline `npm ci` succeeds.
 
 The real-runtime smoke uses a temporary home, user-data directory, Host store,
 and project, filters inherited environment variables, and drives the
-six-method preload bridge through Core with FakeModel. It is deliberately
+seven-method preload bridge through Core with FakeModel. It is deliberately
 excluded from the production TypeScript entry.
 
 The downloaded development bundle is left byte-unchanged. On macOS arm64, the
@@ -124,7 +126,7 @@ copy. LaunchServices receives an isolated HOME/TMPDIR/userData/project. The
 copy is removed in an outer cleanup boundary on assembly, timeout, failure, or
 success.
 
-The real package smoke verifies Electron `43.2.0`, the six fixed preload
+The real package smoke verifies Electron `43.2.0`, the seven fixed preload
 methods, Context settings/candidate projections, a FakeModel task reaching
 terminal state, strict export prepare/confirm reaching an atomic mode-0600
 write without returning its path/content, renderer `process` and `require`

@@ -45,6 +45,7 @@ export interface ThreadStoreSummary {
   id: string;
   projectId: string;
   title: string;
+  createdAt: string;
   updatedAt: string;
   revision: number;
   messageCount: number;
@@ -161,6 +162,7 @@ export class FileThreadStore {
           id: thread.id,
           projectId: thread.projectId,
           title: thread.title,
+          createdAt: thread.createdAt,
           updatedAt: thread.updatedAt,
           revision: thread.revision,
           messageCount: thread.messages.length,

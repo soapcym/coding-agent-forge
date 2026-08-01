@@ -34,9 +34,11 @@ import {
   type DesktopModelProviderOptions,
 } from "./desktop-model-provider.js";
 import { GuiHostError } from "./local-core-host.js";
+import { FileThreadStore } from "../thread/file-thread-store.js";
 
 const CHECKPOINT_STORAGE_DIRECTORY = "session-checkpoints";
 const SHARED_SETTINGS_DIRECTORY = "shared-settings";
+const THREAD_STORAGE_DIRECTORY = "persistent-threads";
 
 export interface LocalGuiHostResources {
   host: LocalGuiCoreHost;
@@ -82,6 +84,7 @@ export async function createLocalGuiHostResources(
   let replayCatalog: HostCheckpointReplayCatalog | undefined;
   let contextCore: ContextResumeCore | undefined;
   let localExportHost: LocalSecureExportHost | undefined;
+  let threadStore: FileThreadStore | undefined;
   let host: LocalGuiCoreHost | undefined;
   try {
     try {
@@ -96,6 +99,9 @@ export async function createLocalGuiHostResources(
     }
     settingsStore = await FileSharedSettingsStore.open(
       join(options.storageDirectory, SHARED_SETTINGS_DIRECTORY),
+    );
+    threadStore = await FileThreadStore.open(
+      join(options.storageDirectory, THREAD_STORAGE_DIRECTORY),
     );
     replayCatalog = HostCheckpointReplayCatalog.fromStore(
       checkpointStore,
@@ -170,6 +176,8 @@ export async function createLocalGuiHostResources(
       checkpointReplayCatalog: replayCatalog,
       contextResumeCore: contextCore,
       ...(localExportHost ? { localExportHost } : {}),
+      threadStore,
+      threadSummarizer: provider.createThreadSummarizer(),
       providerStatus: () => provider.status(),
       sessionFactory: (canonicalWorkspace, sessionOptions) => {
         try {
@@ -208,6 +216,7 @@ export async function createLocalGuiHostResources(
           host!,
           settingsStore!,
           checkpointStore!,
+          threadStore!,
           grantStore,
         );
         return closePromise;
@@ -237,6 +246,9 @@ export async function createLocalGuiHostResources(
     await checkpointStore?.close().catch((cleanupError: unknown) => {
       cleanupErrors.push(cleanupError);
     });
+    await threadStore?.close().catch((cleanupError: unknown) => {
+      cleanupErrors.push(cleanupError);
+    });
     await grantStore.close().catch((cleanupError: unknown) => {
       cleanupErrors.push(cleanupError);
     });
@@ -254,6 +266,7 @@ async function closeResources(
   host: LocalGuiCoreHost,
   settingsStore: FileSharedSettingsStore,
   checkpointStore: FileSessionCheckpointStore,
+  threadStore: FileThreadStore,
   grantStore: ProjectGrantStore,
 ): Promise<void> {
   const errors: unknown[] = [];
@@ -269,6 +282,11 @@ async function closeResources(
   }
   try {
     await checkpointStore.close();
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
+    await threadStore.close();
   } catch (error) {
     errors.push(error);
   }

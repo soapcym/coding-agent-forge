@@ -99,6 +99,18 @@ import {
   GuiLocalExportTransportError,
   HttpGuiLocalExportTransport,
 } from "../gui-export/local-export-transport.js";
+import {
+  applyGuiThreadCatalog,
+  applyGuiThreadProjection,
+  bindGuiThreadBrowserState,
+  failGuiThreadOperation,
+  setGuiThreadBusy,
+  type GuiThreadBrowserState,
+} from "../gui-thread/thread-browser-state.js";
+import {
+  GuiThreadTransportError,
+  HttpGuiThreadTransport,
+} from "../gui-thread/thread-transport.js";
 
 const root = document.querySelector<HTMLElement>("#app");
 if (root === null) {
@@ -122,12 +134,14 @@ const contextResumeTransport = new HttpGuiContextResumeTransport(
 const localExportTransport = new HttpGuiLocalExportTransport(
   desktopBridge?.localExport,
 );
+const threadTransport = new HttpGuiThreadTransport(desktopBridge?.thread);
 const approvalsBySession =
   new Map<string, ApprovalRendererState>();
 const approvalRefreshGenerationBySession = new Map<string, number>();
 let replayState: GuiCheckpointReplayBrowserState | undefined;
 let contextResumeState: GuiContextResumeBrowserState | undefined;
 let localExportState: GuiLocalExportBrowserState | undefined;
+let threadState: GuiThreadBrowserState | undefined;
 let displayPreferences = defaultGuiDisplayPreferences();
 let state: CoreGuiState = {
   projects: [],
@@ -145,6 +159,7 @@ function render(focusKey?: string): void {
       displayPreferences,
       selectedContextResumeState(),
       selectedLocalExportState(),
+      selectedThreadState(),
     ),
   );
   root?.removeAttribute("aria-busy");
@@ -156,6 +171,19 @@ function render(focusKey?: string): void {
       target.focus();
     }
   }
+}
+
+function selectedThreadState(): GuiThreadBrowserState | undefined {
+  const project = selectedCoreProject(state);
+  if (!project) {
+    threadState = undefined;
+    return undefined;
+  }
+  threadState = bindGuiThreadBrowserState(threadState, {
+    projectId: project.projectId,
+    grantId: project.grantId,
+  });
+  return threadState;
 }
 
 function selectedLocalExportState():
@@ -290,6 +318,16 @@ function pruneRendererStates(): void {
     )
   ) {
     localExportState = undefined;
+  }
+  if (
+    threadState &&
+    !state.projects.some(
+      (project) =>
+        project.projectId === threadState!.project.projectId &&
+        project.grantId === threadState!.project.grantId,
+    )
+  ) {
+    threadState = undefined;
   }
 }
 
@@ -667,6 +705,103 @@ async function refreshSnapshot(): Promise<void> {
   pruneRendererStates();
 }
 
+async function refreshThreadCatalog(
+  project: CoreProjectState,
+): Promise<void> {
+  threadState = setGuiThreadBusy(
+    bindGuiThreadBrowserState(threadState, {
+      projectId: project.projectId,
+      grantId: project.grantId,
+    }),
+  );
+  render();
+  try {
+    const data = await threadTransport.command({
+      command: "list_threads",
+      projectId: project.projectId,
+      grantId: project.grantId,
+    });
+    if (data.kind !== "thread_catalog") {
+      throw new Error("Unexpected Thread catalog response.");
+    }
+    threadState = applyGuiThreadCatalog(
+      threadState,
+      data.threads,
+      data.truncated,
+    );
+  } catch (error) {
+    threadState = failGuiThreadOperation(
+      threadState,
+      error instanceof GuiThreadTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地 Thread 列表不可用。",
+    );
+  }
+  render();
+}
+
+async function openSelectedThread(
+  project: CoreProjectState,
+  threadId: string,
+): Promise<void> {
+  threadState = setGuiThreadBusy(
+    bindGuiThreadBrowserState(threadState, {
+      projectId: project.projectId,
+      grantId: project.grantId,
+    }),
+  );
+  render();
+  try {
+    const data = await threadTransport.command({
+      command: "open_thread",
+      projectId: project.projectId,
+      grantId: project.grantId,
+      threadId,
+    });
+    if (data.kind !== "thread_opened") {
+      throw new Error("Unexpected Thread open response.");
+    }
+    threadState = applyGuiThreadProjection(threadState, data.thread);
+  } catch (error) {
+    threadState = failGuiThreadOperation(
+      threadState,
+      error instanceof GuiThreadTransportError
+        ? `${error.code}: ${error.message}`
+        : "本地 Thread 历史不可用。",
+    );
+  }
+  render("task-input");
+}
+
+async function createThread(project: CoreProjectState): Promise<void> {
+  threadState = setGuiThreadBusy(
+    bindGuiThreadBrowserState(threadState, {
+      projectId: project.projectId,
+      grantId: project.grantId,
+    }),
+  );
+  render();
+  try {
+    const data = await threadTransport.command({
+      command: "create_thread",
+      projectId: project.projectId,
+      grantId: project.grantId,
+    });
+    if (data.kind !== "thread_created") {
+      throw new Error("Unexpected Thread create response.");
+    }
+    threadState = applyGuiThreadProjection(threadState, data.thread);
+  } catch (error) {
+    threadState = failGuiThreadOperation(
+      threadState,
+      error instanceof GuiThreadTransportError
+        ? `${error.code}: ${error.message}`
+        : "新建 Thread 失败。",
+    );
+  }
+  render("task-input");
+}
+
 async function syncSelectedSession(
   mode: "latest" | "older" = "latest",
 ): Promise<void> {
@@ -965,6 +1100,8 @@ root.addEventListener("click", (event) => {
         throw new Error("Unexpected grant response.");
       }
       await refreshSnapshot();
+      const selected = selectedCoreProject(state);
+      if (selected) await refreshThreadCatalog(selected);
     });
     return;
   }
@@ -988,11 +1125,22 @@ root.addEventListener("click", (event) => {
       state = selectCoreProject(state, project.projectId);
       await refreshSnapshot();
       await syncSelectedSession();
+      const selected = selectedCoreProject(state);
+      if (selected) await refreshThreadCatalog(selected);
     });
     return;
   }
   const project = selectedCoreProject(state);
   if (!project) {
+    return;
+  }
+  if (action === "thread-create") {
+    void createThread(project);
+    return;
+  }
+  if (action === "thread-open") {
+    const threadId = button.dataset.threadId;
+    if (threadId) void openSelectedThread(project, threadId);
     return;
   }
   if (action === "local-export-format") {
@@ -1471,25 +1619,48 @@ root.addEventListener("submit", (event) => {
   }
   event.preventDefault();
   const project = selectedCoreProject(state);
-  const session = project ? selectedCoreSession(project) : undefined;
-  if (!project || !session || project.draft.trim().length === 0) {
+  const selectedThread = threadState?.selected;
+  if (
+    !project ||
+    !selectedThread ||
+    threadState?.project.projectId !== project.projectId ||
+    project.draft.trim().length === 0
+  ) {
     return;
   }
   const task = project.draft;
-  void runAction(async () => {
-    const data = await transport.command({
-      command: "submit_task",
-      projectId: project.projectId,
-      grantId: project.grantId,
-      sessionId: session.sessionId,
-      task,
-    });
-    if (data.kind !== "task_accepted") {
-      throw new Error("Unexpected task response.");
+  threadState = setGuiThreadBusy(threadState);
+  render();
+  void (async () => {
+    try {
+      const data = await threadTransport.command({
+        command: "continue_thread",
+        projectId: project.projectId,
+        grantId: project.grantId,
+        threadId: selectedThread.threadId,
+        instruction: task,
+      });
+      if (data.kind !== "thread_instruction_accepted") {
+        throw new Error("Unexpected Thread instruction response.");
+      }
+      threadState = { ...threadState!, busy: false, error: undefined };
+      state = updateSelectedDraft(state, "");
+      state = setSelectedNotice(
+        state,
+        "Thread 已创建新的 AgentSession/Run；workspace、grant、权限与审批将重新校验。",
+      );
+      await refreshSnapshot();
+      await syncSelectedSession();
+    } catch (error) {
+      threadState = failGuiThreadOperation(
+        threadState!,
+        error instanceof GuiThreadTransportError
+          ? `${error.code}: ${error.message}`
+          : "Thread 继续失败。",
+      );
     }
-    state = updateSelectedDraft(state, "");
-    state = setSelectedNotice(state, "任务已由 Core 接收，等待事件。");
-  });
+    render();
+  })();
 });
 
 async function pollSelectedProject(): Promise<void> {
@@ -1555,6 +1726,8 @@ async function pollSelectedProject(): Promise<void> {
 refreshSnapshot()
   .then(async () => {
     await syncSelectedSession();
+    const project = selectedCoreProject(state);
+    if (project) await refreshThreadCatalog(project);
     render();
   })
   .catch(() => {

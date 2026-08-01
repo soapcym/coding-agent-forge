@@ -9,7 +9,7 @@ GUI 不是“建立在 TUI 上”的下一层，也不调用或嵌入 TUI。GUI 
 - GUI renderer 不直接调用模型、不直接执行工具、不自行判断权限，也不复制 trajectory/replay 逻辑。
 - GUI 发出的任务、审批回答、取消请求和设置变更必须先经过有类型、有版本的 Core API。
 
-当前项目已经具备受控编辑工具、MiniMax adapter、trajectory/read-only replay、离线 Evaluation Harness、Action 8 编辑协议离线消融框架和 Action 9 交互式离线 CLI。Action 8 不包含 Context/Resume；相关共享 Core 能力等待 Action 10 Session/Event 及后续重新编号的恢复工作。Action 12 Approval 也是 GUI 实际接入前必须稳定的共享 Core 依赖。本文描述的是 G1–G7 未来计划，不表示 GUI 功能已经实现。
+当前项目已经具备受控编辑工具、DeepSeek 默认与显式 MiniMax provider、trajectory/read-only replay、离线 Evaluation Harness、Action 8 编辑协议离线消融框架、Action 9 交互式离线 CLI，以及已完成的 G1–G6 本地 GUI/Electron foundation。Action 19 的持久 Thread Core 已通过严格 Host/renderer 投影接入 GUI；这不扩大 renderer、工具、网络或旧会话恢复权限。本文同时保留历史路线与仍未授权的后续能力，不能把路线图条目解释为开放权限。
 
 ## 建议架构
 
@@ -256,12 +256,12 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 
 **目标：** 基于共享 Session/Event Core，完成 MVP 的会话新建/重置、聊天流、内联工具活动、清晰错误、证据保留和安全重试。
 
-> 2026-08-01：Action 18 已新增长期 Thread/短期 AgentSession-Run 分层、
-> Host-owned file store 与语义压缩 Core，但尚未接入 GUI。后续接线必须只投影
-> 严格解码的 Thread 列表/安全聊天/事件索引；renderer 不得获得 storage path、
-> checkpoint/trajectory、provider state、原始工具 I/O、approval/grant 或恢复执行
-> 权限。Thread continuation 仍需新指令、当前 workspace/permission 重校验和
-> fresh approval，不能把“打开历史”升级为“续跑旧动作”。
+> 2026-08-01：Action 19 的长期 Thread/短期 AgentSession-Run 分层、
+> Host-owned file store 与语义压缩 Core 已接入 GUI。renderer 只收到严格、固定、
+> 限长的项目内 Thread 目录和脱敏 user/assistant 历史；不含 storage path、
+> checkpoint/trajectory、provider state、原始工具 I/O、approval/grant、旧事件/
+> Run/Session 身份或恢复执行权限。每次 continue 都接受新指令、创建新的 Session/
+> Run，并重新校验当前 workspace/grant 与 fresh approval；打开历史不会续跑旧动作。
 
 ### 前置依赖
 
@@ -1273,11 +1273,11 @@ G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的�
 
 以下仅记录后续评审方向，不授权立即实现、开放真实模型、放宽工具权限或执行联网请求。
 
-### 1. 持久 Thread 与上下文压缩
+### 1. 持久 Thread 与上下文压缩（Core 与 GUI 基础接线已完成）
 
-- 将长期的 `Thread`（标题、项目绑定、安全聊天历史、事件索引与归档状态）与进程内 `AgentSession`、单次 `Run` 分离；退出或重启后可重新列出、打开、继续或 fork Thread。
+- 已将长期的 `Thread`（标题、项目绑定、安全聊天历史、事件索引与归档状态）与进程内 `AgentSession`、单次 `Run` 分离；退出或重启后可按项目重新列出、打开和继续。fork/archive 产品操作仍需独立设计与评审。
 - 完整历史用于用户回看；模型上下文采用“受控摘要 + 近期原文”的压缩链，达到上下文预算时生成新的可审查摘要，而不是删除历史。
-- checkpoint、原始 trajectory、provider state、工具输入/输出、审批/授权与凭据不得混入 Thread 存储。恢复执行始终是新 Run，并重新校验项目、当前权限与审批。
+- checkpoint、原始 trajectory、provider state、工具输入/输出、审批/授权与凭据不得混入 Thread 存储或 renderer 投影。继续执行始终是新 Session/Run，并重新校验项目、当前 grant/workspace 与审批。
 
 ### 2. 工具能力对齐与 GUI 受控接入
 

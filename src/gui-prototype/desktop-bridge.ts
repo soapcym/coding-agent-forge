@@ -7,6 +7,7 @@ export const STUDYAI_DESKTOP_IPC_CHANNELS = {
   replay: "studyai:desktop:checkpoint-replay",
   contextResume: "studyai:desktop:context-resume",
   localExport: "studyai:desktop:local-export",
+  thread: "studyai:desktop:thread",
 } as const;
 
 export type StudyAiDesktopIpcChannel =
@@ -31,6 +32,7 @@ export interface StudyAiDesktopBridge {
   replay: StudyAiDesktopCommandExecutor;
   contextResume: StudyAiDesktopCommandExecutor;
   localExport: StudyAiDesktopCommandExecutor;
+  thread: StudyAiDesktopCommandExecutor;
 }
 
 const BRIDGE_KEYS = [
@@ -40,6 +42,7 @@ const BRIDGE_KEYS = [
   "inspector",
   "localExport",
   "replay",
+  "thread",
 ] as const;
 
 export function resolveStudyAiDesktopBridge(

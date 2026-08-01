@@ -509,7 +509,7 @@ reported as completed and does not create a cancelled-run recovery candidate.
 
 ## Persistent Threads and semantic context compression
 
-Action 18 adds a long-lived, project-bound `Thread` above short-lived runtime
+Action 19 adds a long-lived, project-bound `Thread` above short-lived runtime
 `AgentSession`/Run objects. The Host-owned file store persists a stable opaque
 Thread ID, bounded fixed metadata, common-secret-redacted user/assistant chat,
 safe event indexes, terminal run references, and an optional controlled
@@ -529,8 +529,12 @@ are summarized through an injected `ThreadSummarizer`; recent complete turns
 stay verbatim and full redacted chat remains on disk. The provided
 `ModelThreadSummarizer` uses the existing `ModelAdapter` with an empty tool list
 and treats source text and summary as untrusted historical context. Unit tests
-use `FakeModel`; no GUI/TUI/Electron/live-provider wiring or real request is
-part of Action 18. See [`src/thread/README.md`](src/thread/README.md).
+use `FakeModel`; the Core Action itself made no GUI/TUI/Electron/live-provider
+wiring or real request. The later GUI wiring adds a strict Host-owned
+list/create/open/continue composition: renderer receives only fixed bounded
+Thread metadata and redacted user/assistant text, while every continuation
+still creates a new Session/Run with current project-grant validation and a
+fresh approval manager. See [`src/thread/README.md`](src/thread/README.md).
 
 ## Checkpoint persistence and Context/Resume Core
 
@@ -838,7 +842,7 @@ tools rather than adding GUI write authority.
 
 The desktop reuses the same browser renderer through a conservative Electron
 main/preload boundary. Main owns native pickers, the private storage root,
-Local GUI Host, lifecycle, and six fixed IPC handlers. The normal development/
+Local GUI Host, lifecycle, and seven fixed IPC handlers. The normal development/
 production entry reads only allowlisted `DEEPSEEK_*` values from the
 project-local `.env` in the trusted Host and defaults new sessions to DeepSeek
 V4 Flash Responses. MiniMax remains an explicit compatibility provider. A
@@ -875,7 +879,7 @@ manifest and lock so its Node 22+ installer requirements do not change the Node
 and a clean offline reinstall succeeds. For real local package E2E, the runner
 copies the runtime and minimal built app into a unique temporary `.app`,
 ad-hoc signs only that disposable copy, launches it through LaunchServices with
-isolated private paths, and removes it. The smoke verifies the six-method
+isolated private paths, and removes it. The smoke verifies the seven-method
 bridge, FakeModel terminal behavior, renderer Node isolation, no-network CSP,
 navigation denial, forged-path rejection, and approval allowlist. The original
 runtime is not modified. This is not distribution signing, notarization,
