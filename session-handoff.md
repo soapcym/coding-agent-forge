@@ -1,5 +1,34 @@
 # Session Handoff
 
+## Electron Desktop GUI Layout Round 1 Handoff — 2026-08-01
+
+- Review the single local commit from detached worktree
+  `/Users/kongwen/.codex/worktrees/a65d/studyAI`, based on `67889a0`. It is a
+  renderer layout Action only; do not merge or push without separate
+  coordinator authorization.
+- Primary source files are `src/gui-prototype/core-view.ts` and
+  `gui-prototype/styles.css`. The selected project expands its sessions and
+  create/reset controls in the left sidebar. The center contains the selected
+  session heading/status, timeline, and fixed keyed composer. The existing
+  right Inspector function/content remains intact.
+- `tests/gui-desktop-layout.test.ts` is the focused layout regression. Preserve
+  `data-render-key=timeline-<session>` and
+  `data-render-key=composer-<project>` so polling cannot regress the prior
+  draft/focus/scroll identity fix. Rebuild committed JS only through
+  `npm run build:gui`; never hand-edit `gui-prototype/assets`.
+- Verified with Node 20.19.5: focused typecheck plus 6 files / 33 tests; full
+  `./init.sh` with 58 files / 593 tests and FakeModel demo; Electron foundation
+  source build with 47 trusted / 35 renderer-boundary scans; Harness 100/100;
+  JSON and diff hygiene passed.
+- No Core/Host command, Inspector contract, permission, provider, live
+  configuration, persistence, export, IPC, preload, Electron main, or package
+  authority changed. No `.env`, key, real request, packaging, signing, merge,
+  or push was used.
+- Residual review boundary: this Action does not claim packaged visual QA or
+  pixel-perfect behavior for every resized desktop window. If further tuning
+  is requested, keep it renderer-only and rerun the layout, keyed-DOM,
+  G2/G3/Inspector, full Harness, and Electron foundation source gates.
+
 ## DeepSeek Default Provider Action 19 Handoff — 2026-08-01
 
 - Review `/Users/kongwen/.codex/worktrees/d331/studyAI` as an uncommitted,

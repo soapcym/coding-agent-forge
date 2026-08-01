@@ -346,6 +346,11 @@ function projectsPanel(
         attrs: { class: "project-list" },
         children: state.projects.map((project) =>
           node("li", {
+            attrs: {
+              class: project.selected
+                ? "project-item is-current"
+                : "project-item",
+            },
             children: [
               node("button", {
                 attrs: {
@@ -369,6 +374,9 @@ function projectsPanel(
                   }),
                 ],
               }),
+              ...(project.selected
+                ? [projectSessions(project)]
+                : []),
             ],
           }),
         ),
@@ -394,6 +402,103 @@ function projectsPanel(
                 : `${providerModeLabel(state.provider?.mode)} 配置不可用；新会话将被安全阻止，不会回退到 FakeModel。`
               : "Offline FakeModel Host · 不读取 live provider 凭据或发起模型网络请求。"
             : "Core Host 连接异常；未自动批准、重试或恢复。",
+      }),
+    ],
+  });
+}
+
+function projectSessions(project: CoreProjectState): UiNode {
+  const session = selectedCoreSession(project);
+  const active =
+    session?.status === "running" ||
+    session?.taskState === "waiting_approval" ||
+    session?.taskState === "cancelling";
+  return node("section", {
+    attrs: {
+      class: "project-sessions",
+      "aria-label": `${project.displayName} 会话`,
+    },
+    children: [
+      node("div", {
+        attrs: { class: "project-sessions-heading" },
+        children: [
+          node("h2", { text: "Sessions" }),
+          node("span", {
+            text: `${project.sessionStates.length}/20`,
+          }),
+        ],
+      }),
+      node("ul", {
+        attrs: { class: "session-list" },
+        children:
+          project.sessionStates.length > 0
+            ? project.sessionStates.map((candidate, index) =>
+                node("li", {
+                  children: [
+                    node("button", {
+                      attrs: {
+                        type: "button",
+                        class:
+                          candidate.sessionId ===
+                          project.selectedSessionId
+                            ? "session-button is-current"
+                            : "session-button",
+                        "data-action": "select-session",
+                        "data-session-id": candidate.sessionId,
+                        "data-focus-key": `session-${candidate.sessionId}`,
+                        "aria-pressed":
+                          candidate.sessionId ===
+                          project.selectedSessionId
+                            ? "true"
+                            : "false",
+                      },
+                      children: [
+                        node("span", { text: `会话 ${index + 1}` }),
+                        node("span", {
+                          attrs: { class: "session-button-meta" },
+                          text: `${isLiveProviderMode(candidate.providerMode) ? "live" : "offline"} · ${candidate.status === "running"
+                            ? candidate.taskState ?? "running"
+                            : candidate.lastRun?.stopReason ?? "empty"} · ${
+                            candidate.lastActivityAt?.slice(11, 19) ??
+                            "no activity"
+                          }`,
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+              )
+            : [
+                node("li", {
+                  attrs: { class: "session-list-empty" },
+                  text: "还没有会话",
+                }),
+              ],
+      }),
+      node("div", {
+        attrs: { class: "session-management-actions" },
+        children: [
+          node("button", {
+            attrs: {
+              type: "button",
+              class: "secondary-button",
+              "data-action": "request-new-session",
+              "data-focus-key": "new-session",
+              ...(active ? { disabled: "" } : {}),
+            },
+            text: "+ 新建会话",
+          }),
+          node("button", {
+            attrs: {
+              type: "button",
+              class: "secondary-button",
+              "data-action": "request-reset-session",
+              "data-focus-key": "reset-session",
+              ...(!session || active ? { disabled: "" } : {}),
+            },
+            text: "重置",
+          }),
+        ],
       }),
     ],
   });
@@ -571,8 +676,7 @@ function chatPanel(
   return node("main", {
     attrs: { class: "chat-panel" },
     children: [
-      chatHeader(project, session, Boolean(active)),
-      sessionStrip(project),
+      chatHeader(project, session),
       ...(project.notice || state.hostError
         ? [
             node("p", {
@@ -614,19 +718,31 @@ function chatPanel(
 function chatHeader(
   project: CoreProjectState,
   session: CoreSessionState | undefined,
-  active: boolean,
 ): UiNode {
+  const sessionIndex = session
+    ? project.sessionStates.findIndex(
+        (candidate) => candidate.sessionId === session.sessionId,
+      )
+    : -1;
   return node("header", {
     attrs: { class: "chat-header" },
     children: [
       node("div", {
         children: [
-          node("p", { attrs: { class: "eyebrow" }, text: "CHAT + EVENTS" }),
-          node("h2", { text: project.displayName }),
+          node("p", {
+            attrs: { class: "eyebrow" },
+            text: project.displayName,
+          }),
+          node("h2", {
+            text:
+              sessionIndex >= 0
+                ? `会话 ${sessionIndex + 1}`
+                : "准备新会话",
+          }),
           node("p", {
             attrs: { class: "session-label" },
             text: session
-              ? `当前 session · ${shortId(session.sessionId)} · ${providerModeLabel(session.providerMode)} · ${streamLabels[session.streamState]}`
+              ? `${shortId(session.sessionId)} · ${providerModeLabel(session.providerMode)} · ${streamLabels[session.streamState]}`
               : "尚未创建 session",
           }),
         ],
@@ -643,66 +759,9 @@ function chatHeader(
               ? taskLabels[session.taskState]
               : "空闲",
           }),
-          node("button", {
-            attrs: {
-              type: "button",
-              class: "secondary-button",
-              "data-action": "request-new-session",
-              "data-focus-key": "new-session",
-              ...(active ? { disabled: "" } : {}),
-            },
-            text: "新建会话",
-          }),
-          node("button", {
-            attrs: {
-              type: "button",
-              class: "secondary-button",
-              "data-action": "request-reset-session",
-              "data-focus-key": "reset-session",
-              ...(!session || active ? { disabled: "" } : {}),
-            },
-            text: "重置",
-          }),
         ],
       }),
     ],
-  });
-}
-
-function sessionStrip(project: CoreProjectState): UiNode {
-  return node("section", {
-    attrs: {
-      class: "session-strip",
-      "aria-label": "Sessions",
-    },
-    children: project.sessionStates.map((session, index) =>
-      node("button", {
-        attrs: {
-          type: "button",
-          class:
-            session.sessionId === project.selectedSessionId
-              ? "session-button is-current"
-              : "session-button",
-          "data-action": "select-session",
-          "data-session-id": session.sessionId,
-          "aria-pressed":
-            session.sessionId === project.selectedSessionId
-              ? "true"
-              : "false",
-        },
-        children: [
-          node("span", { text: `会话 ${index + 1}` }),
-          node("span", {
-            attrs: { class: "session-button-meta" },
-            text: `${isLiveProviderMode(session.providerMode) ? "live" : "offline"} · ${session.status === "running"
-              ? session.taskState ?? "running"
-              : session.lastRun?.stopReason ?? "empty"} · ${
-              session.lastActivityAt?.slice(11, 19) ?? "no activity"
-            }`,
-          }),
-        ],
-      }),
-    ),
   });
 }
 

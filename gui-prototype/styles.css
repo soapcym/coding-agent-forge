@@ -25,10 +25,13 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 15% 0%, #f9fbf7 0, transparent 36rem),
-    #eef1ed;
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+#app {
+  min-height: 100vh;
 }
 
 button,
@@ -53,15 +56,17 @@ textarea:focus-visible {
 
 .app-shell {
   display: grid;
-  grid-template-columns: minmax(210px, 260px) minmax(0, 1fr) minmax(300px, 390px);
-  width: min(1540px, 100%);
-  min-height: calc(100vh - 48px);
-  margin: 0 auto;
+  grid-template-columns: minmax(230px, 280px) minmax(0, 1fr) minmax(300px, 390px);
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  margin: 0;
   overflow: hidden;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .app-shell[data-gui-font-scale="small"] {
@@ -73,11 +78,11 @@ textarea:focus-visible {
 }
 
 .app-shell[data-gui-panel-layout="focus_chat"] {
-  grid-template-columns: minmax(180px, 220px) minmax(520px, 1fr) minmax(250px, 310px);
+  grid-template-columns: minmax(230px, 280px) minmax(520px, 1fr) minmax(250px, 310px);
 }
 
 .app-shell[data-gui-panel-layout="focus_inspector"] {
-  grid-template-columns: minmax(175px, 210px) minmax(320px, 0.72fr) minmax(390px, 1.28fr);
+  grid-template-columns: minmax(230px, 280px) minmax(320px, 0.72fr) minmax(390px, 1.28fr);
 }
 
 .app-shell[data-gui-theme="dark"] {
@@ -186,6 +191,7 @@ textarea:focus-visible {
 .inspector-panel {
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: auto;
   border-left: 1px solid var(--line);
   background: #f8fafc;
@@ -544,7 +550,10 @@ textarea:focus-visible {
   flex-direction: column;
   gap: 20px;
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   padding: 28px 20px;
+  overflow-y: auto;
   background: var(--panel);
   border-right: 1px solid var(--line);
 }
@@ -602,6 +611,10 @@ h3 {
   list-style: none;
 }
 
+.project-item {
+  min-width: 0;
+}
+
 .project-button {
   display: grid;
   width: 100%;
@@ -631,6 +644,63 @@ h3 {
 .project-status {
   color: var(--muted);
   font-size: 0.74rem;
+}
+
+.project-sessions {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 10px 12px;
+  padding: 10px 0 0 12px;
+  border-left: 1px solid var(--line);
+}
+
+.project-sessions-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.project-sessions-heading h2 {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.project-sessions-heading span,
+.session-list-empty {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.session-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-list .session-button {
+  width: 100%;
+  min-width: 0;
+}
+
+.session-list-empty {
+  padding: 8px 10px;
+}
+
+.session-management-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.session-management-actions .secondary-button {
+  min-height: 34px;
+  padding: 6px 9px;
+  font-size: 0.72rem;
 }
 
 .secondary-button,
@@ -707,7 +777,10 @@ h3 {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  max-height: calc(100vh - 48px);
+  min-height: 0;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
 }
 
 .chat-header {
@@ -757,18 +830,9 @@ h3 {
   font-size: 0.82rem;
 }
 
-.session-strip {
-  display: flex;
-  gap: 8px;
-  padding: 10px 26px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--line);
-}
-
 .session-button {
   display: grid;
-  flex: 0 0 auto;
-  min-width: 112px;
+  min-width: 0;
   gap: 2px;
   padding: 8px 10px;
   color: var(--ink);
@@ -790,7 +854,7 @@ h3 {
 
 .timeline-scroll {
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: 0;
   padding: 20px 26px;
   overflow-y: auto;
 }
@@ -798,8 +862,9 @@ h3 {
 .timeline {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   gap: 14px;
-  min-height: 220px;
+  min-height: 0;
   padding: 24px 26px;
   overflow-y: auto;
 }
@@ -992,7 +1057,9 @@ h3 {
 }
 
 .composer-wrap {
+  flex: 0 0 auto;
   padding: 0 26px 24px;
+  background: var(--paper);
 }
 
 .composer {
@@ -1039,10 +1106,13 @@ h3 {
 @media (max-width: 720px) {
   body {
     padding: 0;
+    overflow: auto;
   }
 
   .app-shell {
     grid-template-columns: 1fr;
+    width: 100%;
+    height: auto;
     min-height: 100vh;
     border: 0;
     border-radius: 0;
@@ -1058,11 +1128,13 @@ h3 {
     max-width: 100vw;
     padding: 18px;
     overflow: hidden;
+    height: auto;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
 
   .inspector-panel {
+    height: auto;
     border-left: 0;
     border-top: 1px solid var(--line);
   }
@@ -1081,6 +1153,7 @@ h3 {
   }
 
   .chat-panel {
+    height: auto;
     min-height: 68vh;
     max-height: none;
   }

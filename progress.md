@@ -1,5 +1,42 @@
 # Session Progress Log
 
+## Electron Desktop GUI Layout Round 1 — 2026-08-01
+
+- Started from clean detached HEAD `67889a0`. The only active feature is
+  `gui-electron-desktop-layout-round-1`; no unrelated roadmap Action was
+  changed.
+- Removed the Web-prototype frame from the desktop viewport: body padding,
+  outer max width, margin, border, radius, shadow, and decorative background
+  are gone. The three-panel shell now fills `100vw` and `100dvh`, with separate
+  scrolling for the stable left navigation, center timeline, and existing
+  right Inspector.
+- The selected project now expands its bounded process-local session list in
+  the left sidebar. Session selection, new-session, and reset controls moved
+  there without changing their existing strict Core commands. The center no
+  longer renders the horizontal session strip or management controls; it shows
+  the selected session title/status, message/tool event timeline, and a
+  non-scrolling bottom composer whose keyed identity remains unchanged.
+- The right Inspector builder and all Inspector content/actions are unchanged.
+  Renderer text still mounts through the keyed `textContent` path; no path,
+  raw tool IO, provider state, grant token, Node/Electron, network, filesystem,
+  or permission authority was added.
+- Added `tests/gui-desktop-layout.test.ts` to prove sidebar ownership, center
+  containment, three-panel ordering, retained Inspector affordances, viewport
+  fill, independent timeline scrolling, and fixed composer placement.
+  Generated browser assets were updated only by `npm run build:gui` through
+  `npm run build:electron-foundation`; no file under
+  `gui-prototype/assets` was hand-edited.
+- Node 20.19.5 focused verification passed typecheck and 6 GUI files / 33
+  tests. `npm run build:electron-foundation` passed its 47 trusted / 35
+  renderer-boundary file scan. Final `./init.sh` passed typecheck, 58 files /
+  593 deterministic offline tests, and the FakeModel demo. Harness validation
+  remained 100/100 and `git diff --check` passed.
+- Deliberately not run: production/live Electron entry, real provider request,
+  `.env` or credential access, package/runtime E2E, signing, notarization,
+  merge, or push. Residual risk is visual tuning across unusual desktop window
+  sizes and long project/session lists; this first round is covered by
+  deterministic DOM/CSS tests rather than a packaged visual smoke.
+
 ## Action 19 DeepSeek Default Live Provider Wiring — 2026-08-01
 
 - Safely detached this isolated worktree at requested main merge commit

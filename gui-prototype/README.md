@@ -8,6 +8,14 @@ G2 adds process-local multi-session navigation, bounded Chat + Event Timeline
 state, explicit gap/reconnect/partial-history markers, metadata-only tool
 activity, honest error/evidence cards, and Core-owned safe retry.
 
+The current Electron/Desktop presentation fills the complete renderer viewport.
+The left sidebar owns project navigation plus the selected project's session
+list and create/reset controls; the center owns only the selected session
+heading, Chat/Event Timeline, and fixed bottom composer. The existing right
+read-only Inspector remains a separate panel. This is a renderer-only layout:
+Core/Host session semantics, permissions, provider selection, and Inspector
+authority are unchanged.
+
 Run with Node 20:
 
 ```bash
