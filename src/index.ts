@@ -108,6 +108,16 @@ export {
   AnthropicCompatibleModel,
   toAnthropicMessages,
 } from "./models/anthropic-compatible-model.js";
+export {
+  DeepSeekResponsesError,
+  DeepSeekResponsesModel,
+  toDeepSeekInputItems,
+} from "./models/deepseek-responses-model.js";
+export type {
+  DeepSeekInputItem,
+  DeepSeekResponsesErrorCode,
+  DeepSeekResponsesModelOptions,
+} from "./models/deepseek-responses-model.js";
 export { probeMiniMax } from "./models/minimax-probe.js";
 export type { MiniMaxProbeResult } from "./models/minimax-probe.js";
 export type {
@@ -123,6 +133,20 @@ export {
   loadLiveModelConfig,
 } from "./config/live-model-config.js";
 export type { LiveModelConfig } from "./config/live-model-config.js";
+export {
+  DEEPSEEK_RESPONSES_BASE_URL,
+  DEEPSEEK_RESPONSES_MODEL_ID,
+  DEFAULT_DEEPSEEK_MAX_OUTPUT_TOKENS,
+  DEFAULT_DEEPSEEK_REASONING_EFFORT,
+  DEFAULT_DEEPSEEK_TIMEOUT_MS,
+  assertDeepSeekResponsesConfig,
+  loadDeepSeekResponsesConfig,
+} from "./config/deepseek-responses-config.js";
+export type {
+  DeepSeekReasoningEffort,
+  DeepSeekResponsesConfig,
+} from "./config/deepseek-responses-config.js";
+export { loadDeepSeekResponsesConfigFromEnvFile } from "./config/deepseek-responses-env-file.js";
 export { echoTool } from "./tools/echo-tool.js";
 export {
   FILE_TOOL_LIMITS,

@@ -1,5 +1,56 @@
 # Session Progress Log
 
+## Action 18 DeepSeek V4 Flash Responses Adapter — 2026-08-01
+
+- Added a separate raw-fetch `DeepSeekResponsesModel` for the official
+  stateless non-streaming `POST https://api.deepseek.com/responses` contract,
+  fixed to `deepseek-v4-flash`. `AgentLoop`, Approval, `ToolRegistry`, Session
+  cancellation, the offline CLI, renderer, checkpoint, and existing MiniMax
+  adapter were not changed.
+- Generic system/user/assistant/tool messages map to `message`,
+  `function_call`, and paired `function_call_output` items. Ordered raw
+  reasoning/message/function output items are retained in an adapter-owned
+  64-bundle process-memory cache and replayed across tool rounds. The adapter
+  returns no `providerState`, so raw reasoning/Responses continuation does not
+  enter normal Session snapshots, live checkpoints, renderer events,
+  trajectories, or logs. Missing cache entries safely reconstruct only the
+  generic text/tool history without inventing reasoning.
+- Requests send only existing function definitions. They never add
+  `web_search`, `previous_response_id`, `store`, or `parallel_tool_calls`;
+  unexpected server search/custom-tool output fails closed. Multiple returned
+  calls preserve model order, and the unchanged ToolRegistry remains
+  authoritative for parallel read-only batches versus serial/approval batches.
+- Added fixed structured provider errors for cancellation, timeout, transport,
+  HTTP/auth/balance/rate/invalid request, incomplete/failed generation, invalid
+  response/tool arguments, and unexpected server tools. Raw provider error
+  bodies are bounded and discarded. The exact configured credential is absent
+  from request JSON, redacted from assistant text, and rejected if present in a
+  tool-call identity/input.
+- Added Host-only `.env.deepseek` loading with no-follow regular-file/UTF-8/64
+  KiB bounds and a strict `DEEPSEEK_*` key allowlist. Runtime config is
+  revalidated against the exact official base URL/model and numeric bounds.
+  `npm run tui:deepseek` requires interactive fresh confirmation of the exact
+  phrase `DEEPSEEK LIVE` before reading the file or constructing the adapter,
+  and uses a discarding trajectory sink.
+- Deterministic coverage includes three model turns with two+one function
+  calls, full reasoning replay, providerState/Session/trajectory exclusion,
+  generic fallback reconstruction, cancellation, 429 and unsafe response
+  errors, no web search, secret isolation, parallel/serial tool semantics,
+  config/endpoint/model/file rejection, explicit offline fallback, and
+  FakeModel regression. Focused cross-boundary gate passed 8 files / 65 tests.
+- Final Node 20.19.5 `./init.sh` passed typecheck, 55 files / 576 deterministic
+  tests, and the offline FakeModel demo. `git diff --check` and feature JSON
+  validation passed.
+- Live validation remains intentionally unverified: no API key was read, no
+  request or model probe was sent, no balance/price/account/network behavior was
+  checked, and no quota was purchased. Cancellation cannot retract a request
+  already accepted by the provider. There is no automatic retry or provider
+  fallback; offline FakeModel is an explicit separate mode. This Action exposes
+  the DeepSeek live TUI Host only; the Electron Desktop selector remains the
+  existing MiniMax/offline contract.
+- Delivery state: uncommitted reviewable changes in detached worktree; no
+  commit, push, merge, publication, or real provider use.
+
 ## Electron Production Bootstrap Repair — 2026-07-31
 
 - Isolated branch `codex/electron-production-bootstrap-fix` from local main

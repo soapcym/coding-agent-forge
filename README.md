@@ -47,6 +47,9 @@ provider continuation state, request headers, and API keys.
 
 For local learning and inspection, `modelResponse.providerState` retains the
 provider response blocks, including thinking, signatures, text, and tool calls.
+This is the Anthropic-compatible adapter contract. The DeepSeek Responses
+adapter intentionally returns no `providerState`; its raw reasoning and response
+items remain only in an adapter-owned bounded process-memory cache.
 Known secret-bearing field names are redacted by the JSONL serializer, but
 trajectory files can still contain sensitive task text, model reasoning, tool
 input/output, and opaque continuation signatures. Keep them local: do not
@@ -314,6 +317,54 @@ bounded safe event/result projection. Live smoke testing still requires
 separate explicit execution authorization; the normal test suite uses only
 mock adapters and no network.
 
+## DeepSeek V4 Flash Responses API
+
+Action 18 adds a separate non-streaming adapter for DeepSeek's official
+stateless [`POST /responses`](https://api-docs.deepseek.com/api/create-response/)
+endpoint. It does not replace the Anthropic adapter
+or change `AgentLoop`, Approval, `ToolRegistry`, Session cancellation, the
+offline CLI, or renderer authority.
+
+The adapter maps the generic `Message[]` history into complete stateless input
+items on every request:
+
+- system/user/assistant text becomes `message` items;
+- generic assistant `ToolCall`s become `function_call` items;
+- tool observations become paired `function_call_output` items;
+- exact raw `reasoning`, `message`, and `function_call` output items are replayed
+  from a bounded adapter-local memory cache across tool rounds.
+
+Raw reasoning/Responses items are never assigned to `providerState`, so they do
+not enter normal Session/Thread snapshots, live checkpoints, renderer events,
+trajectories, or logs. If the adapter-local continuation cache is unavailable,
+the provider-neutral text/tool history is reconstructed without inventing
+reasoning. Generic safe text and `ToolCall` values still follow the existing
+Core contracts.
+
+Only existing host-owned function tools are sent. The request contains no
+`web_search`, `previous_response_id`, `store`, or `parallel_tool_calls` field;
+an unexpected server-side search/custom-tool response fails closed. DeepSeek
+may return multiple function calls, while the unchanged `ToolRegistry` remains
+authoritative for parallel read-only batches versus serial/approval-gated
+batches.
+
+The explicit live entry is:
+
+```bash
+cp .env.example .env.deepseek
+# Set only the DEEPSEEK_* values in the ignored local file.
+npm run tui:deepseek
+```
+
+The Host reads `.env.deepseek` only after an interactive user enters the exact
+confirmation `DEEPSEEK LIVE`. Configuration is fixed to
+`https://api.deepseek.com` and `deepseek-v4-flash`; unrelated environment keys,
+alternate endpoints/models, symlinks, oversized files/limits, and non-UTF-8
+files fail closed. The live host discards trajectories and uses fixed safe
+provider errors. No automatic provider fallback or live validation is part of
+the deterministic test suite; offline FakeModel remains a separate explicit
+mode.
+
 ## Current architecture
 
 ```text
@@ -327,7 +378,7 @@ src/
 ├── config/         # Secret-safe live model configuration
 ├── electron/       # Minimal local desktop main/preload/IPC foundation
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
-├── models/         # FakeModel and Anthropic-compatible MiniMax adapter
+├── models/         # FakeModel plus MiniMax Anthropic and DeepSeek Responses adapters
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
