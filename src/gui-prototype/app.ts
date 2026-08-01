@@ -101,6 +101,7 @@ import {
 } from "../gui-export/local-export-transport.js";
 import {
   applyGuiThreadCatalog,
+  applyGuiThreadInstructionAccepted,
   applyGuiThreadProjection,
   bindGuiThreadBrowserState,
   failGuiThreadOperation,
@@ -1643,7 +1644,11 @@ root.addEventListener("submit", (event) => {
       if (data.kind !== "thread_instruction_accepted") {
         throw new Error("Unexpected Thread instruction response.");
       }
-      threadState = { ...threadState!, busy: false, error: undefined };
+      threadState = applyGuiThreadInstructionAccepted(
+        threadState!,
+        selectedThread.threadId,
+        data.sessionId,
+      );
       state = updateSelectedDraft(state, "");
       state = setSelectedNotice(
         state,

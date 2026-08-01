@@ -12,7 +12,7 @@ import { applyGuiContextResumeCompleted, applyGuiContextResumeLoad, applyGuiCont
 import { GuiContextResumeTransportError, HttpGuiContextResumeTransport, } from "./context-resume-transport.js";
 import { applyGuiLocalExportProjection, beginGuiLocalExportOperation, bindGuiLocalExportBrowserState, failGuiLocalExportOperation, isGuiLocalExportBusy, resetGuiLocalExport, setGuiLocalExportFormat, setGuiLocalExportSensitiveConfirmation, } from "./local-export-browser-state.js";
 import { GuiLocalExportTransportError, HttpGuiLocalExportTransport, } from "./local-export-transport.js";
-import { applyGuiThreadCatalog, applyGuiThreadProjection, bindGuiThreadBrowserState, failGuiThreadOperation, setGuiThreadBusy, } from "./thread-browser-state.js";
+import { applyGuiThreadCatalog, applyGuiThreadInstructionAccepted, applyGuiThreadProjection, bindGuiThreadBrowserState, failGuiThreadOperation, setGuiThreadBusy, } from "./thread-browser-state.js";
 import { GuiThreadTransportError, HttpGuiThreadTransport, } from "./thread-transport.js";
 const root = document.querySelector("#app");
 if (root === null) {
@@ -1106,7 +1106,7 @@ root.addEventListener("submit", (event) => {
             if (data.kind !== "thread_instruction_accepted") {
                 throw new Error("Unexpected Thread instruction response.");
             }
-            threadState = { ...threadState, busy: false, error: undefined };
+            threadState = applyGuiThreadInstructionAccepted(threadState, selectedThread.threadId, data.sessionId);
             state = updateSelectedDraft(state, "");
             state = setSelectedNotice(state, "Thread 已创建新的 AgentSession/Run；workspace、grant、权限与审批将重新校验。");
             await refreshSnapshot();

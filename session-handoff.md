@@ -1446,9 +1446,9 @@ package smoke.
 ## GUI Persistent Thread Wiring Handoff — 2026-08-01
 
 - Worktree `/Users/kongwen/.codex/worktrees/ee3c/studyAI` is based on
-  `67889a0`. The GUI Thread wiring is contained in the one authorized local
-  Action-boundary commit; use `git log -1` for its exact SHA. It remains
-  unmerged and unpushed.
+  `67889a0`. Core GUI Thread wiring is commit `79bd55c`; the confirmed Desktop
+  ownership correction is a separate small local follow-up; use `git log -1`
+  for its exact SHA. Both remain unmerged and unpushed.
 - Primary entrypoints are `src/gui-thread/thread-contract.ts`,
   `src/gui-host/local-core-host.ts`, `src/gui-host/runtime-resources.ts`, and
   `src/gui-prototype/app.ts`. The renderer reaches them only through the fixed
@@ -1480,3 +1480,11 @@ package smoke.
   one local commit, it was committed with `--no-verify` after the full gates,
   staged scope/secret checks, and confirmation that the hook's ETS and C/C++
   checks do not apply. No hook or hook configuration was modified.
+- Layout follow-up boundary: Thread catalog/create/open belongs only under the
+  selected Project in the left column. The center shows bounded selected
+  history, only the fresh process-local Session associated with that Thread,
+  current events and the composer. Do not restore session strip/new/reset UI;
+  keep Inspector and every Core/Host/IPC/security contract unchanged.
+- Follow-up verification: Node 20.19.5 typecheck, 7 files / 48 targeted tests,
+  GUI rebuild, Electron foundation 51/39 boundary scan, feature JSON and diff
+  hygiene all passed.

@@ -13,6 +13,8 @@ export interface GuiThreadBrowserState {
   catalog: GuiThreadSummary[];
   catalogTruncated: boolean;
   selected?: GuiThreadProjection;
+  /** Process-local runtime Session created for the selected Thread only. */
+  currentSessionId?: string;
   busy: boolean;
   error?: string;
 }
@@ -47,13 +49,16 @@ export function applyGuiThreadCatalog(
   truncated: boolean,
 ): GuiThreadBrowserState {
   const selected = state.selected;
+  const retainsSelection = Boolean(
+    selected && threads.some((thread) => thread.threadId === selected.threadId),
+  );
   return {
     ...state,
     catalog: structuredClone(threads),
     catalogTruncated: truncated,
-    ...(selected && threads.some((thread) => thread.threadId === selected.threadId)
-      ? { selected }
-      : { selected: undefined }),
+    ...(retainsSelection
+      ? { selected, currentSessionId: state.currentSessionId }
+      : { selected: undefined, currentSessionId: undefined }),
     busy: false,
     error: undefined,
   };
@@ -63,6 +68,7 @@ export function applyGuiThreadProjection(
   state: GuiThreadBrowserState,
   thread: GuiThreadProjection,
 ): GuiThreadBrowserState {
+  const sameSelection = state.selected?.threadId === thread.threadId;
   const summary: GuiThreadSummary = {
     threadId: thread.threadId,
     title: thread.title,
@@ -83,6 +89,21 @@ export function applyGuiThreadProjection(
     ...state,
     catalog,
     selected: structuredClone(thread),
+    currentSessionId: sameSelection ? state.currentSessionId : undefined,
+    busy: false,
+    error: undefined,
+  };
+}
+
+export function applyGuiThreadInstructionAccepted(
+  state: GuiThreadBrowserState,
+  threadId: string,
+  sessionId: string,
+): GuiThreadBrowserState {
+  if (state.selected?.threadId !== threadId) return state;
+  return {
+    ...state,
+    currentSessionId: sessionId,
     busy: false,
     error: undefined,
   };

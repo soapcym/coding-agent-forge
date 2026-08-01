@@ -2,7 +2,7 @@ import { renderApprovalCard, renderApprovalGrant, } from "./approval-card.js";
 import { renderGuiCheckpointReplayBrowserPanel } from "./replay-browser-view.js";
 import { renderGuiContextResumePanel } from "./context-resume-browser-view.js";
 import { renderGuiLocalExportPanel } from "./local-export-browser-view.js";
-import { renderGuiThreadPanel } from "./thread-browser-view.js";
+import { renderGuiThreadCatalog, renderGuiThreadHistory, } from "./thread-browser-view.js";
 import { defaultGuiDisplayPreferences, projectGuiDisplayPreferences, } from "./renderer-display-preferences.js";
 import { selectedCoreProject, selectedCoreSession, } from "./core-state.js";
 function node(tag, options = {}) {
@@ -37,6 +37,11 @@ function providerModeLabel(mode) {
 function providerServiceLabel(mode) {
     return mode === "deepseek_live" ? "DeepSeek" : "MiniMax";
 }
+function isActiveSession(session) {
+    return Boolean(session?.status === "running" ||
+        session?.taskState === "waiting_approval" ||
+        session?.taskState === "cancelling");
+}
 export function buildCoreGuiView(state, approvals, replay, displayPreferences, contextResume, localExport, threads) {
     const selected = selectedCoreProject(state);
     const preferences = displayPreferences ?? defaultGuiDisplayPreferences();
@@ -46,7 +51,7 @@ export function buildCoreGuiView(state, approvals, replay, displayPreferences, c
             ...projectGuiDisplayPreferences(preferences),
         },
         children: [
-            projectsPanel(state, preferences),
+            projectsPanel(state, preferences, threads),
             selected
                 ? chatPanel(selected, state, approvals, threads)
                 : emptyChat(state),
@@ -267,7 +272,7 @@ function inspectorPanel(project, replay, contextResume, localExport) {
         ],
     });
 }
-function projectsPanel(state, displayPreferences) {
+function projectsPanel(state, displayPreferences, threads) {
     return node("aside", {
         attrs: {
             class: "projects-panel",
@@ -287,6 +292,11 @@ function projectsPanel(state, displayPreferences) {
             node("ul", {
                 attrs: { class: "project-list" },
                 children: state.projects.map((project) => node("li", {
+                    attrs: {
+                        class: project.selected
+                            ? "project-item is-current"
+                            : "project-item",
+                    },
                     children: [
                         node("button", {
                             attrs: {
@@ -306,10 +316,15 @@ function projectsPanel(state, displayPreferences) {
                                 }),
                                 node("span", {
                                     attrs: { class: "project-status" },
-                                    text: `${project.sessionStates.length} 个本地 session · 已授权`,
+                                    text: projectThreadStatus(project, threads),
                                 }),
                             ],
                         }),
+                        ...(project.selected && threadStateForProject(project, threads)
+                            ? [
+                                renderGuiThreadCatalog(threadStateForProject(project, threads), isActiveSession(threadSessionForProject(project, threads))),
+                            ]
+                            : []),
                     ],
                 })),
             }),
@@ -336,6 +351,23 @@ function projectsPanel(state, displayPreferences) {
             }),
         ],
     });
+}
+function threadStateForProject(project, threads) {
+    return threads?.project.projectId === project.projectId &&
+        threads.project.grantId === project.grantId
+        ? threads
+        : undefined;
+}
+function threadSessionForProject(project, threads) {
+    const bound = threadStateForProject(project, threads);
+    const session = selectedCoreSession(project);
+    return session?.sessionId === bound?.currentSessionId ? session : undefined;
+}
+function projectThreadStatus(project, threads) {
+    const bound = threadStateForProject(project, threads);
+    return bound
+        ? `${bound.catalog.length}${bound.catalogTruncated ? "+" : ""} 个 Thread · 已授权`
+        : "已授权";
 }
 function providerStatusPanel(state) {
     const provider = state.provider;
@@ -466,16 +498,16 @@ function emptyChat(state) {
     });
 }
 function chatPanel(project, state, approvals, threads) {
-    const session = selectedCoreSession(project);
-    const active = session?.status === "running" ||
-        session?.taskState === "waiting_approval" ||
-        session?.taskState === "cancelling";
+    const projectThreads = threadStateForProject(project, threads);
+    const session = projectThreads
+        ? threadSessionForProject(project, projectThreads)
+        : selectedCoreSession(project);
+    const active = isActiveSession(session);
     return node("main", {
         attrs: { class: "chat-panel" },
         children: [
-            chatHeader(project, session, Boolean(active), threads?.selected !== undefined),
-            renderGuiThreadPanel(threads),
-            sessionStrip(project),
+            chatHeader(project, session, projectThreads?.selected),
+            ...(projectThreads ? [renderGuiThreadHistory(projectThreads)] : []),
             ...(project.notice || state.hostError
                 ? [
                     node("p", {
@@ -496,35 +528,43 @@ function chatPanel(project, state, approvals, threads) {
                         node("div", {
                             attrs: { class: "empty-state" },
                             children: [
-                                node("h3", { text: "还没有 Core session" }),
+                                node("h3", {
+                                    text: projectThreads?.selected
+                                        ? "还没有当前 Run"
+                                        : "尚未选择 Thread",
+                                }),
                                 node("p", {
-                                    text: isLiveProviderMode(state.provider?.mode)
-                                        ? state.provider?.configuration === "ready"
-                                            ? `新建会话后将使用 ${providerModeLabel(state.provider?.mode)}；真实请求可能产生费用。`
-                                            : `${providerServiceLabel(state.provider?.mode)} 配置不可用；Host 会阻止新会话且不会静默回退。`
-                                        : "新建会话后可提交离线 FakeModel 任务。",
+                                    text: !projectThreads?.selected
+                                        ? "请从左侧项目下新建或打开一个 Thread。"
+                                        : isLiveProviderMode(state.provider?.mode)
+                                            ? state.provider?.configuration === "ready"
+                                                ? `继续输入将创建新的 ${providerModeLabel(state.provider?.mode)} Session/Run；真实请求可能产生费用。`
+                                                : `${providerServiceLabel(state.provider?.mode)} 配置不可用；Host 会阻止新 Run 且不会静默回退。`
+                                            : "继续输入将创建新的离线 FakeModel Session/Run。",
                                 }),
                             ],
                         }),
                     ],
                 }),
-            composer(project, Boolean(active), threads?.selected !== undefined),
+            composer(project, active, projectThreads ? projectThreads.selected !== undefined : true),
         ],
     });
 }
-function chatHeader(project, session, active, persistentThreadSelected) {
+function chatHeader(project, session, thread) {
     return node("header", {
         attrs: { class: "chat-header" },
         children: [
             node("div", {
                 children: [
-                    node("p", { attrs: { class: "eyebrow" }, text: "CHAT + EVENTS" }),
-                    node("h2", { text: project.displayName }),
+                    node("p", { attrs: { class: "eyebrow" }, text: project.displayName }),
+                    node("h2", { text: thread?.title ?? "选择 Thread" }),
                     node("p", {
                         attrs: { class: "session-label" },
                         text: session
                             ? `当前 session · ${shortId(session.sessionId)} · ${providerModeLabel(session.providerMode)} · ${streamLabels[session.streamState]}`
-                            : "尚未创建 session",
+                            : thread
+                                ? "当前 Thread 尚未创建运行 Session"
+                                : "Thread 目录位于左侧项目下",
                     }),
                 ],
             }),
@@ -540,61 +580,9 @@ function chatHeader(project, session, active, persistentThreadSelected) {
                             ? taskLabels[session.taskState]
                             : "空闲",
                     }),
-                    node("button", {
-                        attrs: {
-                            type: "button",
-                            class: "secondary-button",
-                            "data-action": "thread-create",
-                            "data-focus-key": "new-session",
-                            ...(active ? { disabled: "" } : {}),
-                        },
-                        text: "新建 Thread",
-                    }),
-                    node("button", {
-                        attrs: {
-                            type: "button",
-                            class: "secondary-button",
-                            "data-action": "request-reset-session",
-                            "data-focus-key": "reset-session",
-                            ...(!session || active || persistentThreadSelected
-                                ? { disabled: "" }
-                                : {}),
-                        },
-                        text: "重置",
-                    }),
                 ],
             }),
         ],
-    });
-}
-function sessionStrip(project) {
-    return node("section", {
-        attrs: {
-            class: "session-strip",
-            "aria-label": "Sessions",
-        },
-        children: project.sessionStates.map((session, index) => node("button", {
-            attrs: {
-                type: "button",
-                class: session.sessionId === project.selectedSessionId
-                    ? "session-button is-current"
-                    : "session-button",
-                "data-action": "select-session",
-                "data-session-id": session.sessionId,
-                "aria-pressed": session.sessionId === project.selectedSessionId
-                    ? "true"
-                    : "false",
-            },
-            children: [
-                node("span", { text: `会话 ${index + 1}` }),
-                node("span", {
-                    attrs: { class: "session-button-meta" },
-                    text: `${isLiveProviderMode(session.providerMode) ? "live" : "offline"} · ${session.status === "running"
-                        ? session.taskState ?? "running"
-                        : session.lastRun?.stopReason ?? "empty"} · ${session.lastActivityAt?.slice(11, 19) ?? "no activity"}`,
-                }),
-            ],
-        })),
     });
 }
 function timelinePanel(session, approvals) {

@@ -262,6 +262,10 @@ FakeModel Core Host 已实现（2026-07-29），等待后续 G2/G4 扩展
 > checkpoint/trajectory、provider state、原始工具 I/O、approval/grant、旧事件/
 > Run/Session 身份或恢复执行权限。每次 continue 都接受新指令、创建新的 Session/
 > Run，并重新校验当前 workspace/grant 与 fresh approval；打开历史不会续跑旧动作。
+> Desktop 布局中，Thread 目录及 create/open 管理入口只位于左侧选中 Project
+> 下；中间仅显示所选 Thread 的安全限长历史、该 Thread 当前进程内 Run 事件和
+> 固定 composer。旧 session strip、新建/重置 session 入口不与 Thread 并存，
+> 右侧 Inspector 保持独立且不变。
 
 ### 前置依赖
 

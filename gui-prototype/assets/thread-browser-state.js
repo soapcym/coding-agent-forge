@@ -15,18 +15,20 @@ export function setGuiThreadBusy(state) {
 }
 export function applyGuiThreadCatalog(state, threads, truncated) {
     const selected = state.selected;
+    const retainsSelection = Boolean(selected && threads.some((thread) => thread.threadId === selected.threadId));
     return {
         ...state,
         catalog: structuredClone(threads),
         catalogTruncated: truncated,
-        ...(selected && threads.some((thread) => thread.threadId === selected.threadId)
-            ? { selected }
-            : { selected: undefined }),
+        ...(retainsSelection
+            ? { selected, currentSessionId: state.currentSessionId }
+            : { selected: undefined, currentSessionId: undefined }),
         busy: false,
         error: undefined,
     };
 }
 export function applyGuiThreadProjection(state, thread) {
+    const sameSelection = state.selected?.threadId === thread.threadId;
     const summary = {
         threadId: thread.threadId,
         title: thread.title,
@@ -44,6 +46,17 @@ export function applyGuiThreadProjection(state, thread) {
         ...state,
         catalog,
         selected: structuredClone(thread),
+        currentSessionId: sameSelection ? state.currentSessionId : undefined,
+        busy: false,
+        error: undefined,
+    };
+}
+export function applyGuiThreadInstructionAccepted(state, threadId, sessionId) {
+    if (state.selected?.threadId !== threadId)
+        return state;
+    return {
+        ...state,
+        currentSessionId: sessionId,
         busy: false,
         error: undefined,
     };

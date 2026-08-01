@@ -20,10 +20,14 @@ import {
 } from "../src/gui-thread/thread-contract.js";
 import {
   applyGuiThreadCatalog,
+  applyGuiThreadInstructionAccepted,
   applyGuiThreadProjection,
   bindGuiThreadBrowserState,
 } from "../src/gui-thread/thread-browser-state.js";
-import { renderGuiThreadPanel } from "../src/gui-thread/thread-browser-view.js";
+import {
+  renderGuiThreadCatalog,
+  renderGuiThreadHistory,
+} from "../src/gui-thread/thread-browser-view.js";
 import {
   GuiThreadTransportError,
   HttpGuiThreadTransport,
@@ -107,13 +111,22 @@ describe("GUI persistent Thread wiring", () => {
       false,
     );
     state = applyGuiThreadProjection(state, projection);
-    expect(JSON.stringify(renderGuiThreadPanel(state))).toContain("不会恢复 provider state");
+    expect(JSON.stringify(renderGuiThreadCatalog(state))).toContain("thread-open");
+    expect(JSON.stringify(renderGuiThreadHistory(state))).toContain("不会恢复 provider state");
+    expect(JSON.stringify(renderGuiThreadHistory(state))).not.toContain("thread-create");
+    state = applyGuiThreadInstructionAccepted(
+      state,
+      projection.threadId,
+      "session-current",
+    );
+    expect(state.currentSessionId).toBe("session-current");
     const rebound = bindGuiThreadBrowserState(state, {
       projectId: "project-2",
       grantId: "grant-2",
     });
     expect(rebound.catalog).toEqual([]);
     expect(rebound.selected).toBeUndefined();
+    expect(rebound.currentSessionId).toBeUndefined();
 
     const transport = new HttpGuiThreadTransport(async (command) => ({
       schemaVersion: 1,
