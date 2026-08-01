@@ -1322,3 +1322,28 @@ package smoke.
   43.2.0 E2E with six methods and `uiDraftStable=true`.
 - Re-run the standard and both Electron gates after integration. Live package
   smoke must inspect input/focus only and must never submit a task.
+
+## Action 18 Thread Handoff — 2026-08-01
+
+- Worktree `/Users/kongwen/.codex/worktrees/d86f/studyAI` is detached at base
+  `a15c528`; Action 18 changes are intentionally uncommitted.
+- Core entrypoints are `src/thread/thread.ts`,
+  `src/thread/file-thread-store.ts`, and
+  `src/thread/persistent-thread-runtime.ts`. The only shared runtime change is
+  `AgentSessionOptions.initialContext`, which creates a new Session identity
+  and is mutually exclusive with `restoredContext`.
+- Keep Thread separate from checkpoint/ContextResume: Thread is long-lived
+  redacted user-visible chat plus safe indexes and controlled summary;
+  checkpoint remains bounded Session recovery evidence. Never copy provider
+  state, raw tool IO, approvals/grants, trajectory, environment, or executable
+  old tool calls between them.
+- Every Thread continuation must keep `runNewInstruction` semantics: new
+  Session/Run, fresh instruction, current workspace/permission revalidation,
+  fresh approval construction, `allowSessionGrants: false`, and no replay.
+- Do not wire the current desktop live MiniMax path automatically. A future
+  GUI/TUI/HTTP/IPC Action must design strict Thread projections and preserve
+  Host-owned paths/authority; a live summarizer needs separate explicit
+  authorization and disclosure.
+- Verified with Node 20.19.5: focused 4 files / 57 tests and final `./init.sh`
+  typecheck, 54 files / 566 tests, and offline FakeModel demo. Re-run these plus
+  any future renderer/Electron gate after product wiring.

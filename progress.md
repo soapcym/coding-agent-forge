@@ -1587,3 +1587,53 @@ signed debug package from `runtime-debug-main` only.
   offline Electron E2E with `uiDraftStable=true`.
 - No live request, renderer authority expansion, credential output, push,
   publication, notarization or auto-update occurred.
+
+## Action 18 Persistent Threads and Semantic Context Compression — 2026-08-01
+
+- Status: complete and uncommitted in isolated detached worktree `d86f`, based
+  on local main `a15c528`. No merge, push, commit, or live request was made.
+- Added `src/thread` as a separate long-lived product layer above short-lived
+  `AgentSession`/Run. A schema-v1 Thread has a stable opaque ID, exact project
+  binding, fixed bounded metadata, redacted/truncation-marked user/assistant
+  chat, safe event/run indexes, and an optional controlled summary.
+- The strict privacy shape cannot carry checkpoint or trajectory payloads,
+  provider continuation state, raw tool input/output, approval state, reusable
+  grants, environment values, storage paths, or executable old tool calls.
+- `FileThreadStore` hashes IDs into a private Host-owned directory, uses
+  `0700` directories and `0600` files, one fail-closed owner lock, serialized
+  operations, revision CAS, fsync plus atomic rename, and corrupt-file
+  quarantine. Per-Thread run leases reject concurrent execution before model
+  or tool work starts.
+- `PersistentThreadRuntime` requires a fresh non-empty instruction, creates a
+  new runtime Session for every continuation, revalidates workspace/permission
+  state before context and execution and after execution, obtains a fresh
+  approval object, and fixes `allowSessionGrants: false`. Cancelled, failed,
+  and `max_steps` runs keep only safe terminal evidence; they never enter chat
+  or future model context and never commit a speculative summary.
+- `ModelThreadSummarizer` uses the existing `ModelAdapter` with no tools. It
+  incrementally summarizes only complete turns not already covered, retains
+  recent complete turns verbatim, frames the summary as untrusted historical
+  context, and preserves the full redacted human-visible history separately.
+  All tests use FakeModel or deterministic stubs; no provider or network path
+  is composed.
+- Added the minimal `AgentSession.initialContext` trusted Core interface for a
+  new Session identity. It is mutually exclusive with checkpoint-style
+  `restoredContext` and accepts only bounded user/assistant text plus validated
+  context-boundary evidence.
+- Verification: baseline `./init.sh` passed 53 files / 560 tests; focused
+  Thread/Session/ContextResume/checkpoint gate passed 4 files / 57 tests;
+  final Node 20.19.5 `./init.sh` passed typecheck, 54 files / 566 deterministic
+  tests, and the offline FakeModel demo.
+
+### Remaining integration boundary
+
+- GUI/TUI/Electron/HTTP/IPC are intentionally unchanged. A future Action must
+  add strict renderer-safe Thread list/open projections and Host composition
+  without exposing storage paths or authority-bearing objects.
+- Desktop live MiniMax remains explicit and its Sessions remain excluded from
+  persistence. Wiring semantic compression to a live provider needs separate
+  user authorization, fee/data disclosure, and live validation.
+- The store is local plaintext protected by the OS account and private modes;
+  SHA-256 detects corruption but is not authenticity or encryption. Run
+  exclusion is Host-process-scoped under the owner lock, and Node pathname APIs
+  retain the documented hostile same-account final-syscall TOCTOU limit.

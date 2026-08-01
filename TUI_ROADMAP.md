@@ -509,6 +509,17 @@ Context/Resume Core foundation；TUI 命令接入、timeout/grace period 与强�
 MiniMax adapter 注入现有 TUI/AgentSession/tool/approval/cancel/event Core，
 同时保持离线 CLI 永不因环境变量自动切换 provider。
 
+### Action 18 后续装配边界（2026-08-01）
+
+- 长期 Thread、Host-owned file store、受控摘要与短期 AgentSession/Run 分层已在
+  Core 实现；本 Action 未改动 `tui:live` 或离线 CLI 装配。
+- 后续 TUI 只可列出/打开严格解码的安全 Thread 历史与事件索引，不读取存储
+  路径、checkpoint、trajectory、provider state、原始工具 I/O、旧 approval/grant。
+- 继续 Thread 必须输入新指令，创建新 Session/Run，重新校验当前工作区和权限，
+  创建 fresh approval，并保持 `allowSessionGrants: false`；打开历史不得自动执行。
+- 默认测试和评测继续使用 FakeModel。将 ModelThreadSummarizer 接到 MiniMax 必须
+  沿用现有 `LIVE` 明示确认与费用/外发披露，且需要单独授权的 live 验证。
+
 ### 已实现范围
 
 - `tui:live` 与离线 `src/cli/main.ts` 分离；后者继续只构造 FakeModel。
