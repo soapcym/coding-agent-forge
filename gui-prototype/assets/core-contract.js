@@ -449,6 +449,7 @@ function isSession(value) {
         (value.status !== "idle" && value.status !== "running") ||
         (value.providerMode !== undefined &&
             value.providerMode !== "offline_fake" &&
+            value.providerMode !== "deepseek_live" &&
             value.providerMode !== "minimax_live") ||
         (value.taskState !== undefined &&
             ![
@@ -589,13 +590,18 @@ function isProviderStatus(value) {
             "credentialsExposedToRenderer",
             "liveSessionsPersisted",
         ]) &&
-        (value.mode === "offline_fake" || value.mode === "minimax_live") &&
+        (value.mode === "offline_fake" ||
+            value.mode === "deepseek_live" ||
+            value.mode === "minimax_live") &&
         (value.configuration === "ready" || value.configuration === "unavailable") &&
         ((value.mode === "offline_fake" &&
             value.displayName === "Offline FakeModel" &&
             value.networkRequests === false) ||
             (value.mode === "minimax_live" &&
                 value.displayName === "MiniMax live" &&
+                value.networkRequests === true) ||
+            (value.mode === "deepseek_live" &&
+                value.displayName === "DeepSeek V4 Flash live" &&
                 value.networkRequests === true)) &&
         value.credentialsExposedToRenderer === false &&
         value.liveSessionsPersisted === false);

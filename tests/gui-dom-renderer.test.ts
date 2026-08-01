@@ -57,6 +57,11 @@ describe("provider-aware empty session copy", () => {
       "输入任务以运行 MiniMax live；真实请求可能产生费用。",
       "输入任务以运行离线 FakeModel。",
     ],
+    [
+      "deepseek_live" as const,
+      "输入任务以运行 DeepSeek V4 Flash live；真实请求可能产生费用。",
+      "输入任务以运行 MiniMax live；真实请求可能产生费用。",
+    ],
   ])("renders %s without stale provider copy", (providerMode, expected, stale) => {
     const session = {
       sessionId: `session-${providerMode}`,

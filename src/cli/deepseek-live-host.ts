@@ -55,7 +55,7 @@ export async function runDeepSeekLiveTuiHost(
 ): Promise<DeepSeekLiveTuiHostResult> {
   const terminal = options.terminal;
   const cwd = resolve(options.cwd ?? process.cwd());
-  const envFilePath = resolve(cwd, options.envFilePath ?? ".env.deepseek");
+  const envFilePath = resolve(cwd, options.envFilePath ?? ".env");
   const loadConfig =
     options.loadConfig ?? loadDeepSeekResponsesConfigFromEnvFile;
   const createModel =
@@ -100,7 +100,7 @@ export async function runDeepSeekLiveTuiHost(
     assertDeepSeekResponsesConfig(config);
   } catch {
     terminal.write(
-      "Live DeepSeek configuration is missing or invalid. Check the local .env.deepseek file.",
+      "Live DeepSeek configuration is missing or invalid. Check the project-root .env file.",
     );
     terminal.close();
     return { status: "configuration_failed", exitCode: 1 };

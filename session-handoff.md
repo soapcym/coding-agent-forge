@@ -1,5 +1,42 @@
 # Session Handoff
 
+## DeepSeek Default Provider Action 19 Handoff — 2026-08-01
+
+- Review `/Users/kongwen/.codex/worktrees/d331/studyAI` as an uncommitted,
+  detached delta directly on requested merge commit `170676c`. The Action 18
+  adapter is already in that base. Do not commit, push, or merge without the
+  coordinator's separate authorization. Local `main` advanced concurrently to
+  `8e83f01` with persistent Thread work; that later delta is not incorporated
+  here and must receive a fresh merge review.
+- Default live entrypoints are now DeepSeek: `npm run tui:live`, production
+  Electron `runtime-main.ts`, and local GUI `main.ts`. TUI still requires exact
+  fresh `DEEPSEEK LIVE`; both GUI Hosts load only allowlisted `DEEPSEEK_*`
+  fields from the fixed project-root `.env`. `npm run tui:minimax` is the clear
+  compatibility entry and offline FakeModel/debug remains separate.
+- Preserve authority boundaries during integration: renderer sees only the
+  exact provider mode/display/availability booleans; no endpoint, key, raw
+  request/response, reasoning, provider state, or continuation item may cross
+  IPC. DeepSeek raw continuation remains adapter-local process memory. Existing
+  read-only GUI tools, grant/Approval/Core authority, cancellation, discarding
+  live trajectories, and live checkpoint exclusion are unchanged.
+- Verified under Node 20.19.5: focused provider/renderer/Electron tests passed
+  5 files / 44 tests; final `./init.sh` passed typecheck, 56 files / 584 tests
+  and FakeModel demo; Electron foundation scanned 47 trusted and 35
+  renderer-boundary files; production-entry Renderer Helper and the separate
+  six-method offline Electron 43.2.0 E2E passed. No live request/key was used.
+- Integration method after review: create a review branch/commit from this
+  detached worktree, then rebase it onto or merge the then-current `main`.
+  Resolve `feature_list.json`, `progress.md`, and `session-handoff.md`
+  additively. Because `main` now includes persistent Thread work after
+  `170676c`, explicitly rerun Thread/checkpoint/renderer leakage tests and the
+  full deterministic and Electron gates before merging; never assume the
+  already-green Action 19 base proves that later integration.
+- Live validation remains a separate coordinator step after integration. Use
+  the user's authorized local project-root `.env`, obtain the normal explicit
+  TUI/GUI confirmation, bound the request, and verify response/error behavior
+  without logging config. Server-side `web_search` must remain absent. Do not
+  purchase quota or claim live readiness from deterministic mocks.
+
 ## DeepSeek Responses Action 18 Handoff — 2026-08-01
 
 - Current worktree is detached at base `a15c528`; Action 18 changes are

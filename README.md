@@ -12,8 +12,9 @@ task -> model -> tool call -> observation -> model -> final answer
 ```
 
 The production model boundary is the `ModelAdapter` interface. The repository now
-includes both a deterministic `FakeModel` and a MiniMax Anthropic-compatible
-adapter without coupling the agent loop to either provider.
+includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
+a MiniMax Anthropic-compatible adapter without coupling the agent loop to any
+provider.
 
 ## Requirements
 
@@ -283,12 +284,12 @@ MiniMax also operates an international endpoint at
 China key against the international endpoint; change `ANTHROPIC_BASE_URL` only
 after confirming which platform issued the key.
 
-### Explicit live interactive host
+### Explicit MiniMax compatibility host
 
 Action 17 adds a separate live host without changing the offline CLI:
 
 ```bash
-npm run tui:live
+npm run tui:minimax
 ```
 
 This command is intentionally interactive-only. Before it reads `.env` or
@@ -303,7 +304,7 @@ The live host explicitly composes the existing Anthropic-compatible adapter,
 seven-tool interactive registry, `AgentLoop`, `AgentSession`, safe `AgentEvent`
 renderer, one-call approvals, cooperative cancellation, and process-local
 recovery. It does not make ambient credentials select the offline command:
-`src/cli/main.ts` remains deterministic FakeModel-only, while `tui:live` reads
+`src/cli/main.ts` remains deterministic FakeModel-only, while `tui:minimax` reads
 only the allowlisted MiniMax fields from a regular, bounded UTF-8 `.env` file.
 
 Provider continuation state and thinking blocks remain private in Session
@@ -348,15 +349,16 @@ may return multiple function calls, while the unchanged `ToolRegistry` remains
 authoritative for parallel read-only batches versus serial/approval-gated
 batches.
 
-The explicit live entry is:
+DeepSeek is the default live provider for TUI and production GUI entrypoints:
 
 ```bash
-cp .env.example .env.deepseek
-# Set only the DEEPSEEK_* values in the ignored local file.
-npm run tui:deepseek
+cp .env.example .env
+# Set the DEEPSEEK_* values in the existing ignored project-root file.
+npm run tui:live
 ```
 
-The Host reads `.env.deepseek` only after an interactive user enters the exact
+`npm run tui:deepseek` is an equivalent explicit alias. The Host reads only the
+allowlisted `DEEPSEEK_*` fields from `.env`, and only after an interactive user enters the exact
 confirmation `DEEPSEEK LIVE`. Configuration is fixed to
 `https://api.deepseek.com` and `deepseek-v4-flash`; unrelated environment keys,
 alternate endpoints/models, symlinks, oversized files/limits, and non-UTF-8
@@ -806,14 +808,16 @@ its old buttons immediately. The default GUI Host still registers only read-only
 tools; ask/write behavior is exercised through deterministic offline injected
 tools rather than adding GUI write authority.
 
-## G6 secure Electron desktop and MiniMax provider boundary
+## G6 secure Electron desktop and live provider boundary
 
 The desktop reuses the same browser renderer through a conservative Electron
 main/preload boundary. Main owns native pickers, the private storage root,
 Local GUI Host, lifecycle, and six fixed IPC handlers. The normal development/
-production entry reads the project-local `.env` only in the trusted Host and
-defaults new sessions to MiniMax. A separate offline debug entry never reads
-live configuration and keeps FakeModel for deterministic package smoke.
+production entry reads only allowlisted `DEEPSEEK_*` values from the
+project-local `.env` in the trusted Host and defaults new sessions to DeepSeek
+V4 Flash Responses. MiniMax remains an explicit compatibility provider. A
+separate offline debug entry never reads live configuration and keeps FakeModel
+for deterministic package smoke.
 
 The BrowserWindow disables Node integration, workers/subframes Node, DevTools,
 webviews and insecure content. A file-local CSP allows no network connections,
@@ -823,14 +827,14 @@ Closing the window/app or losing the renderer closes the Host before exit,
 which cancels active work and does not auto-resume anything.
 
 Renderer snapshots contain only bounded provider status and each session's
-`offline_fake` or `minimax_live` label. API keys, endpoints, headers, raw
+`offline_fake`, `deepseek_live`, or `minimax_live` label. API keys, endpoints, headers, raw
 provider requests/responses, thinking, and provider continuation state never
 cross IPC. Invalid or missing live configuration prevents session creation
 with a fixed safe error and does not fall back. Live sessions use only the
 existing grant-validated read-only GUI tools, discard trajectories, and are
 excluded from checkpoint/resume persistence. Offline Context/Resume remains
-unchanged. No deterministic test or package smoke performs a real MiniMax
-request.
+unchanged. No deterministic test or package smoke performs a real DeepSeek or
+MiniMax request.
 
 Build and test this source-only foundation without starting Electron:
 

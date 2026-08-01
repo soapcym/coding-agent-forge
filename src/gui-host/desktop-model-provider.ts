@@ -1,5 +1,10 @@
 import { AgentLoop } from "../agent/agent-loop.js";
 import {
+  assertDeepSeekResponsesConfig,
+  type DeepSeekResponsesConfig,
+} from "../config/deepseek-responses-config.js";
+import { loadDeepSeekResponsesConfigFromEnvFile } from "../config/deepseek-responses-env-file.js";
+import {
   MINIMAX_CN_ANTHROPIC_BASE_URL,
   type LiveModelConfig,
 } from "../config/live-model-config.js";
@@ -24,12 +29,18 @@ const MAX_MODEL_TOKENS = 32_768;
 const MAX_SUMMARY_TOKENS = 8_192;
 const MAX_TIMEOUT_MS = 600_000;
 
-export type DesktopProviderMode = "offline_fake" | "minimax_live";
+export type DesktopProviderMode =
+  | "offline_fake"
+  | "deepseek_live"
+  | "minimax_live";
 
 export interface GuiProviderStatus {
   mode: DesktopProviderMode;
   configuration: "ready" | "unavailable";
-  displayName: "Offline FakeModel" | "MiniMax live";
+  displayName:
+    | "Offline FakeModel"
+    | "DeepSeek V4 Flash live"
+    | "MiniMax live";
   networkRequests: boolean;
   credentialsExposedToRenderer: false;
   liveSessionsPersisted: false;
@@ -40,7 +51,22 @@ export interface DesktopModelProviderOptions {
   envFilePath?: string;
   loadConfig?: (path: string) => Promise<LiveModelConfig>;
   createLiveModel?: (config: LiveModelConfig) => ModelAdapter;
+  loadDeepSeekConfig?: (path: string) => Promise<DeepSeekResponsesConfig>;
+  createDeepSeekModel?: (config: DeepSeekResponsesConfig) => ModelAdapter;
 }
+
+type DesktopProviderSelection =
+  | { readonly mode: "offline_fake" }
+  | {
+      readonly mode: "deepseek_live";
+      readonly config: DeepSeekResponsesConfig | undefined;
+      readonly createModel: (config: DeepSeekResponsesConfig) => ModelAdapter;
+    }
+  | {
+      readonly mode: "minimax_live";
+      readonly config: LiveModelConfig | undefined;
+      readonly createModel: (config: LiveModelConfig) => ModelAdapter;
+    };
 
 class DiscardDesktopLiveTrajectorySink implements TrajectorySink {
   async append(): Promise<void> {
@@ -49,29 +75,47 @@ class DiscardDesktopLiveTrajectorySink implements TrajectorySink {
 }
 
 export class DesktopLiveProviderUnavailableError extends Error {
-  constructor() {
-    super("MiniMax configuration is unavailable or invalid.");
+  constructor(readonly mode: Exclude<DesktopProviderMode, "offline_fake">) {
+    super("Live provider configuration is unavailable or invalid.");
     this.name = "DesktopLiveProviderUnavailableError";
   }
 }
 
 /** Host-only provider selection. The renderer sees status(), never config. */
 export class DesktopModelProvider {
-  private constructor(
-    private readonly mode: DesktopProviderMode,
-    private readonly config: LiveModelConfig | undefined,
-    private readonly createLiveModel: (config: LiveModelConfig) => ModelAdapter,
-  ) {}
+  private constructor(private readonly selection: DesktopProviderSelection) {}
 
   static async create(
     options: DesktopModelProviderOptions,
   ): Promise<DesktopModelProvider> {
-    const createLiveModel =
+    if (options.mode === "offline_fake") {
+      return new DesktopModelProvider({ mode: "offline_fake" });
+    }
+    if (options.mode === "deepseek_live") {
+      const createModel =
+        options.createDeepSeekModel ??
+        ((config: DeepSeekResponsesConfig) =>
+          new LazyDeepSeekResponsesModel(config));
+      let config: DeepSeekResponsesConfig | undefined;
+      try {
+        if (!options.envFilePath) throw new Error("Missing Host config path.");
+        config = await (
+          options.loadDeepSeekConfig ??
+          loadDeepSeekResponsesConfigFromEnvFile
+        )(options.envFilePath);
+        assertDeepSeekResponsesConfig(config);
+      } catch {
+        config = undefined;
+      }
+      return new DesktopModelProvider({
+        mode: "deepseek_live",
+        config,
+        createModel,
+      });
+    }
+    const createModel =
       options.createLiveModel ??
       ((config: LiveModelConfig) => new LazyAnthropicCompatibleModel(config));
-    if (options.mode === "offline_fake") {
-      return new DesktopModelProvider("offline_fake", undefined, createLiveModel);
-    }
     let config: LiveModelConfig | undefined;
     try {
       if (!options.envFilePath) throw new Error("Missing Host config path.");
@@ -82,15 +126,27 @@ export class DesktopModelProvider {
     } catch {
       config = undefined;
     }
-    return new DesktopModelProvider("minimax_live", config, createLiveModel);
+    return new DesktopModelProvider({
+      mode: "minimax_live",
+      config,
+      createModel,
+    });
   }
 
   status(): GuiProviderStatus {
-    const live = this.mode === "minimax_live";
+    const live = this.selection.mode !== "offline_fake";
     return {
-      mode: this.mode,
-      configuration: !live || this.config ? "ready" : "unavailable",
-      displayName: live ? "MiniMax live" : "Offline FakeModel",
+      mode: this.selection.mode,
+      configuration:
+        this.selection.mode === "offline_fake" || this.selection.config
+          ? "ready"
+          : "unavailable",
+      displayName:
+        this.selection.mode === "deepseek_live"
+          ? "DeepSeek V4 Flash live"
+          : this.selection.mode === "minimax_live"
+            ? "MiniMax live"
+            : "Offline FakeModel",
       networkRequests: live,
       credentialsExposedToRenderer: false,
       liveSessionsPersisted: false,
@@ -98,22 +154,65 @@ export class DesktopModelProvider {
   }
 
   createAgent(cwd: string, readOnlyTools: readonly Tool[]): AgentLoop {
-    if (this.mode === "offline_fake") {
+    if (this.selection.mode === "offline_fake") {
       return createDefaultOfflineAgent(cwd, readOnlyTools);
     }
-    if (!this.config) throw new DesktopLiveProviderUnavailableError();
-    return new AgentLoop(
-      new ExactSecretRedactingModel(
-        this.createLiveModel(this.config),
-        this.config.apiKey,
-      ),
-      new ToolRegistry([...readOnlyTools]),
-      new DiscardDesktopLiveTrajectorySink(),
-      {
+    if (this.selection.mode === "deepseek_live") {
+      if (!this.selection.config) {
+        throw new DesktopLiveProviderUnavailableError("deepseek_live");
+      }
+      return createDesktopLiveAgent(
         cwd,
-        workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
-      },
+        readOnlyTools,
+        this.selection.createModel(this.selection.config),
+        this.selection.config.apiKey,
+      );
+    }
+    if (!this.selection.config) {
+      throw new DesktopLiveProviderUnavailableError("minimax_live");
+    }
+    return createDesktopLiveAgent(
+      cwd,
+      readOnlyTools,
+      this.selection.createModel(this.selection.config),
+      this.selection.config.apiKey,
     );
+  }
+}
+
+function createDesktopLiveAgent(
+  cwd: string,
+  readOnlyTools: readonly Tool[],
+  model: ModelAdapter,
+  apiKey: string,
+): AgentLoop {
+  return new AgentLoop(
+    new ExactSecretRedactingModel(model, apiKey),
+    new ToolRegistry([...readOnlyTools]),
+    new DiscardDesktopLiveTrajectorySink(),
+    {
+      cwd,
+      workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
+    },
+  );
+}
+
+class LazyDeepSeekResponsesModel implements ModelAdapter {
+  readonly name: string;
+  private model: Promise<ModelAdapter> | undefined;
+
+  constructor(private readonly config: DeepSeekResponsesConfig) {
+    this.name = `deepseek-responses:${config.modelId}`;
+  }
+
+  async complete(
+    request: ModelRequest,
+    options: ModelCallOptions = {},
+  ): Promise<ModelResponse> {
+    this.model ??= import("../models/deepseek-responses-model.js").then(
+      ({ DeepSeekResponsesModel }) => new DeepSeekResponsesModel(this.config),
+    );
+    return (await this.model).complete(request, options);
   }
 }
 

@@ -1,14 +1,14 @@
 # G6 Electron Desktop Foundation
 
 This directory defines the conservative Electron process boundary. The normal
-desktop entry selects Host-owned MiniMax configuration; a separate debug entry
-remains strictly offline FakeModel-only.
+desktop entry selects Host-owned DeepSeek V4 Flash Responses configuration; a
+separate debug entry remains strictly offline FakeModel-only.
 
 ## Boundary
 
 - `runtime-main.ts` is the normal Electron package entry. It supplies the fixed
   project-local `.env` path to the trusted Host and defaults new sessions to
-  MiniMax. `runtime-debug-main.ts` never reads live configuration and exists
+  DeepSeek. `runtime-debug-main.ts` never reads live configuration and exists
   only for local disposable debug packages and automated smoke.
 - `desktop-main.ts` owns the BrowserWindow, native directory/save pickers,
   fixed private Host storage root, model provider composition, and shutdown.
@@ -29,15 +29,17 @@ frame, worker, form, object, image, media, or font source. Main denies every
 new-window request, navigation, redirect, webview attachment, download, and
 permission request.
 
-MiniMax configuration is read at Host startup through a bounded regular-file,
-no-symlink loader. The API key, endpoint, headers, and provider continuation
-state never cross IPC. The renderer receives only `minimax_live` or
-`offline_fake`, configuration availability, and the mode captured by each
-session. Invalid live configuration blocks session creation with a fixed safe
-error; it never silently falls back. Live sessions use a discarding trajectory
-sink and are not attached to checkpoint/resume persistence. The Desktop live
-path accepts only the MiniMax China or international Anthropic-compatible
-endpoint and retains the existing read-only GUI tools.
+DeepSeek configuration is read at Host startup through a bounded regular-file,
+no-symlink loader that accepts only allowlisted `DEEPSEEK_*` fields from the
+project-root `.env`. The API key, endpoint, headers, raw reasoning, and provider
+continuation state never cross IPC. The renderer receives only
+`deepseek_live`, `minimax_live`, or `offline_fake`, configuration availability,
+and the mode captured by each session. Invalid live configuration blocks
+session creation with a fixed safe error; it never silently falls back. Live
+sessions use a discarding trajectory sink and are not attached to
+checkpoint/resume persistence. MiniMax remains an explicit compatibility mode
+with its existing China/international endpoint allowlist. Both live paths retain
+the existing read-only GUI tools.
 
 ## IPC and authority
 

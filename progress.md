@@ -1,5 +1,52 @@
 # Session Progress Log
 
+## Action 19 DeepSeek Default Live Provider Wiring — 2026-08-01
+
+- Safely detached this isolated worktree at requested main merge commit
+  `170676c`. Its tree already contains the committed Action 18 adapter, so no
+  adapter commit was replayed or discarded and the primary checkout was not
+  modified. Local `main` advanced independently to `8e83f01` while this Action
+  was running; these changes intentionally remain a direct uncommitted delta on
+  `170676c` for coordinator review.
+- `npm run tui:live` now selects the controlled DeepSeek Responses Host and
+  `npm run tui:deepseek` remains an equivalent explicit alias. DeepSeek reads
+  only allowlisted `DEEPSEEK_*` keys from the existing project-root `.env`, and
+  still requires fresh interactive `DEEPSEEK LIVE` confirmation before config
+  access. `npm run tui:minimax` is the explicit MiniMax compatibility entry;
+  the offline CLI/FakeModel path remains independent.
+- The local GUI and production Electron entries explicitly select
+  `deepseek_live` with the fixed project-root `.env` path. The trusted Desktop
+  provider supports DeepSeek, MiniMax, and offline discriminated modes, loads
+  the DeepSeek adapter lazily, fails closed on missing/invalid config, never
+  falls back to FakeModel, and continues to use only the existing read-only GUI
+  tools plus the discarding live trajectory sink. Live sessions remain excluded
+  from checkpoint/resume capture.
+- The strict renderer contract adds only `deepseek_live` and the fixed display
+  name `DeepSeek V4 Flash live`. Exact validation rejects mismatched names and
+  any extra endpoint, key, reasoning, or provider-state field. UI status,
+  empty-session, header, session strip, task, and fee copy are provider-aware,
+  so DeepSeek no longer appears as MiniMax. Generated GUI assets were rebuilt.
+- Deterministic tests cover default TUI/package selection, default project-root
+  `.env`, DeepSeek Desktop ready/unavailable behavior, a mock GUI run with
+  credential redaction and private reasoning exclusion, empty live checkpoint
+  catalog, fixed unavailable errors, strict renderer projection, provider-aware
+  DOM copy, explicit MiniMax compatibility, and the unchanged offline path.
+  Final Node 20.19.5 `./init.sh` passed typecheck, 56 files / 584 tests, and the
+  FakeModel demo.
+- Electron source verification passed 47 trusted files and 35 renderer-boundary
+  files. The actual production entry created a Renderer Helper without a task,
+  and the separate disposable Electron 43.2.0 offline E2E passed all six fixed
+  bridge methods, FakeModel terminal completion, draft stability, renderer
+  Node/require absence, no-connect CSP, denied navigation, and secure local
+  export. The production smoke keeps exact cleanup but uses a bounded 30-second
+  cold-start observation window after repeated 10-second LaunchServices false
+  negatives; no product timeout or control flow changed.
+- No `.env` credential was read, no real DeepSeek/MiniMax request or probe was
+  sent, no server-side web search was enabled, and no balance, quota, pricing,
+  cancellation-after-provider-acceptance, or live response compatibility was
+  verified. No commit, push, merge, publication, or main-worktree write was
+  performed.
+
 ## Action 18 DeepSeek V4 Flash Responses Adapter — 2026-08-01
 
 - Added a separate raw-fetch `DeepSeekResponsesModel` for the official

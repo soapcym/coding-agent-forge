@@ -61,7 +61,7 @@ class TestTerminal implements CliTerminal {
 describe("DeepSeek live Host boundary", () => {
   it("loads only bounded allowlisted DeepSeek settings from a regular file", async () => {
     const root = await mkdtemp(join(tmpdir(), "deepseek-config-"));
-    const envFile = join(root, ".env.deepseek");
+    const envFile = join(root, ".env");
     await writeFile(
       envFile,
       [
@@ -158,6 +158,30 @@ describe("DeepSeek live Host boundary", () => {
     ).resolves.toEqual({ status: "confirmation_refused", exitCode: 1 });
     expect(loadConfig).not.toHaveBeenCalled();
     expect(refused.reads[0]?.options).toEqual({ fresh: true });
+  });
+
+  it("defaults to the existing project-root .env after confirmation", async () => {
+    const root = await mkdtemp(join(tmpdir(), "deepseek-default-env-"));
+    const terminal = new TestTerminal([
+      { type: "line", value: "DEEPSEEK LIVE" },
+      { type: "line", value: "exit" },
+    ]);
+    const loadConfig = vi.fn(async () => CONFIG);
+
+    await expect(
+      runDeepSeekLiveTuiHost({
+        terminal,
+        cwd: root,
+        loadConfig,
+        createModel: () => ({
+          name: "unused-mock-deepseek",
+          async complete() {
+            throw new Error("A provider request was not expected.");
+          },
+        }),
+      }),
+    ).resolves.toEqual({ status: "completed", exitCode: 0 });
+    expect(loadConfig).toHaveBeenCalledWith(join(root, ".env"));
   });
 
   it("runs an injected live session without exposing or persisting private state", async () => {
