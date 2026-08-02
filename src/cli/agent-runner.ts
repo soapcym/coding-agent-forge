@@ -4,6 +4,7 @@ import { AgentSession } from "../session/agent-session.js";
 import { createInteractiveCodingToolRegistry } from "../tools/coding-toolchain.js";
 import { InMemoryTrajectorySink } from "../trajectory/trajectory.js";
 import { VerificationCoordinator } from "../verification/coordinator.js";
+import { ProjectContextManager } from "../context/project-context.js";
 import type { CliAgentRunner } from "./types.js";
 
 type RunnableAgent = Pick<AgentLoop, "run">;
@@ -81,15 +82,21 @@ export function createOfflineAgentRunner(): CliAgentRunner {
     { repeatLastResponse: true },
   );
   const cwd = process.cwd();
+  const projectContext = new ProjectContextManager({ cwd });
   const verificationCoordinator = new VerificationCoordinator({ cwd });
   const tools = createInteractiveCodingToolRegistry({
     verificationCoordinator,
+    projectContext,
   });
   const agent = new AgentLoop(
     model,
     tools,
     new InMemoryTrajectorySink(),
-    { cwd, verificationCoordinator },
+    {
+      cwd,
+      verificationCoordinator,
+      projectContext,
+    },
   );
   const runner = createAgentSessionRunner(new AgentSession(agent));
   return {

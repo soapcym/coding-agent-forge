@@ -10,7 +10,7 @@ import {
 import {
   FileSessionCheckpointStore,
 } from "../persistence/file-session-checkpoint-store.js";
-import { readOnlyFilesystemTools } from "../tools/filesystem-tools.js";
+import { projectReadOnlyTools } from "../tools/filesystem-tools.js";
 import { AgentSession } from "../session/agent-session.js";
 import {
   HostCheckpointReplayCatalog,
@@ -128,7 +128,7 @@ export async function createLocalGuiHostResources(
         return createDefaultOfflineAgent(
           project.canonicalPath,
           createGrantValidatedTools(
-            readOnlyFilesystemTools,
+            projectReadOnlyTools,
             input.validateCurrentWorkspaceGrant,
           ),
         );

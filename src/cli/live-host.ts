@@ -16,6 +16,7 @@ import type { TrajectorySink } from "../trajectory/trajectory.js";
 import { createAgentSessionRunner } from "./agent-runner.js";
 import { runInteractiveCli } from "./repl.js";
 import type { CliTerminal } from "./types.js";
+import { ProjectContextManager } from "../context/project-context.js";
 
 export const LIVE_TUI_WARNING_LINES = [
   "LIVE MINIMAX MODE",
@@ -115,6 +116,7 @@ export async function runLiveTuiHost(
 
   try {
     const model = createModel(config);
+    const projectContext = new ProjectContextManager({ cwd });
     const verificationCoordinator = new VerificationCoordinator({
       cwd,
       ...(options.verificationRunner
@@ -123,12 +125,17 @@ export async function runLiveTuiHost(
     });
     const tools = createInteractiveCodingToolRegistry({
       verificationCoordinator,
+      projectContext,
     });
     const agent = new AgentLoop(
       model,
       tools,
       new DiscardLiveTrajectorySink(),
-      { cwd, verificationCoordinator },
+      {
+        cwd,
+        verificationCoordinator,
+        projectContext,
+      },
     );
     const session = new AgentSession(agent);
     const runner = createAgentSessionRunner(session);

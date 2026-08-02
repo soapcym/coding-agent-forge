@@ -22,6 +22,10 @@ import {
   type WorkspaceDiffSummary,
 } from "../core/types.js";
 import type { ModelAdapter } from "../models/model.js";
+import type {
+  ProjectContextProvider,
+} from "../context/project-context.js";
+import type { ProjectContextProjection } from "../context/project-context-projection.js";
 import type { VerificationAuthority } from "../verification/authority.js";
 import {
   projectVerificationPlan,
@@ -49,6 +53,8 @@ export interface AgentLoopOptions {
   workspaceDiffTracker?: WorkspaceDiffTracker;
   /** Host/Core-owned verification authority; never constructed by renderer. */
   verificationCoordinator?: VerificationAuthority;
+  /** Host/Core-owned project understanding; never accepts renderer state. */
+  projectContext?: ProjectContextProvider;
 }
 
 export interface AgentRunOptions {
@@ -82,6 +88,10 @@ export interface AgentRunOptions {
 }
 
 export type AgentLoopObservation =
+  | {
+      type: "project_context_ready";
+      context: ProjectContextProjection;
+    }
   | {
       type: "model_requested";
       step: number;
@@ -152,6 +162,7 @@ export class AgentLoop {
   private readonly nowFactory: () => Date;
   private readonly workspaceDiffTracker: WorkspaceDiffTracker;
   private readonly verificationCoordinator: VerificationAuthority | undefined;
+  private readonly projectContext: ProjectContextProvider | undefined;
 
   constructor(
     private readonly model: ModelAdapter,
@@ -170,6 +181,7 @@ export class AgentLoop {
       options.workspaceDiffTracker ??
       new UnconfiguredWorkspaceDiffTracker();
     this.verificationCoordinator = options.verificationCoordinator;
+    this.projectContext = options.projectContext;
 
     if (!Number.isInteger(this.maxSteps) || this.maxSteps < 1) {
       throw new Error("maxSteps must be a positive integer.");
@@ -182,8 +194,19 @@ export class AgentLoop {
   ): Promise<AgentResult> {
     const runId = options.runId ?? this.runIdFactory();
     const runStartedAt = this.nowFactory();
+    const preparedProjectContext = this.projectContext
+      ? await this.projectContext.prepare({
+          task,
+          reason:
+            options.verificationMode === "fresh_only_recovery"
+              ? "recovery"
+              : "task_start",
+          ...(options.signal ? { signal: options.signal } : {}),
+        })
+      : undefined;
     const messages: Message[] = [
       { role: "system", content: this.systemPrompt },
+      ...structuredClone(preparedProjectContext?.messages ?? []),
       ...structuredClone(options.contextMessages ?? []),
       { role: "user", content: task },
     ];
@@ -261,8 +284,7 @@ export class AgentLoop {
       await this.trajectory.append(finishedRecord);
 
       const verification = this.verificationCoordinator?.completionEvidence();
-
-      return {
+      const result: AgentResult = {
         runId,
         status: input.stopReason,
         stopReason: input.stopReason,
@@ -278,7 +300,20 @@ export class AgentLoop {
           : {}),
         ...(input.error ? { error: input.error } : {}),
       };
+      try {
+        this.projectContext?.completeRun(result);
+      } catch {
+        // A bookkeeping failure cannot rewrite the completed run result.
+      }
+      return result;
     };
+
+    if (preparedProjectContext) {
+      observe(options.observer, {
+        type: "project_context_ready",
+        context: preparedProjectContext.projection,
+      });
+    }
 
     if (options.stopOnAbort && options.signal?.aborted) {
       return finish({
@@ -468,6 +503,15 @@ export class AgentLoop {
             );
           },
         });
+        try {
+          this.projectContext?.recordToolBatch(
+            response.toolCalls,
+            observations,
+            (toolName) => this.tools.workspaceEffect(toolName),
+          );
+        } catch {
+          // The next run rebuilds current rules and repository metadata.
+        }
         for (const [index, observation] of observations.entries()) {
           observe(options.observer, {
             type: "tool_result",

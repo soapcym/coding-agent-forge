@@ -557,6 +557,9 @@ export class AgentSession {
     observation: AgentLoopObservation,
   ): void {
     switch (observation.type) {
+      case "project_context_ready":
+        this.emit(runId, observation);
+        return;
       case "assistant_text": {
         const sanitized = sanitizeAgentEventText(observation.text);
         this.emit(runId, {

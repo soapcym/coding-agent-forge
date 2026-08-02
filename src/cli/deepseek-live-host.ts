@@ -16,6 +16,7 @@ import type { TrajectorySink } from "../trajectory/trajectory.js";
 import { createAgentSessionRunner } from "./agent-runner.js";
 import { runInteractiveCli } from "./repl.js";
 import type { CliTerminal } from "./types.js";
+import { ProjectContextManager } from "../context/project-context.js";
 
 export const DEEPSEEK_LIVE_TUI_WARNING_LINES = [
   "LIVE DEEPSEEK RESPONSES MODE",
@@ -111,6 +112,7 @@ export async function runDeepSeekLiveTuiHost(
   }
 
   try {
+    const projectContext = new ProjectContextManager({ cwd });
     const verificationCoordinator = new VerificationCoordinator({
       cwd,
       ...(options.verificationRunner
@@ -119,12 +121,17 @@ export async function runDeepSeekLiveTuiHost(
     });
     const tools = createInteractiveCodingToolRegistry({
       verificationCoordinator,
+      projectContext,
     });
     const agent = new AgentLoop(
       createModel(config),
       tools,
       new DiscardDeepSeekLiveTrajectorySink(),
-      { cwd, verificationCoordinator },
+      {
+        cwd,
+        verificationCoordinator,
+        projectContext,
+      },
     );
     const runner = createAgentSessionRunner(new AgentSession(agent));
     terminal.write(

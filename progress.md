@@ -1919,3 +1919,52 @@ signed debug package from `runtime-debug-main` only.
   Electron capability scan passed. The authorized single Action-boundary
   commit therefore uses `--no-verify` only for that size limit; hook files and
   configuration remain unchanged.
+
+## Action 23 Project Understanding and Context Management — 2026-08-02
+
+- Status: implementation complete and uncommitted in isolated detached
+  worktree `17ab`; no merge or push is authorized.
+- Added a Host/Core-owned `ProjectContextManager` that rebuilds bounded root
+  project rules, the existing Repo Map plus task-relevant selection, and a
+  serializable task working set before every normal instruction and
+  fresh-only recovery run. Root `AGENTS.md`, `CLAUDE.md`, and
+  `.github/copilot-instructions.md` content is no-follow, UTF-8, byte-bounded,
+  source-digested and common-secret-redacted; nested AGENTS/CLAUDE files remain
+  explicit scoped on-demand references instead of global prompt content.
+- The working set records a bounded goal, source-linked constraints/facts,
+  read/modified paths, open items, risks, verification state and invalidation
+  history. Raw tool output is represented only by a digest. Known writes
+  invalidate related reads and Repo Map facts; unknown or partially recovered
+  write outcomes clear the cache and conservatively stale all derived facts.
+  Every later task/recovery marks carried file observations stale until reread.
+- Project context uses separate rule/map/working-set/complete-prompt budgets.
+  Existing Thread semantic compression remains responsible for old completed
+  chat turns; rebuilt project context is a separate system message and is not
+  retained as chat history, provider state, approval, grant or tool replay.
+- On-demand inspection remains narrow: `search_code` accepts 0–3 bounded
+  context lines and redacts common credential shapes in previews.
+  `inspect_workspace_changes` reads only the Core working set and reports
+  current-task observed changes; it runs no Git/process, returns no diff/file
+  content, accepts no path/command, and explicitly does not claim pre-existing
+  workspace changes.
+- Added one Node-free strict `project_context_ready` projection shared through
+  AgentEvent by TUI and GUI. It exposes only counts, readiness, freshness,
+  verification state and budget usage. Renderer contracts reject extra fields;
+  no task text, path, rule content, digest, raw tool I/O, provider state,
+  credential, approval/grant or execution authority crosses the boundary.
+- Verification: Node 20.19.5 typecheck passed; Action 23/filesystem/toolchain
+  focused gate passed 3 files / 41 tests; product integration gate passed 12
+  files / 122 tests; full suite passed 65 files / 640 deterministic offline
+  tests; Electron foundation passed 59 trusted / 39 renderer-boundary scans;
+  GUI assets rebuilt; FakeModel demo passed; `git diff --check` passed.
+- A later repeat inside the restricted Codex sandbox reached 636 / 640 before
+  four loopback-only suites hit `listen EPERM 127.0.0.1`; rerunning exactly
+  those 4 files outside that listener restriction passed all 48 tests. No
+  external network or live provider was involved.
+- Remaining boundaries: task working sets are process-local and rebuilt rather
+  than persisted; nested rules require on-demand read when entering their
+  scope; no branch-switch tool exists; current-change inspection excludes
+  changes predating the current context rebuild; common-secret redaction is
+  heuristic; Repo Map/path handling retains the documented Node pathname TOCTOU
+  limitation. No real provider/key/network, package/signing, commit, merge,
+  push, PR or remote operation was used.

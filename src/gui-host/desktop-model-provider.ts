@@ -22,6 +22,8 @@ import {
   ModelThreadSummarizer,
   type ThreadSummarizer,
 } from "../thread/thread.js";
+import { ProjectContextManager } from "../context/project-context.js";
+import { createInspectWorkspaceChangesTool } from "../tools/workspace-changes-tool.js";
 
 const MINIMAX_GLOBAL_ANTHROPIC_BASE_URL =
   "https://api.minimax.io/anthropic";
@@ -238,13 +240,18 @@ function createDesktopLiveAgent(
   model: ModelAdapter,
   apiKey: string,
 ): AgentLoop {
+  const projectContext = new ProjectContextManager({ cwd });
   return new AgentLoop(
     new ExactSecretRedactingModel(model, apiKey),
-    new ToolRegistry([...readOnlyTools]),
+    new ToolRegistry([
+      ...readOnlyTools,
+      createInspectWorkspaceChangesTool(() => projectContext.snapshot()),
+    ]),
     new DiscardDesktopLiveTrajectorySink(),
     {
       cwd,
       workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
+      projectContext,
     },
   );
 }

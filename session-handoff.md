@@ -1542,3 +1542,37 @@ package smoke.
   2,000-line review limit. No staged ETS or C/C++ file exists, and applicable
   scans plus all project/Electron gates passed, so the authorized single local
   commit uses `--no-verify` without changing the global hook or configuration.
+
+## Action 23 Project Understanding Handoff — 2026-08-02
+
+- Work remains uncommitted in `/Users/kongwen/.codex/worktrees/17ab/studyAI`.
+  Do not commit, merge, push, call a live provider, read credentials or use the
+  network without new authorization.
+- Primary review path: `src/context/project-context.ts`, the Node-free
+  `src/context/project-context-projection.ts`, `src/agent/agent-loop.ts`,
+  `src/tools/filesystem-tools.ts`, `src/tools/workspace-changes-tool.ts`,
+  Session/Thread event plumbing, GUI strict decoder/view, and
+  `tests/project-context.test.ts`.
+- Preserve the lifecycle invariant: every normal instruction and recovery
+  rebuilds current rules and Repo Map selection. Recovery remains a new run
+  with current-state revalidation, fresh approval and no old tool/grant replay.
+  Project context is not chat history and must not become provider/checkpoint/
+  Thread authority.
+- Preserve invalidation: successful known writes stale related sources and
+  invalidate paths; unknown/partial write outcomes clear the map and stale all
+  facts. Carried file observations are stale on the next rebuild until reread.
+- Preserve renderer isolation: only the count/status/budget projection may
+  cross. Never add goal text, paths, rule content, source digests, tool I/O,
+  provider state, credentials, approvals/grants, Node/Electron/network/write or
+  reusable authority to the renderer contract.
+- `inspect_workspace_changes` is intentionally Core-observed/current-task
+  only. Do not reintroduce `child_process` or broaden the Electron foundation;
+  pre-existing Git status/diffs need a separate reviewed Host design.
+- Latest evidence before handoff: typecheck; 65 files / 640 offline tests;
+  Electron foundation 59 trusted / 39 renderer-boundary files; GUI build;
+  FakeModel demo; diff hygiene. Run `zsh -ic 'nvm use && ./init.sh'` again after
+  any edit. No live model or external network validation was performed.
+- Environment note: a later restricted-sandbox repeat stopped only four local
+  loopback suites at `listen EPERM 127.0.0.1` (636 / 640 passed); the exact 4
+  files passed 48 / 48 outside that listener restriction, without external
+  network access.

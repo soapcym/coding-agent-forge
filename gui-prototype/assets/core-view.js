@@ -812,6 +812,9 @@ function chatCardsFor(events) {
             case "context_boundary":
                 cards.push(systemCard(event, `Context 已裁剪：丢弃 ${event.droppedTurns} turns / ${event.droppedMessages} messages，保留 ${event.retainedMessages}。`));
                 break;
+            case "project_context_ready":
+                cards.push(systemCard(event, `项目上下文已重建：规则 ${event.context.rules.loaded}，结构提示 ${event.context.repoMap.selectedEntries}，事实 ${event.context.workingSet.confirmedFacts}；未向 renderer 暴露路径或原始工具输出。`));
+                break;
             case "recovery_available":
                 cards.push(recoveryCard(event));
                 break;
@@ -1058,6 +1061,8 @@ function timelineLabel(event) {
             return `approval_resolved · ${event.decision}`;
         case "context_boundary":
             return `context_boundary · ${event.reason}`;
+        case "project_context_ready":
+            return `project_context · ${event.context.repoMap.status} · ${event.context.workingSet.confirmedFacts} facts`;
         case "recovery_available":
             return "recovery_available · confirmation required";
         case "verification_planned":

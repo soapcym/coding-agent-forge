@@ -715,6 +715,7 @@ export function decodeGuiEvent(raw) {
                 "retainedMessages",
                 "estimatedBytes",
             ] },
+        project_context_ready: { required: ["context"] },
         model_requested: {
             required: ["step", "messageCount", "toolCount"],
         },
@@ -819,6 +820,8 @@ export function decodeGuiEvent(raw) {
             !isVerificationPlanProjection(raw.verification)) ||
         (raw.type === "verification_result" &&
             !isVerificationResultProjection(raw.verification)) ||
+        (raw.type === "project_context_ready" &&
+            !isProjectContextProjection(raw.context)) ||
         (raw.type === "recovery_available" &&
             (raw.stopReason !== "cancelled" ||
                 raw.requiresConfirmation !== true ||
@@ -829,6 +832,53 @@ export function decodeGuiEvent(raw) {
         throw new Error("Invalid GUI event semantics.");
     }
     return raw;
+}
+function isProjectContextProjection(value) {
+    if (!isRecord(value) || !hasExactKeys(value, [
+        "schemaVersion",
+        "rebuildReason",
+        "rules",
+        "repoMap",
+        "workingSet",
+        "budget",
+        "freshness",
+    ]))
+        return false;
+    const workingSet = isRecord(value.workingSet) ? value.workingSet : undefined;
+    if (value.schemaVersion !== 1 ||
+        (value.rebuildReason !== "task_start" && value.rebuildReason !== "recovery") ||
+        value.freshness !== "rebuilt" ||
+        !isRecord(value.rules) ||
+        !hasExactKeys(value.rules, ["loaded", "deferred", "truncated"]) ||
+        !isNonNegativeInteger(value.rules.loaded) ||
+        !isNonNegativeInteger(value.rules.deferred) ||
+        typeof value.rules.truncated !== "boolean" ||
+        !isRecord(value.repoMap) ||
+        !hasExactKeys(value.repoMap, ["status", "selectedEntries", "truncated"]) ||
+        (value.repoMap.status !== "ready" && value.repoMap.status !== "degraded") ||
+        !isNonNegativeInteger(value.repoMap.selectedEntries) ||
+        typeof value.repoMap.truncated !== "boolean" ||
+        workingSet === undefined ||
+        !hasExactKeys(workingSet, [
+            "constraints",
+            "confirmedFacts",
+            "readFiles",
+            "modifiedFiles",
+            "openItems",
+            "risks",
+            "verification",
+        ]) ||
+        !["constraints", "confirmedFacts", "readFiles", "modifiedFiles", "openItems", "risks"]
+            .every((key) => isNonNegativeInteger(workingSet[key])) ||
+        !["not_required", "pending", "passed", "failed", "blocked"]
+            .includes(String(workingSet.verification)) ||
+        !isRecord(value.budget) ||
+        !hasExactKeys(value.budget, ["promptBytes", "maxPromptBytes", "truncated"]) ||
+        !isNonNegativeInteger(value.budget.promptBytes) ||
+        !isNonNegativeInteger(value.budget.maxPromptBytes) ||
+        typeof value.budget.truncated !== "boolean")
+        return false;
+    return value.budget.promptBytes <= value.budget.maxPromptBytes;
 }
 function isUtf8BoundedString(value, maxBytes) {
     return (typeof value === "string" &&

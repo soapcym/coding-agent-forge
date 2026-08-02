@@ -30,6 +30,7 @@ export const FILE_TOOL_LIMITS = {
   maxSearchFileBytes: 256 * 1024,
   maxSearchQueryCharacters: 256,
   maxSearchLineCharacters: 240,
+  maxSearchContextLines: 3,
   maxOutputBytes: 64 * 1024,
 } as const;
 
@@ -65,6 +66,7 @@ interface SearchTextInput {
   caseSensitive: boolean;
   maxResults: number;
   maxVisitedEntries: number;
+  contextLines: number;
 }
 
 interface ListEntry {
@@ -77,6 +79,8 @@ interface SearchMatch {
   line: number;
   column: number;
   preview: string;
+  contextBefore?: string[];
+  contextAfter?: string[];
 }
 
 export const listFilesTool: Tool = {
@@ -326,6 +330,14 @@ export const searchCodeTool: Tool = {
           description:
             "Maximum directory entries inspected before returning a truncated result.",
         },
+        contextLines: {
+          type: "integer",
+          minimum: 0,
+          maximum: FILE_TOOL_LIMITS.maxSearchContextLines,
+          default: 0,
+          description:
+            "Number of bounded source lines to include before and after each match.",
+        },
       },
       required: ["query"],
       additionalProperties: false,
@@ -433,6 +445,16 @@ export const searchCodeTool: Tool = {
             line: lineIndex + 1,
             column: columnIndex + 1,
             preview: truncateLine(line),
+            ...(parsed.contextLines > 0
+              ? {
+                  contextBefore: lines
+                    .slice(Math.max(0, lineIndex - parsed.contextLines), lineIndex)
+                    .map(truncateLine),
+                  contextAfter: lines
+                    .slice(lineIndex + 1, lineIndex + 1 + parsed.contextLines)
+                    .map(truncateLine),
+                }
+              : {}),
           });
           fromIndex = columnIndex + Math.max(needle.length, 1);
         }
@@ -450,6 +472,7 @@ export const searchCodeTool: Tool = {
           path: target.displayPath,
           query: parsed.query,
           caseSensitive: parsed.caseSensitive,
+          contextLines: parsed.contextLines,
           matches,
           matchCount: matches.length,
           filesScanned,
@@ -475,6 +498,11 @@ export const readOnlyFilesystemTools: Tool[] = [
   listFilesTool,
   readFileTool,
   searchCodeTool,
+];
+
+/** Read-only project-understanding surface used by interactive TUI/GUI hosts. */
+export const projectReadOnlyTools: Tool[] = [
+  ...readOnlyFilesystemTools,
 ];
 
 async function resolveWorkspacePath(
@@ -661,6 +689,7 @@ function parseSearchTextInput(input: unknown): SearchTextInput {
       "caseSensitive",
       "maxResults",
       "maxVisitedEntries",
+      "contextLines",
     ],
     "search_code",
   );
@@ -694,6 +723,12 @@ function parseSearchTextInput(input: unknown): SearchTextInput {
       FILE_TOOL_LIMITS.defaultSearchVisitedEntries,
       FILE_TOOL_LIMITS.maxSearchVisitedEntries,
       "maxVisitedEntries",
+    ),
+    contextLines: optionalNonNegativeBoundedInteger(
+      record.contextLines,
+      0,
+      FILE_TOOL_LIMITS.maxSearchContextLines,
+      "contextLines",
     ),
   };
 }
@@ -776,6 +811,25 @@ function optionalBoundedInteger(
     throw new ToolExecutionError(
       "INVALID_INPUT",
       `${field} must be between 1 and ${maximum}.`,
+    );
+  }
+  return value;
+}
+
+function optionalNonNegativeBoundedInteger(
+  value: unknown,
+  fallback: number,
+  maximum: number,
+  field: string,
+): number {
+  if (value === undefined) return fallback;
+  if (!Number.isSafeInteger(value) || typeof value !== "number") {
+    throw new ToolExecutionError("INVALID_INPUT", `${field} must be an integer.`);
+  }
+  if (value < 0 || value > maximum) {
+    throw new ToolExecutionError(
+      "INVALID_INPUT",
+      `${field} must be between 0 and ${maximum}.`,
     );
   }
   return value;
@@ -961,10 +1015,20 @@ function toWorkspacePath(workspaceRoot: string, absolutePath: string): string {
 }
 
 function truncateLine(line: string): string {
-  if (line.length <= FILE_TOOL_LIMITS.maxSearchLineCharacters) {
-    return line;
+  const redacted = redactSearchPreview(line);
+  if (redacted.length <= FILE_TOOL_LIMITS.maxSearchLineCharacters) {
+    return redacted;
   }
-  return `${line.slice(0, FILE_TOOL_LIMITS.maxSearchLineCharacters - 1)}…`;
+  return `${redacted.slice(0, FILE_TOOL_LIMITS.maxSearchLineCharacters - 1)}…`;
+}
+
+function redactSearchPreview(line: string): string {
+  return line
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/giu, "[REDACTED]")
+    .replace(
+      /\b(api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|password|secret)\s*[:=]\s*["']?[^"'\s,;]+["']?/giu,
+      (_match, label: string) => `${label}=[REDACTED]`,
+    );
 }
 
 function serializeBounded(

@@ -24,7 +24,7 @@ import { FakeModel } from "../models/fake-model.js";
 import { AgentSession } from "../session/agent-session.js";
 import type { AgentSessionInitialContext } from "../session/agent-session.js";
 import type { AgentEvent } from "../session/events.js";
-import { readOnlyFilesystemTools } from "../tools/filesystem-tools.js";
+import { projectReadOnlyTools } from "../tools/filesystem-tools.js";
 import type { Tool } from "../tools/tool.js";
 import { ToolExecutionError } from "../tools/tool-error.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
@@ -102,6 +102,8 @@ import {
   ThreadStoreError,
 } from "../thread/file-thread-store.js";
 import { PersistentThreadRuntime } from "../thread/persistent-thread-runtime.js";
+import { ProjectContextManager } from "../context/project-context.js";
+import { createInspectWorkspaceChangesTool } from "../tools/workspace-changes-tool.js";
 import {
   createPersistentThread,
   type PersistentThread,
@@ -1188,7 +1190,7 @@ export class LocalGuiCoreHost {
           runIdFactory: () => `run-${randomUUID()}`,
           validateGrant,
           readOnlyTools: createGrantValidatedTools(
-            readOnlyFilesystemTools,
+            projectReadOnlyTools,
             validateGrant,
           ),
           initialContext,
@@ -1957,7 +1959,7 @@ export class LocalGuiCoreHost {
       runIdFactory: () => `run-${randomUUID()}`,
       validateGrant,
       readOnlyTools: createGrantValidatedTools(
-        readOnlyFilesystemTools,
+        projectReadOnlyTools,
         validateGrant,
       ),
     });
@@ -2181,6 +2183,7 @@ export function createDefaultOfflineAgent(
   canonicalWorkspace: string,
   readOnlyTools: readonly Tool[],
 ): AgentLoop {
+  const projectContext = new ProjectContextManager({ cwd: canonicalWorkspace });
   const model = new FakeModel(
     [
       {
@@ -2190,7 +2193,10 @@ export function createDefaultOfflineAgent(
     ],
     { repeatLastResponse: true },
   );
-  const registry = new ToolRegistry([...readOnlyTools]);
+  const registry = new ToolRegistry([
+    ...readOnlyTools,
+    createInspectWorkspaceChangesTool(() => projectContext.snapshot()),
+  ]);
   return new AgentLoop(
     model,
     registry,
@@ -2199,6 +2205,7 @@ export function createDefaultOfflineAgent(
       cwd: canonicalWorkspace,
       workspaceDiffTracker:
         new DeclaredReadOnlyWorkspaceDiffTracker(),
+      projectContext,
     },
   );
 }

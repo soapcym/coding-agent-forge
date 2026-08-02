@@ -93,7 +93,8 @@ confirmation word `LIVE`. Only after confirmation does it read the bounded
 regular UTF-8 `.env` file and construct the provider.
 
 The host reuses this CLI's Session/Event/approval/cancellation/recovery path and
-the same seven controlled coding tools. It does not persist an AgentLoop
+the same nine controlled coding/verification tools, including bounded
+workspace-change metadata. It does not persist an AgentLoop
 trajectory. MiniMax provider state and DeepSeek raw Responses continuation are
 held only in process-local memory for correct continuation. Fixed safe failure messages prevent raw
 configuration or provider errors from reaching terminal output, and the

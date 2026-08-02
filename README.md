@@ -301,7 +301,7 @@ interrupt, any other confirmation, and bootstrap failure all stop before the
 first model request.
 
 The live host explicitly composes the existing Anthropic-compatible adapter,
-seven-tool interactive registry, `AgentLoop`, `AgentSession`, safe `AgentEvent`
+nine-tool interactive registry, `AgentLoop`, `AgentSession`, safe `AgentEvent`
 renderer, one-call approvals, cooperative cancellation, and process-local
 recovery. It does not make ambient credentials select the offline command:
 `src/cli/main.ts` remains deterministic FakeModel-only, while `tui:minimax` reads
@@ -605,8 +605,9 @@ Its observable result records selection reasons, omitted counts, the exact map
 snapshot, and a mandatory reminder to read current target files before acting.
 `RepoMapCache` is memory-only: unchanged content-hash nodes can reuse parsed
 metadata, while a successful write host can explicitly invalidate related
-relative paths. It does not persist a cache or automatically alter Action 10
-Session messages, permissions, streaming, tools, or provider selection.
+relative paths. Action 14 itself does not persist a cache or alter Session
+messages, permissions, streaming, tools, or provider selection; Action 23
+provides the separately reviewed shared runtime wiring below.
 
 ## Fail-closed approval callback and CLI gate
 
@@ -699,9 +700,11 @@ or network commands.
 Because the standalone host now exposes write-capable tools, it no longer
 claims a `declared_read_only` workspace diff. Until a bounded snapshot capture
 is supplied by a stronger host, the run reports the existing honest
-`unconfigured` / `unavailable` workspace-diff state. Git observation, Repo Map
-invalidation wiring, rename/delete/mkdir, layered grants, and arbitrary shell
-remain future, separately reviewed work.
+`unconfigured` / `unavailable` workspace-diff state. Action 23 adds bounded
+Core-observed current-task change metadata and Repo Map invalidation wiring, but
+pre-existing Git status, diff contents, rename/delete/mkdir, layered grants,
+and arbitrary Git/shell remain future,
+separately reviewed work.
 
 ## Core-owned verification closure
 
@@ -737,6 +740,47 @@ verification executor or import its process runtime into the Electron
 foundation. Its strict contract and views consume the shared event projection;
 future GUI write-tool wiring must stay in trusted Host code and pass a separate
 Electron capability review.
+
+## Project understanding and context management
+
+Action 23 wires project understanding into the shared `AgentLoop` used by the
+offline/live TUI and the trusted GUI Host. Before every normal instruction and
+fresh-only recovery run, `ProjectContextManager` re-reads bounded root
+`AGENTS.md`, `CLAUDE.md`, and `.github/copilot-instructions.md` files, rebuilds
+the existing Repo Map, selects only task-relevant structure hints, and creates
+a Core-owned serializable task working set. Nested `AGENTS.md` / `CLAUDE.md`
+files are recorded as scoped on-demand sources rather than globally injected.
+
+The working set carries a bounded goal, source-linked constraints and confirmed
+facts, files read/modified, open items, risks, verification state, and explicit
+invalidations. It stores digests and safe metadata for tool observations, never
+raw file bodies or raw tool output. Successful known writes invalidate related
+facts and Repo Map entries; an unknown mutation clears the map cache and marks
+all derived facts stale. Recovery rebuilds current rules and structure and adds
+the existing new-run/revalidation/fresh-approval/no-replay constraint instead
+of trusting an old summary.
+
+Context is tiered and capped: rules, Repo Map selection, working set, and the
+complete injected prompt each have hard byte/count budgets. Existing Thread
+compression still summarizes only complete older chat turns and retains recent
+turns; project context is rebuilt outside chat history so old project facts do
+not become durable conversation truth. The task working set remains
+process-local in this Action and is rebuilt from current sources on a later
+instruction; it is not added to Thread/checkpoint persistence.
+
+On-demand understanding stays narrow. `search_code` can return up to three
+bounded context lines around each literal match. `inspect_workspace_changes`
+reads only the Core working set and returns bounded safe relative paths for
+changes observed during the current task. It never runs Git, returns diff/file
+content, or claims coverage of pre-existing workspace changes. Existing
+`list_files`, `read_file`, and Repo Map dependency hints remain the path for
+deeper inspection.
+
+TUI and GUI receive the same `project_context_ready` event projection. It
+contains only counts, readiness/freshness, verification state, and budget use;
+task text, file paths, rule content, source digests, raw tool I/O, provider
+state, credentials, approvals/grants, and execution authority cannot fit the
+renderer contract.
 
 ## Scope
 
@@ -778,6 +822,9 @@ completion. Its real-model evaluation surface is design-only and disabled:
 there is no adapter, credential loader, request, network, capture writer, or
 fallback. Enabling or running live evaluation remains a separate authorized
 Action.
+Action 23 rebuilds bounded project rules, Repo Map selection, and a structured
+task working set for normal/recovery runs, adds minimal contextual search and
+current-change metadata, and shares one path-free projection across TUI/GUI.
 
 ## Local FakeModel GUI Host
 

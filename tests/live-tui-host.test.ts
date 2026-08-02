@@ -343,6 +343,7 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
       "list_files",
       "read_file",
       "search_code",
+      "inspect_workspace_changes",
       "run_command",
       "apply_patch",
       "search_replace",

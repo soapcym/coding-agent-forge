@@ -67,6 +67,17 @@ export function formatAgentEvent(
         `${prefix} context bounded; reason=${event.reason}; ` +
         `dropped_turns=${event.droppedTurns}; retained_messages=${event.retainedMessages}`
       );
+    case "project_context_ready":
+      return (
+        `${prefix} project context rebuilt; reason=${event.context.rebuildReason}; ` +
+        `rules=${event.context.rules.loaded}; deferred_rules=${event.context.rules.deferred}; ` +
+        `repo_map=${event.context.repoMap.status}; selected=${event.context.repoMap.selectedEntries}; ` +
+        `facts=${event.context.workingSet.confirmedFacts}; ` +
+        `read_files=${event.context.workingSet.readFiles}; ` +
+        `modified_files=${event.context.workingSet.modifiedFiles}; ` +
+        `verification=${event.context.workingSet.verification}; ` +
+        `budget_bytes=${event.context.budget.promptBytes}/${event.context.budget.maxPromptBytes}`
+      );
     case "model_requested":
       return (
         `${prefix} model requested; step=${event.step}; ` +

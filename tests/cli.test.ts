@@ -233,7 +233,7 @@ describe("interactive CLI", () => {
     ]);
     const runner = createOfflineAgentRunner();
 
-    expect(runner.describeTools?.()).toHaveLength(8);
+    expect(runner.describeTools?.()).toHaveLength(9);
     expect(runner.recoveryCandidate).toEqual(expect.any(Function));
     expect(runner.resume).toEqual(expect.any(Function));
 
@@ -247,6 +247,9 @@ describe("interactive CLI", () => {
     expect(rendered).toContain("Registered tools:");
     expect(rendered).toContain(
       "list_files; read_only=true; concurrent_safe=true; permission=allow",
+    );
+    expect(rendered).toContain(
+      "inspect_workspace_changes; read_only=true; concurrent_safe=true; permission=allow",
     );
     expect(rendered).toContain(
       "run_command; read_only=true; concurrent_safe=true; permission=allow",

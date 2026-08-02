@@ -28,6 +28,7 @@ const EVENT_TYPES = new Set<ThreadEventIndexEntry["type"]>([
   "task_state_changed",
   "recovery_available",
   "context_boundary",
+  "project_context_ready",
   "model_requested",
   "model_responded",
   "assistant_text",
@@ -70,6 +71,7 @@ export interface ThreadEventIndexEntry {
     | "task_state_changed"
     | "recovery_available"
     | "context_boundary"
+    | "project_context_ready"
     | "model_requested"
     | "model_responded"
     | "assistant_text"

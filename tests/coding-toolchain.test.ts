@@ -8,7 +8,7 @@ import { ToolRegistry } from "../src/tools/tool-registry.js";
 import type { Tool } from "../src/tools/tool.js";
 
 describe("Action 13 interactive coding toolchain", () => {
-  it("publishes one unified fail-closed description for the seven existing tools", () => {
+  it("publishes one unified fail-closed description for the bounded coding tools", () => {
     const registry = createInteractiveCodingToolRegistry();
     const descriptions = registry.descriptions();
 
@@ -18,6 +18,7 @@ describe("Action 13 interactive coding toolchain", () => {
       "list_files",
       "read_file",
       "search_code",
+      "inspect_workspace_changes",
       "run_command",
       "apply_patch",
       "search_replace",
@@ -35,6 +36,13 @@ describe("Action 13 interactive coding toolchain", () => {
       ["list_files", true, true, "allow", "bounded_read_only_workspace_tool"],
       ["read_file", true, true, "allow", "bounded_read_only_workspace_tool"],
       ["search_code", true, true, "allow", "bounded_read_only_workspace_tool"],
+      [
+        "inspect_workspace_changes",
+        true,
+        true,
+        "allow",
+        "bounded_core_observed_workspace_change_metadata",
+      ],
       ["run_command", true, true, "allow", "exact_read_only_command_policy"],
       ["apply_patch", false, false, "ask", "workspace_write"],
       ["search_replace", false, false, "ask", "workspace_write"],

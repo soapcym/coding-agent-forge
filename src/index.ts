@@ -192,6 +192,7 @@ export {
   listFilesTool,
   readFileTool,
   readOnlyFilesystemTools,
+  projectReadOnlyTools,
   searchCodeTool,
 } from "./tools/filesystem-tools.js";
 export {
@@ -242,6 +243,28 @@ export {
   type RepoMapNode,
   type RepoMapSummary,
 } from "./context/repo-map.js";
+export {
+  PROJECT_CONTEXT_LIMITS,
+  PROJECT_CONTEXT_SCHEMA_VERSION,
+  ProjectContextManager,
+  projectContextProjection,
+  type PreparedProjectContext,
+  type ProjectContextProvider,
+  type ProjectContextSnapshot,
+  type ProjectContextSource,
+  type ProjectRuleRecord,
+  type TaskWorkingSet,
+} from "./context/project-context.js";
+export {
+  PROJECT_CONTEXT_PROJECTION_SCHEMA_VERSION,
+  type ProjectContextProjection,
+  type ProjectContextRebuildReason,
+} from "./context/project-context-projection.js";
+export {
+  createInspectWorkspaceChangesTool,
+  inspectWorkspaceChangesTool,
+  WORKSPACE_CHANGES_LIMITS,
+} from "./tools/workspace-changes-tool.js";
 export type * from "./tools/tool.js";
 export {
   InMemoryTrajectorySink,
