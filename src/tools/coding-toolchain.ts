@@ -10,12 +10,16 @@ import {
 } from "./filesystem-tools.js";
 import { createRunCommandTool } from "./shell-tool.js";
 import { ToolRegistry } from "./tool-registry.js";
+import { createRunVerificationTool } from "./verification-tool.js";
+import type { VerificationCoordinator } from "../verification/coordinator.js";
 
 /**
  * The standalone interactive host exposes only capabilities whose low-level
  * safety contracts are already implemented and tested.
  */
-export function createInteractiveCodingToolRegistry(): ToolRegistry {
+export function createInteractiveCodingToolRegistry(options: {
+  verificationCoordinator?: VerificationCoordinator;
+} = {}): ToolRegistry {
   return new ToolRegistry([
     listFilesTool,
     readFileTool,
@@ -24,5 +28,8 @@ export function createInteractiveCodingToolRegistry(): ToolRegistry {
     createApplyPatchTool(),
     createSearchReplaceTool(),
     createWriteFileTool(),
+    ...(options.verificationCoordinator
+      ? [createRunVerificationTool(options.verificationCoordinator)]
+      : []),
   ]);
 }

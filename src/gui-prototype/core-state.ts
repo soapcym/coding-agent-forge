@@ -842,6 +842,7 @@ function isTerminalTaskState(state: GuiTaskState): boolean {
     state === "completed" ||
     state === "failed" ||
     state === "cancelled" ||
-    state === "interrupted"
+    state === "interrupted" ||
+    state === "blocked"
   );
 }

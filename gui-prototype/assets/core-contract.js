@@ -1,12 +1,3 @@
-/**
- * G1B/G2 renderer/Core-host wire contract.
- *
- * The renderer receives opaque identifiers and bounded display data only. A
- * filesystem path is intentionally absent from every renderer request and
- * response. G2 adds only bounded session/timeline/retry metadata to schema v1;
- * unknown versions, commands, event types, and extra fields fail closed at the
- * decoder boundary.
- */
 export const GUI_CORE_SCHEMA_VERSION = 1;
 export const GUI_CORE_LIMITS = {
     maxRequestIdLength: 128,
@@ -455,11 +446,13 @@ function isSession(value) {
             ![
                 "running",
                 "waiting_approval",
+                "verifying",
                 "cancelling",
                 "completed",
                 "failed",
                 "cancelled",
                 "interrupted",
+                "blocked",
             ].includes(value.taskState)) ||
         (value.currentRunId !== undefined &&
             !isIdentifier(value.currentRunId)) ||
@@ -472,6 +465,7 @@ function isSession(value) {
     const taskState = value.taskState;
     const active = taskState === "running" ||
         taskState === "waiting_approval" ||
+        taskState === "verifying" ||
         taskState === "cancelling";
     return value.status === "running"
         ? active && value.currentRunId !== undefined
@@ -498,7 +492,7 @@ function isRunSummary(value) {
     if (!(isRecord(value) &&
         hasExactKeys(value, ["runId", "state", "stopReason", "evidence"], ["errorCode", "sourceRunId"]) &&
         isIdentifier(value.runId) &&
-        ["completed", "failed", "cancelled", "interrupted"].includes(value.state) &&
+        ["completed", "failed", "cancelled", "interrupted", "blocked"].includes(value.state) &&
         ["completed", "max_steps", "failed", "cancelled"].includes(value.stopReason) &&
         (value.errorCode === undefined ||
             isBoundedString(value.errorCode, 128)) &&
@@ -512,8 +506,9 @@ function isRunSummary(value) {
     return (((state === "completed" && stopReason === "completed") ||
         (state === "interrupted" && stopReason === "max_steps") ||
         (state === "failed" && stopReason === "failed") ||
+        (state === "blocked" && stopReason === "failed") ||
         (state === "cancelled" && stopReason === "cancelled")) &&
-        (value.errorCode === undefined || state === "failed") &&
+        (value.errorCode === undefined || state === "failed" || state === "blocked") &&
         value.evidence.runRef === value.runId &&
         value.sourceRunId !== value.runId);
 }
@@ -757,6 +752,8 @@ export function decodeGuiEvent(raw) {
                 "decision",
                 "reason",
             ] },
+        verification_planned: { required: ["verification"] },
+        verification_result: { required: ["verification"] },
         run_completed: {
             required: ["stopReason", "steps"],
             optional: [
@@ -790,11 +787,13 @@ export function decodeGuiEvent(raw) {
     const taskStates = [
         "running",
         "waiting_approval",
+        "verifying",
         "cancelling",
         "completed",
         "failed",
         "cancelled",
         "interrupted",
+        "blocked",
     ];
     if ((raw.type === "task_state_changed" &&
         (!taskStates.includes(raw.state) ||
@@ -807,7 +806,8 @@ export function decodeGuiEvent(raw) {
         (raw.type === "run_stopped" && raw.stopReason !== "max_steps") ||
         (raw.type === "run_failed" &&
             (raw.errorCode !== "AGENT_RUN_FAILED" &&
-                raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED")) ||
+                raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED" &&
+                raw.errorCode !== "VERIFICATION_BLOCKED")) ||
         (raw.type === "run_failed" &&
             raw.stopReason !== undefined &&
             raw.stopReason !== "failed") ||
@@ -815,6 +815,10 @@ export function decodeGuiEvent(raw) {
             raw.stopReason !== undefined &&
             raw.stopReason !== "cancelled") ||
         (raw.evidence !== undefined && !isEvidenceSummary(raw.evidence)) ||
+        (raw.type === "verification_planned" &&
+            !isVerificationPlanProjection(raw.verification)) ||
+        (raw.type === "verification_result" &&
+            !isVerificationResultProjection(raw.verification)) ||
         (raw.type === "recovery_available" &&
             (raw.stopReason !== "cancelled" ||
                 raw.requiresConfirmation !== true ||
@@ -830,4 +834,107 @@ function isUtf8BoundedString(value, maxBytes) {
     return (typeof value === "string" &&
         value.length > 0 &&
         new TextEncoder().encode(value).byteLength <= maxBytes);
+}
+function isVerificationPlanProjection(value) {
+    if (!isRecord(value) ||
+        !hasExactKeys(value, [
+            "schemaVersion",
+            "planId",
+            "planDigest",
+            "selectionStatus",
+            "workspaceRevision",
+            "changedFileCount",
+            "changeCategories",
+            "unknownMutation",
+            "requiredGates",
+            "reasonCodes",
+            "fresh",
+        ]) ||
+        value.schemaVersion !== 1 ||
+        !isIdentifier(value.planId) ||
+        typeof value.planDigest !== "string" ||
+        !/^[a-f0-9]{64}$/u.test(value.planDigest) ||
+        ![
+            "not_required",
+            "ready",
+            "no_reliable_gate",
+            "needs_user_decision",
+        ].includes(value.selectionStatus) ||
+        !isNonNegativeInteger(value.workspaceRevision) ||
+        !isNonNegativeInteger(value.changedFileCount) ||
+        typeof value.unknownMutation !== "boolean" ||
+        typeof value.fresh !== "boolean" ||
+        !Array.isArray(value.changeCategories) ||
+        value.changeCategories.length > 6 ||
+        !value.changeCategories.every((entry) => [
+            "source",
+            "test",
+            "configuration",
+            "documentation",
+            "generated",
+            "unknown",
+        ].includes(entry)) ||
+        !Array.isArray(value.reasonCodes) ||
+        value.reasonCodes.length > 16 ||
+        !value.reasonCodes.every((entry) => typeof entry === "string" &&
+            /^[A-Za-z0-9._-]{1,128}$/u.test(entry)) ||
+        !Array.isArray(value.requiredGates) ||
+        value.requiredGates.length > 2) {
+        return false;
+    }
+    return value.requiredGates.every((entry) => isRecord(entry) &&
+        hasExactKeys(entry, [
+            "gateId",
+            "kind",
+            "risk",
+            "cost",
+            "approvalRequired",
+        ]) &&
+        isIdentifier(entry.gateId) &&
+        (entry.kind === "focused" || entry.kind === "full") &&
+        ["low", "moderate", "high"].includes(entry.risk) &&
+        ["small", "bounded", "expensive"].includes(entry.cost) &&
+        typeof entry.approvalRequired === "boolean");
+}
+function isVerificationResultProjection(value) {
+    return (isRecord(value) &&
+        hasExactKeys(value, [
+            "schemaVersion",
+            "resultId",
+            "planId",
+            "planDigest",
+            "gateId",
+            "status",
+            "reason",
+            "workspaceRevision",
+            "durationMs",
+            "commandCount",
+            "fresh",
+            "diagnosticAvailable",
+        ]) &&
+        value.schemaVersion === 1 &&
+        isIdentifier(value.resultId) &&
+        isIdentifier(value.planId) &&
+        typeof value.planDigest === "string" &&
+        /^[a-f0-9]{64}$/u.test(value.planDigest) &&
+        isIdentifier(value.gateId) &&
+        ["passed", "failed", "timed_out", "cancelled", "skipped"].includes(value.status) &&
+        [
+            "all_commands_passed",
+            "non_zero_exit",
+            "command_timed_out",
+            "command_cancelled",
+            "command_start_failed",
+            "stale_plan",
+            "workspace_changed",
+            "approval_denied",
+            "isolation_unavailable",
+            "gate_not_selected",
+        ].includes(value.reason) &&
+        isNonNegativeInteger(value.workspaceRevision) &&
+        isNonNegativeInteger(value.durationMs) &&
+        isNonNegativeInteger(value.commandCount) &&
+        value.commandCount <= 3 &&
+        typeof value.fresh === "boolean" &&
+        typeof value.diagnosticAvailable === "boolean");
 }

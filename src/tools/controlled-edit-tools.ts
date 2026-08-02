@@ -168,7 +168,13 @@ export function createSearchReplaceTool(
         content,
         idFactory,
       );
-      return output;
+      return {
+        ...output,
+        workspaceChange: {
+          status: "changed" as const,
+          paths: [target.displayPath],
+        },
+      };
     },
   };
 }
@@ -224,7 +230,13 @@ export function createWriteFileTool(
         content,
         idFactory,
       );
-      return output;
+      return {
+        ...output,
+        workspaceChange: {
+          status: "changed" as const,
+          paths: [target.displayPath],
+        },
+      };
     },
   };
 }

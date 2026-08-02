@@ -449,7 +449,32 @@ export class AgentSession {
         allowSessionGrants:
           recoveryFromRunId === undefined &&
           options.allowSessionGrants === true,
+        verificationMode:
+          recoveryFromRunId === undefined
+            ? "normal"
+            : "fresh_only_recovery",
       });
+
+      if (
+        result.stopReason === "completed" &&
+        result.verification?.required === true &&
+        result.verification.status !== "verified"
+      ) {
+        const guarded: AgentResult = {
+          ...result,
+          status: "failed",
+          stopReason: "failed",
+          finalAnswer: "Verification blocked: missing_fresh_evidence.",
+          error: "Verification blocked.",
+        };
+        this.sessionStatus = "idle";
+        this.transitionTask(runId, "blocked", "verification_blocked");
+        this.emit(runId, {
+          type: "run_failed",
+          errorCode: "VERIFICATION_BLOCKED",
+        });
+        return guarded;
+      }
 
       if (result.stopReason === "completed") {
         this.history = result.messages
@@ -485,11 +510,19 @@ export class AgentSession {
         this.publishRecoveryCandidate(runId);
       } else {
         this.sessionStatus = "idle";
-        this.transitionTask(runId, "failed", "run_failed");
-        this.emit(runId, {
-          type: "run_failed",
-          errorCode: "AGENT_RUN_FAILED",
-        });
+        if (result.verification?.status === "blocked") {
+          this.transitionTask(runId, "blocked", "verification_blocked");
+          this.emit(runId, {
+            type: "run_failed",
+            errorCode: "VERIFICATION_BLOCKED",
+          });
+        } else {
+          this.transitionTask(runId, "failed", "run_failed");
+          this.emit(runId, {
+            type: "run_failed",
+            errorCode: "AGENT_RUN_FAILED",
+          });
+        }
       }
       return result;
     } catch (error) {
@@ -579,6 +612,35 @@ export class AgentSession {
         });
         if (this.currentTaskState === "waiting_approval") {
           this.transitionTask(runId, "running", "approval_resolved");
+        }
+        return;
+      case "verification_planned":
+        if (this.currentTaskState !== "cancelling") {
+          this.transitionTask(
+            runId,
+            "verifying",
+            "verification_required",
+          );
+        }
+        this.emit(runId, observation);
+        return;
+      case "verification_result":
+        this.emit(runId, observation);
+        if (this.currentTaskState === "cancelling") return;
+        if (observation.verification.status === "passed") {
+          if (this.currentTaskState !== "verifying") {
+            this.transitionTask(
+              runId,
+              "verifying",
+              "verification_passed",
+            );
+          }
+        } else if (this.currentTaskState === "verifying") {
+          this.transitionTask(
+            runId,
+            "running",
+            "verification_failed",
+          );
         }
         return;
       default:
@@ -751,33 +813,54 @@ function isTaskTransitionAllowed(
     previous === "completed" ||
     previous === "failed" ||
     previous === "cancelled" ||
-    previous === "interrupted"
+    previous === "interrupted" ||
+    previous === "blocked"
   ) {
     return next === "running";
   }
   const allowed: Record<
     Exclude<
       AgentTaskState,
-      "completed" | "failed" | "cancelled" | "interrupted"
+      "completed" | "failed" | "cancelled" | "interrupted" | "blocked"
     >,
     readonly AgentTaskState[]
   > = {
     running: [
+      "waiting_approval",
+      "verifying",
+      "cancelling",
+      "completed",
+      "failed",
+      "cancelled",
+      "interrupted",
+      "blocked",
+    ],
+    waiting_approval: [
+      "running",
+      "verifying",
+      "cancelling",
+      "failed",
+      "cancelled",
+      "interrupted",
+      "blocked",
+    ],
+    verifying: [
+      "running",
       "waiting_approval",
       "cancelling",
       "completed",
       "failed",
       "cancelled",
       "interrupted",
+      "blocked",
     ],
-    waiting_approval: [
-      "running",
-      "cancelling",
+    cancelling: [
+      "completed",
       "failed",
       "cancelled",
       "interrupted",
+      "blocked",
     ],
-    cancelling: ["completed", "failed", "cancelled", "interrupted"],
   };
   return allowed[previous].includes(next);
 }

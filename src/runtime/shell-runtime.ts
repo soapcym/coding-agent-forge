@@ -8,6 +8,11 @@ export interface ShellRunRequest {
   cwd: string;
   timeoutMs: number;
   maxOutputBytes: number;
+  /**
+   * When supplied, this exact environment replaces ambient process.env.
+   * Security-sensitive callers use it to avoid inheriting credentials.
+   */
+  environment?: Readonly<Record<string, string>>;
   signal?: AbortSignal;
 }
 
@@ -47,6 +52,9 @@ export class ShellRuntime {
         child = spawn(request.executable, request.args, {
           cwd: request.cwd,
           detached: process.platform !== "win32",
+          ...(request.environment
+            ? { env: { ...request.environment } }
+            : {}),
           shell: false,
           stdio: ["pipe", "pipe", "pipe"],
         });
@@ -215,6 +223,14 @@ function validateRequest(request: ShellRunRequest): void {
     typeof request.cwd !== "string" ||
     request.cwd.length === 0 ||
     request.cwd.includes("\0") ||
+    (request.environment !== undefined &&
+      (!isPlainEnvironment(request.environment) ||
+        Object.entries(request.environment).some(
+          ([name, value]) =>
+            !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) ||
+            name.includes("\0") ||
+            value.includes("\0"),
+        ))) ||
     !Number.isInteger(request.timeoutMs) ||
     request.timeoutMs < 1 ||
     !Number.isInteger(request.maxOutputBytes) ||
@@ -222,6 +238,18 @@ function validateRequest(request: ShellRunRequest): void {
   ) {
     throw new ShellRuntimeError("Invalid ShellRuntime request.");
   }
+}
+
+function isPlainEnvironment(
+  value: unknown,
+): value is Readonly<Record<string, string>> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) === Object.prototype &&
+    Object.values(value).every((entry) => typeof entry === "string")
+  );
 }
 
 function killProcessGroup(

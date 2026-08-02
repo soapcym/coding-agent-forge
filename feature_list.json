@@ -471,6 +471,14 @@
       "dependencies": ["action-20-deepseek-default-provider", "gui-persistent-thread-wiring"],
       "status": "done",
       "evidence": "2026-08-02: package:desktop:debug rebuilds only the offline FakeModel app from a clean committed worktree, verifies pinned Electron 43.2.0, rejects credential-shaped files, writes non-secret metadata, ad-hoc signs and strict-verifies the fixed artifact. Production Electron reads only ~/Library/Application Support/studyAI/live.env through trusted main/Host; no key is bundled or exposed to the renderer. Original isolated delivery gates passed init, production entry, offline Electron E2E, package verification and diff hygiene."
+    },
+    {
+      "id": "action-22-verification-closure",
+      "name": "Core-owned Verification Closure and Offline Evaluation",
+      "description": "Add a shared Core/Host verification plan, an exact fail-closed verification runtime, explainable gate selection, evidence-gated task completion, renderer-safe TUI/GUI projections, deterministic FakeModel recovery regressions, and a privacy-bounded live-evaluation design that remains disabled",
+      "dependencies": ["action-13", "action-15", "action-16", "gui-persistent-thread-wiring"],
+      "status": "done",
+      "evidence": "2026-08-02 isolated detached worktree 4cf6: implemented Core-owned schema-v1 VerificationPlan/VerificationResult, bounded changed-file freshness, explainable focused/full selection, exact plan/digest/gate/revision binding, and Host-injected run_verification using direct fixed Node argv, minimal non-secret environment, macOS Seatbelt network denial, bounded output, timeout/cancellation, and the existing exact approval/grant/liveness boundary. AgentLoop/AgentSession now require fresh passes after writes, support repair/replan and fresh-only recovery, and publish one strict path-free projection consumed by TUI/GUI; the current read-only GUI does not import or register process execution. FakeModel regressions cover pass, nonzero repair/rerun, timeout, cancellation/recovery, stale content/plan, ambiguous gates, denied verification, missing evidence, live-host mock composition, and TUI/GUI parity. P2 adds only a strict disabled de-identified metrics decoder/sink; no live adapter, credentials, writer, network, web search, or fallback exists. Node 20.19.5 focused gates passed 3 files / 46 tests, 9 files / 90 GUI/Electron tests, and 3 files / 22 live-host/closure tests. Final ./init.sh passed typecheck, 64 files / 633 deterministic tests, and FakeModel demo; Electron foundation passed 55 trusted / 39 renderer-boundary scans. An actual Seatbelt smoke was blocked by the enclosing sandbox with sandbox_apply exit 71 and is correctly classified isolation_unavailable without fallback. The user explicitly authorized one local Action-boundary commit and local main integration; no live model call, key read, external network request, push, PR, or remote operation is authorized."
     }
   ]
 }

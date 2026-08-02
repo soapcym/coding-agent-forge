@@ -1,4 +1,7 @@
-import type { ToolDefinition } from "../core/types.js";
+import type {
+  ToolDefinition,
+  ToolWorkspaceChange,
+} from "../core/types.js";
 import type {
   ApprovalAuthorizationValidator,
   ApprovalCallback,
@@ -26,6 +29,7 @@ export interface ToolContext {
 
 export interface ToolExecutionResult {
   output: string;
+  workspaceChange?: ToolWorkspaceChange;
 }
 
 export interface ToolRuntimeDescription {
@@ -45,6 +49,12 @@ export interface Tool {
    * tool as potentially mutating even if it is otherwise marked parallel.
    */
   readonly readOnly?: boolean;
+  /**
+   * Omission is fail-closed: non-read-only tools may modify the workspace.
+   * Verification is distinct so running an exact gate does not masquerade as
+   * a user edit when Core builds the next plan.
+   */
+  readonly workspaceEffect?: "none" | "may_modify" | "verification";
   readonly executionMode?: "parallel" | "serial";
   readonly permission:
     | {

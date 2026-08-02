@@ -1301,6 +1301,7 @@ G3 与 G4 的纯组件工作可以交错，但产品 MVP 必须先完成 G4 的�
 ### live GUI/TUI evaluation capture
 
 - **状态：未排期、待单独产品与安全决策。** GUI/TUI 的 live 模式默认继续不落盘原始轨迹；本项仅记录未来可能性，不授权实现、试跑或启用采集。
+- Action 22 仅增加了默认抛出 `LIVE_EVALUATION_DISABLED` 的严格指标解码接口与禁用策略；未接 adapter、凭据、网络请求或存储，因此不改变本节的未排期状态。
 - 若未来实施，只允许用户在每次评测前显式授权的 `evaluation capture`，不得沿用普通 live 会话授权、静默开启或默认 opt-in。
 - 默认只采集脱敏的结构化指标与摘要；原始任务文本、文件内容、工具输入/输出、thinking、provider state、请求头和密钥默认不采集。
 - capture 必须有独立硬限额与明确保留期限，产物必须保持本地且不可提交 Git，并与普通会话、checkpoint 以及用户聊天历史在存储、生命周期和读取接口上隔离。

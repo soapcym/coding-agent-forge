@@ -22,6 +22,12 @@ import {
   type WorkspaceDiffSummary,
 } from "../core/types.js";
 import type { ModelAdapter } from "../models/model.js";
+import type { VerificationAuthority } from "../verification/authority.js";
+import {
+  projectVerificationPlan,
+  projectVerificationResult,
+} from "../verification/projection.js";
+import { parseRunVerificationRequest } from "../verification/request.js";
 import { ToolRegistry } from "../tools/tool-registry.js";
 import {
   TRAJECTORY_SERIALIZATION_LIMITS,
@@ -41,6 +47,8 @@ export interface AgentLoopOptions {
   runIdFactory?: () => string;
   nowFactory?: () => Date;
   workspaceDiffTracker?: WorkspaceDiffTracker;
+  /** Host/Core-owned verification authority; never constructed by renderer. */
+  verificationCoordinator?: VerificationAuthority;
 }
 
 export interface AgentRunOptions {
@@ -57,6 +65,8 @@ export interface AgentRunOptions {
    * session grant cannot replace their required fresh approval.
    */
   allowSessionGrants?: boolean;
+  /** Recovery starts a new verification plan and never reuses old results. */
+  verificationMode?: "normal" | "fresh_only_recovery";
   runId?: string;
   /**
    * Prior conversation messages, excluding the loop-owned system prompt and
@@ -120,6 +130,14 @@ export type AgentLoopObservation =
       requestId: string;
       decision: "approved" | "denied";
       reason: string;
+    }
+  | {
+      type: "verification_planned";
+      verification: ReturnType<typeof projectVerificationPlan>;
+    }
+  | {
+      type: "verification_result";
+      verification: ReturnType<typeof projectVerificationResult>;
     };
 
 export interface AgentLoopObserver {
@@ -133,6 +151,7 @@ export class AgentLoop {
   private readonly runIdFactory: () => string;
   private readonly nowFactory: () => Date;
   private readonly workspaceDiffTracker: WorkspaceDiffTracker;
+  private readonly verificationCoordinator: VerificationAuthority | undefined;
 
   constructor(
     private readonly model: ModelAdapter,
@@ -150,6 +169,7 @@ export class AgentLoop {
     this.workspaceDiffTracker =
       options.workspaceDiffTracker ??
       new UnconfiguredWorkspaceDiffTracker();
+    this.verificationCoordinator = options.verificationCoordinator;
 
     if (!Number.isInteger(this.maxSteps) || this.maxSteps < 1) {
       throw new Error("maxSteps must be a positive integer.");
@@ -170,6 +190,11 @@ export class AgentLoop {
     const usage: TokenUsage = {};
     let workspaceBaseline: unknown;
     let workspaceBaselineError: unknown;
+
+    this.verificationCoordinator?.beginRun(runId, {
+      freshOnlyRecovery:
+        options.verificationMode === "fresh_only_recovery",
+    });
 
     try {
       workspaceBaseline = await this.workspaceDiffTracker.begin({
@@ -235,6 +260,8 @@ export class AgentLoop {
       };
       await this.trajectory.append(finishedRecord);
 
+      const verification = this.verificationCoordinator?.completionEvidence();
+
       return {
         runId,
         status: input.stopReason,
@@ -246,6 +273,9 @@ export class AgentLoop {
         steps: input.steps,
         usage: { ...usage },
         workspaceDiff,
+        ...(verification
+          ? { verification: structuredClone(verification) }
+          : {}),
         ...(input.error ? { error: input.error } : {}),
       };
     };
@@ -304,6 +334,64 @@ export class AgentLoop {
             steps: step,
             error: abortReason(options.signal),
           });
+        }
+
+        if (
+          response.toolCalls.length === 0 &&
+          this.verificationCoordinator
+        ) {
+          const decision =
+            await this.verificationCoordinator.assessCompletionAttempt();
+          if (decision.action === "continue_verification") {
+            if (decision.announcePlan) {
+              observe(options.observer, {
+                type: "verification_planned",
+                verification: projectVerificationPlan(
+                  decision.plan,
+                  this.verificationCoordinator.revision,
+                ),
+              });
+            }
+            messages.push({
+              role: "system",
+              content: decision.instruction,
+            });
+            const exhausted = step === this.maxSteps;
+            await this.recordStep({
+              runId,
+              step,
+              startedAt,
+              requestMessages,
+              response,
+              observations,
+              outcome: exhausted ? "max_steps" : "continued",
+              ...(exhausted ? { stopReason: "max_steps" as const } : {}),
+            });
+            if (exhausted) {
+              return finish({ stopReason: "max_steps", steps: step });
+            }
+            continue;
+          }
+          if (decision.action === "block_completion") {
+            const answer = `Verification blocked: ${decision.evidence.reasonCode}.`;
+            await this.recordStep({
+              runId,
+              step,
+              startedAt,
+              requestMessages,
+              response,
+              observations,
+              outcome: "failed",
+              stopReason: "failed",
+              error: "Verification blocked.",
+            });
+            return finish({
+              stopReason: "failed",
+              finalAnswer: answer,
+              steps: step,
+              error: "Verification blocked.",
+            });
+          }
         }
 
         messages.push({
@@ -392,6 +480,14 @@ export class AgentLoop {
             ...(observation.errorCode
               ? { errorCode: observation.errorCode }
               : {}),
+          });
+        }
+        await this.recordVerificationEffects(response.toolCalls, observations);
+        for (const result of
+          this.verificationCoordinator?.drainUnpublishedResults() ?? []) {
+          observe(options.observer, {
+            type: "verification_result",
+            verification: projectVerificationResult(result),
           });
         }
 
@@ -533,7 +629,82 @@ export class AgentLoop {
       return unavailableWorkspaceDiff(this.workspaceDiffTracker.mode, error);
     }
   }
+
+  private async recordVerificationEffects(
+    calls: readonly import("../core/types.js").ToolCall[],
+    observations: readonly ToolObservation[],
+  ): Promise<void> {
+    const coordinator = this.verificationCoordinator;
+    if (!coordinator) return;
+    for (const [index, call] of calls.entries()) {
+      const observation = observations[index];
+      if (!observation) continue;
+      const effect = this.tools.workspaceEffect(call.name);
+      if (effect === "may_modify") {
+        if (observation.ok) {
+          if (observation.workspaceChange?.status === "changed") {
+            coordinator.recordMutation({
+              paths: observation.workspaceChange.paths,
+            });
+          } else {
+            coordinator.recordMutation({ unknown: true });
+          }
+        } else if (!NO_MUTATION_ERROR_CODES.has(observation.errorCode ?? "")) {
+          coordinator.recordMutation({ unknown: true });
+        }
+      }
+      if (
+        effect === "verification" &&
+        !observation.ok &&
+        APPROVAL_BLOCK_ERROR_CODES.has(observation.errorCode ?? "")
+      ) {
+        try {
+          await coordinator.recordApprovalDenied(
+            parseRunVerificationRequest(call.input),
+          );
+        } catch {
+          // Invalid verification input has no executable evidence to record.
+        }
+      }
+    }
+  }
 }
+
+const APPROVAL_BLOCK_ERROR_CODES = new Set([
+  "APPROVAL_REQUIRED",
+  "APPROVAL_DENIED",
+  "APPROVAL_CANCELLED",
+  "APPROVAL_TIMEOUT",
+  "APPROVAL_FAILED",
+  "APPROVAL_STALE",
+  "PERMISSION_DENIED",
+]);
+
+const NO_MUTATION_ERROR_CODES = new Set([
+  ...APPROVAL_BLOCK_ERROR_CODES,
+  "APPROVAL_INPUT_INVALID",
+  "INVALID_INPUT",
+  "PATH_NOT_FOUND",
+  "PATH_OUTSIDE_WORKSPACE",
+  "PATH_NOT_DIRECTORY",
+  "PATH_IS_DIRECTORY",
+  "FILE_TOO_LARGE",
+  "BINARY_FILE",
+  "INVALID_TEXT_ENCODING",
+  "INVALID_PATCH",
+  "PATCH_CONFLICT",
+  "PATCH_LIMIT_EXCEEDED",
+  "PROTECTED_PATH",
+  "SYMLINK_NOT_ALLOWED",
+  "UNSUPPORTED_FILE_MODE",
+  "PATCH_WRITE_FAILED",
+  "SEARCH_NOT_FOUND",
+  "SEARCH_AMBIGUOUS",
+  "SEARCH_MATCH_COUNT_MISMATCH",
+  "EDIT_CONFLICT",
+  "EDIT_LIMIT_EXCEEDED",
+  "EDIT_WRITE_FAILED",
+]);
 
 function observe(
   observer: AgentLoopObserver | undefined,

@@ -138,6 +138,19 @@ live adapter, `.env` loader, network call, or model execution is wired to it.
 Implementing and running a real MiniMax ablation requires a later reviewed
 change and fresh explicit user authorization.
 
+Action 22 adds only a disabled, design-level live-evaluation metrics contract in
+`src/evaluation/live-evaluation-policy.ts`. Its strict allowlist can describe an
+opaque evaluation ID, scenario/frontend, attempt and repetition, outcome and
+failure category, latency, token availability, estimated cost in integer
+micro-USD, tool-call count, verification attempts, and timestamp. Raw task or
+file content, tool input/output, reasoning, provider state, request headers,
+credentials, and raw trajectories are excluded, and unknown fields fail closed.
+The default sink always throws `LIVE_EVALUATION_DISABLED`; no adapter, key
+loader, transport, persistent writer, provider fallback, or web search exists.
+A future implementation still requires fresh per-evaluation authorization,
+provider/model and run/token/cost budgets, subprocess cancellation/isolation,
+local Git-ignored storage, and an explicit retention decision.
+
 ## Action 16 TUI evaluation and release gate
 
 Action 16 composes the existing Session, safe AgentEvent stream, one-call

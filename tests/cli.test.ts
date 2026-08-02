@@ -233,7 +233,7 @@ describe("interactive CLI", () => {
     ]);
     const runner = createOfflineAgentRunner();
 
-    expect(runner.describeTools?.()).toHaveLength(7);
+    expect(runner.describeTools?.()).toHaveLength(8);
     expect(runner.recoveryCandidate).toEqual(expect.any(Function));
     expect(runner.resume).toEqual(expect.any(Function));
 
@@ -259,6 +259,9 @@ describe("interactive CLI", () => {
     );
     expect(rendered).toContain(
       "write_file; read_only=false; concurrent_safe=false; permission=ask",
+    );
+    expect(rendered).toContain(
+      "run_verification; read_only=false; concurrent_safe=false; permission=ask",
     );
   });
 

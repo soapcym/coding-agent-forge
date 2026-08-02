@@ -75,9 +75,16 @@ export interface ToolObservation {
   toolName: string;
   ok: boolean;
   output: string;
+  workspaceChange?: ToolWorkspaceChange;
   errorCode?: string;
   error?: string;
   errorDetails?: Record<string, unknown>;
+}
+
+export interface ToolWorkspaceChange {
+  status: "changed";
+  /** Trusted workspace-relative paths; never projected to renderer events. */
+  paths: string[];
 }
 
 export type AgentStopReason =
@@ -97,6 +104,7 @@ export interface AgentResult {
   steps: number;
   usage: TokenUsage;
   workspaceDiff: WorkspaceDiffSummary;
+  verification?: import("../verification/contracts.js").VerificationCompletionEvidence;
   error?: string;
 }
 

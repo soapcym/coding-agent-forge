@@ -75,6 +75,15 @@ export class ToolRegistry {
     return this.tools.has(name);
   }
 
+  workspaceEffect(
+    name: string,
+  ): "none" | "may_modify" | "verification" | "unknown" {
+    const tool = this.tools.get(name);
+    if (!tool) return "unknown";
+    if (tool.workspaceEffect) return tool.workspaceEffect;
+    return tool.readOnly === true ? "none" : "may_modify";
+  }
+
   async execute(
     call: ToolCall,
     context: ToolContext,
@@ -200,6 +209,9 @@ export class ToolRegistry {
         toolName: call.name,
         ok: true,
         output: result.output,
+        ...(result.workspaceChange
+          ? { workspaceChange: structuredClone(result.workspaceChange) }
+          : {}),
       };
     } catch (error) {
       if (authorized && !approvalResolutionNotified) {

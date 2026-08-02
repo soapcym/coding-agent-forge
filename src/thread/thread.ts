@@ -33,6 +33,8 @@ const EVENT_TYPES = new Set<ThreadEventIndexEntry["type"]>([
   "assistant_text",
   "tool_requested",
   "tool_result",
+  "verification_planned",
+  "verification_result",
   "approval_requested",
   "approval_resolved",
   "run_completed",
@@ -73,6 +75,8 @@ export interface ThreadEventIndexEntry {
     | "assistant_text"
     | "tool_requested"
     | "tool_result"
+    | "verification_planned"
+    | "verification_result"
     | "approval_requested"
     | "approval_resolved"
     | "run_completed"

@@ -539,3 +539,64 @@ export {
   buildDeterministicResponses,
   createOfflineEditProtocolAgent,
 } from "./evaluation/offline-edit-protocol-agent.js";
+export {
+  VERIFICATION_LIMITS,
+  VERIFICATION_SCHEMA_VERSION,
+} from "./verification/contracts.js";
+export type * from "./verification/contracts.js";
+export {
+  VerificationCoordinator,
+} from "./verification/coordinator.js";
+export type {
+  VerificationCompletionDecision,
+  VerificationMutationRecord,
+  VerificationAuthority,
+} from "./verification/authority.js";
+export type {
+  VerificationCoordinatorOptions,
+} from "./verification/coordinator.js";
+export {
+  createVerificationPlan,
+  verificationPlanDigest,
+} from "./verification/planner.js";
+export type {
+  CreateVerificationPlanInput,
+} from "./verification/planner.js";
+export {
+  projectVerificationPlan,
+  projectVerificationResult,
+} from "./verification/projection.js";
+export {
+  MacOsSandboxedVerificationRunner,
+  VERIFICATION_MINIMAL_ENVIRONMENT,
+  VerificationRuntimeError,
+} from "./verification/runtime.js";
+export type {
+  VerificationProcessRunner,
+  VerificationRuntimeErrorCode,
+} from "./verification/runtime.js";
+export {
+  FileVerificationFreshnessProvider,
+} from "./verification/workspace-freshness.js";
+export type {
+  VerificationFreshnessProvider,
+  VerificationFreshnessSnapshot,
+} from "./verification/workspace-freshness.js";
+export {
+  createRunVerificationTool,
+  parseRunVerificationRequest,
+} from "./tools/verification-tool.js";
+export {
+  DEFAULT_LIVE_EVALUATION_POLICY,
+  DisabledLiveEvaluationMetricsSink,
+  LIVE_EVALUATION_METRICS_LIMITS,
+  LIVE_EVALUATION_METRICS_SCHEMA_VERSION,
+  LiveEvaluationDisabledError,
+  decodeLiveEvaluationMetric,
+} from "./evaluation/live-evaluation-policy.js";
+export type {
+  LiveEvaluationFailureCategory,
+  LiveEvaluationMetricV1,
+  LiveEvaluationMetricsSink,
+  LiveEvaluationScenarioClass,
+} from "./evaluation/live-evaluation-policy.js";

@@ -20,6 +20,20 @@ import type {
   ModelCallOptions,
 } from "../src/models/model.js";
 import type { ModelRequest } from "../src/core/types.js";
+import type { VerificationProcessRunner } from "../src/verification/runtime.js";
+
+const passingVerificationRunner: VerificationProcessRunner = {
+  async run() {
+    return {
+      status: "completed",
+      exitCode: 0,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      outputTruncated: false,
+    };
+  },
+};
 
 const TEST_CONFIG: LiveModelConfig = {
   apiKey: "api-key-must-not-render",
@@ -233,6 +247,7 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
       { type: "line", value: "LIVE" },
       { type: "line", value: "create a file" },
       { type: "line", value: "y" },
+      { type: "line", value: "y" },
       { type: "line", value: "exit" },
     ]);
     const requests: ModelRequest[] = [];
@@ -268,6 +283,41 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
             },
           };
         }
+        const directive = [...request.messages]
+          .reverse()
+          .find(
+            (message) =>
+              message.role === "system" &&
+              message.content.startsWith("Core verification requirement"),
+          );
+        const passed = request.messages.some((message) => {
+          if (message.role !== "tool") return false;
+          try {
+            const result = JSON.parse(message.content) as {
+              status?: string;
+              freshness?: { fresh?: boolean };
+            };
+            return result.status === "passed" && result.freshness?.fresh === true;
+          } catch {
+            return false;
+          }
+        });
+        if (directive && !passed) {
+          const line = directive.content
+            .split("\n")
+            .find((entry) => entry.startsWith("- full: "));
+          if (!line) throw new Error("Missing Core full-gate binding.");
+          return {
+            content: "Running the exact Core-selected verification gate.",
+            toolCalls: [
+              {
+                id: "verification-tool-id-must-not-render",
+                name: "run_verification",
+                input: JSON.parse(line.slice(line.indexOf("{"))) as unknown,
+              },
+            ],
+          };
+        }
         return {
           content: "Created the requested file.",
           toolCalls: [],
@@ -284,10 +334,11 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
         cwd: workspace,
         loadConfig: async () => TEST_CONFIG,
         createModel: () => model,
+        verificationRunner: passingVerificationRunner,
       }),
     ).resolves.toEqual({ status: "completed", exitCode: 0 });
 
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(4);
     expect(requests[0]?.tools.map((tool) => tool.name)).toEqual([
       "list_files",
       "read_file",
@@ -296,6 +347,7 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
       "apply_patch",
       "search_replace",
       "write_file",
+      "run_verification",
     ]);
     await expect(
       readFile(join(workspace, "created.txt"), "utf8"),
@@ -305,9 +357,12 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
     expect(output).toContain("approval requested");
     expect(output).toContain("Approved once.");
     expect(output).toContain("Created the requested file.");
+    expect(output).toContain("verification planned");
+    expect(output).toContain("verification result");
     for (const secret of [
       TEST_CONFIG.apiKey,
       "provider-tool-id-must-not-render",
+      "verification-tool-id-must-not-render",
       "private-thinking-must-not-render",
       "private-signature-must-not-render",
       "private-header-must-not-render",

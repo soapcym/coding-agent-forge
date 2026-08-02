@@ -2,6 +2,10 @@ import type {
   AgentStopReason,
   TokenUsage,
 } from "../core/types.js";
+import type {
+  VerificationPlanProjection,
+  VerificationResultProjection,
+} from "../verification/contracts.js";
 
 interface AgentEventBase {
   sessionId: string;
@@ -92,6 +96,14 @@ export type AgentEvent =
       reason: string;
     })
   | (AgentEventBase & {
+      type: "verification_planned";
+      verification: VerificationPlanProjection;
+    })
+  | (AgentEventBase & {
+      type: "verification_result";
+      verification: VerificationResultProjection;
+    })
+  | (AgentEventBase & {
       type: "run_completed";
       stopReason: Extract<AgentStopReason, "completed">;
       steps: number;
@@ -105,7 +117,10 @@ export type AgentEvent =
     })
   | (AgentEventBase & {
       type: "run_failed";
-      errorCode: "AGENT_RUN_FAILED" | "CONTEXT_BUDGET_EXCEEDED";
+      errorCode:
+        | "AGENT_RUN_FAILED"
+        | "CONTEXT_BUDGET_EXCEEDED"
+        | "VERIFICATION_BLOCKED";
     })
   | (AgentEventBase & {
       type: "run_cancelled";
@@ -115,16 +130,22 @@ export type AgentEvent =
 export type AgentTaskState =
   | "running"
   | "waiting_approval"
+  | "verifying"
   | "cancelling"
   | "completed"
   | "failed"
   | "cancelled"
-  | "interrupted";
+  | "interrupted"
+  | "blocked";
 
 export type AgentTaskStateReason =
   | "run_started"
   | "approval_requested"
   | "approval_resolved"
+  | "verification_required"
+  | "verification_passed"
+  | "verification_failed"
+  | "verification_blocked"
   | "cancel_requested"
   | "run_completed"
   | "max_steps"

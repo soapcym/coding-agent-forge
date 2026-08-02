@@ -10,6 +10,8 @@ import { DeepSeekResponsesModel } from "../models/deepseek-responses-model.js";
 import type { ModelAdapter } from "../models/model.js";
 import { AgentSession } from "../session/agent-session.js";
 import { createInteractiveCodingToolRegistry } from "../tools/coding-toolchain.js";
+import { VerificationCoordinator } from "../verification/coordinator.js";
+import type { VerificationProcessRunner } from "../verification/runtime.js";
 import type { TrajectorySink } from "../trajectory/trajectory.js";
 import { createAgentSessionRunner } from "./agent-runner.js";
 import { runInteractiveCli } from "./repl.js";
@@ -42,6 +44,8 @@ export interface DeepSeekLiveTuiHostOptions {
   envFilePath?: string;
   loadConfig?: (envFilePath: string) => Promise<DeepSeekResponsesConfig>;
   createModel?: (config: DeepSeekResponsesConfig) => ModelAdapter;
+  /** Deterministic Host-only test seam; production uses the isolated runner. */
+  verificationRunner?: VerificationProcessRunner;
 }
 
 class DiscardDeepSeekLiveTrajectorySink implements TrajectorySink {
@@ -107,12 +111,20 @@ export async function runDeepSeekLiveTuiHost(
   }
 
   try {
-    const tools = createInteractiveCodingToolRegistry();
+    const verificationCoordinator = new VerificationCoordinator({
+      cwd,
+      ...(options.verificationRunner
+        ? { runner: options.verificationRunner }
+        : {}),
+    });
+    const tools = createInteractiveCodingToolRegistry({
+      verificationCoordinator,
+    });
     const agent = new AgentLoop(
       createModel(config),
       tools,
       new DiscardDeepSeekLiveTrajectorySink(),
-      { cwd },
+      { cwd, verificationCoordinator },
     );
     const runner = createAgentSessionRunner(new AgentSession(agent));
     terminal.write(

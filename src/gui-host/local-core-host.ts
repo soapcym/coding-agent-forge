@@ -2217,6 +2217,7 @@ export function createGrantValidatedTools(
   return tools.map((tool) => ({
     definition: structuredClone(tool.definition),
     readOnly: tool.readOnly,
+    workspaceEffect: tool.workspaceEffect,
     executionMode: tool.executionMode,
     permission: tool.permission,
     async preExecute(context) {
@@ -2351,7 +2352,10 @@ function terminalRunSummary(
     case "run_failed":
       return {
         runId: event.runId,
-        state: "failed",
+        state:
+          event.errorCode === "VERIFICATION_BLOCKED"
+            ? "blocked"
+            : "failed",
         stopReason: "failed",
         errorCode: event.errorCode,
         evidence,

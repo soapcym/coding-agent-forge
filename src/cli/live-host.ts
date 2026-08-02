@@ -10,6 +10,8 @@ import { AnthropicCompatibleModel } from "../models/anthropic-compatible-model.j
 import type { ModelAdapter } from "../models/model.js";
 import { AgentSession } from "../session/agent-session.js";
 import { createInteractiveCodingToolRegistry } from "../tools/coding-toolchain.js";
+import { VerificationCoordinator } from "../verification/coordinator.js";
+import type { VerificationProcessRunner } from "../verification/runtime.js";
 import type { TrajectorySink } from "../trajectory/trajectory.js";
 import { createAgentSessionRunner } from "./agent-runner.js";
 import { runInteractiveCli } from "./repl.js";
@@ -41,6 +43,8 @@ export interface LiveTuiHostOptions {
   envFilePath?: string;
   loadConfig?: (envFilePath: string) => Promise<LiveModelConfig>;
   createModel?: (config: LiveModelConfig) => ModelAdapter;
+  /** Deterministic Host-only test seam; production uses the isolated runner. */
+  verificationRunner?: VerificationProcessRunner;
 }
 
 /**
@@ -111,12 +115,20 @@ export async function runLiveTuiHost(
 
   try {
     const model = createModel(config);
-    const tools = createInteractiveCodingToolRegistry();
+    const verificationCoordinator = new VerificationCoordinator({
+      cwd,
+      ...(options.verificationRunner
+        ? { runner: options.verificationRunner }
+        : {}),
+    });
+    const tools = createInteractiveCodingToolRegistry({
+      verificationCoordinator,
+    });
     const agent = new AgentLoop(
       model,
       tools,
       new DiscardLiveTrajectorySink(),
-      { cwd },
+      { cwd, verificationCoordinator },
     );
     const session = new AgentSession(agent);
     const runner = createAgentSessionRunner(session);

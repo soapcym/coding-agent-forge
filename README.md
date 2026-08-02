@@ -386,6 +386,7 @@ src/
 ├── session/        # Multi-turn state, context boundaries, and safe events
 ├── thread/         # Long-lived Threads, safe history, store, and compression
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
+├── verification/   # Core-owned plans, freshness, safe projections, and exact gates
 └── trajectory/     # Versioned sinks, bounded workspace summaries, read-only replay
 ```
 
@@ -698,9 +699,44 @@ or network commands.
 Because the standalone host now exposes write-capable tools, it no longer
 claims a `declared_read_only` workspace diff. Until a bounded snapshot capture
 is supplied by a stronger host, the run reports the existing honest
-`unconfigured` / `unavailable` workspace-diff state. Git observation, validation
-recipes, Repo Map invalidation wiring, rename/delete/mkdir, layered grants, and
-arbitrary shell remain future, separately reviewed work.
+`unconfigured` / `unavailable` workspace-diff state. Git observation, Repo Map
+invalidation wiring, rename/delete/mkdir, layered grants, and arbitrary shell
+remain future, separately reviewed work.
+
+## Core-owned verification closure
+
+Action 22 adds a separate `run_verification` capability without widening
+`run_command`. Core observes successful write-tool effects, fingerprints the
+bounded change set, and creates a plan containing candidate focused/full gates,
+selection reasons, risk/approval metadata, and an exact workspace revision.
+Known source/test/configuration/documentation changes select only fixed local
+TypeScript, Vitest, and demo argv. Unknown mutation, generated output,
+unsupported scope, or unavailable freshness produces `no_reliable_gate` or
+`needs_user_decision`; it is never reported as passing.
+
+The trusted Host runs selected gates with `shell: false`, bounded output,
+timeout/cancellation, an explicit non-secret environment, and macOS Seatbelt
+network denial. Other platforms fail closed until they have a separately
+reviewed isolation adapter. The existing exact-input approval, grant
+revalidation, policy digest, cancellation, and handler-entry liveness remain
+authoritative. A caller supplies only the current plan/digest/gate/revision
+binding—never executable, argv, cwd, environment, or network policy.
+
+After a Core-observed write, shared task state enters `verifying`. Completion
+requires fresh passes for every selected gate; failures may be repaired and
+replanned, while timeout, cancellation, denial, or unreliable selection cannot
+be called complete. Confirmed recovery starts a new run, re-fingerprints current
+known changes, creates a new plan, and requires fresh approval. TUI and GUI
+consume the same renderer-safe plan/result projection, which cannot represent
+paths, argv/cwd, diagnostics, raw tool I/O, provider state, credentials,
+reusable authorization, or execution authority. See
+[`src/verification/README.md`](src/verification/README.md).
+
+The current GUI Host remains read-only and therefore does not register the
+verification executor or import its process runtime into the Electron
+foundation. Its strict contract and views consume the shared event projection;
+future GUI write-tool wiring must stay in trusted Host code and pass a separate
+Electron capability review.
 
 ## Scope
 
@@ -737,6 +773,11 @@ entry checks, FakeModel demo, read-only replay, SHA-256 manifest, and packaged
 offline gate. Live-provider modules are excluded from the candidate; MiniMax is
 always recorded as unauthorized and not run. The candidate is private and
 `UNLICENSED`; npm publish, tag, remote release, merge, and push are not implied.
+Action 22 adds Core-owned verification planning/execution and evidence-gated
+completion. Its real-model evaluation surface is design-only and disabled:
+there is no adapter, credential loader, request, network, capture writer, or
+fallback. Enabling or running live evaluation remains a separate authorized
+Action.
 
 ## Local FakeModel GUI Host
 

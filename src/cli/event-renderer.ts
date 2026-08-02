@@ -118,6 +118,20 @@ export function formatAgentEvent(
         `name=${escapeUnsafeTerminalCodePoints(event.toolName)}; ` +
         `reason=${escapeUnsafeTerminalCodePoints(event.reason)}`
       );
+    case "verification_planned":
+      return (
+        `${prefix} verification planned; plan=${escapeUnsafeTerminalCodePoints(event.verification.planId)}; ` +
+        `selection=${event.verification.selectionStatus}; revision=${event.verification.workspaceRevision}; ` +
+        `changed_files=${event.verification.changedFileCount}; required_gates=${event.verification.requiredGates
+          .map((gate) => escapeUnsafeTerminalCodePoints(gate.gateId))
+          .join(",") || "none"}; fresh=${event.verification.fresh}`
+      );
+    case "verification_result":
+      return (
+        `${prefix} verification result; plan=${escapeUnsafeTerminalCodePoints(event.verification.planId)}; ` +
+        `gate=${escapeUnsafeTerminalCodePoints(event.verification.gateId)}; status=${event.verification.status}; ` +
+        `reason=${event.verification.reason}; fresh=${event.verification.fresh}`
+      );
     case "run_completed":
       return (
         `${prefix} run completed; stop_reason=${event.stopReason}; ` +

@@ -3,6 +3,7 @@ import { FakeModel } from "../models/fake-model.js";
 import { AgentSession } from "../session/agent-session.js";
 import { createInteractiveCodingToolRegistry } from "../tools/coding-toolchain.js";
 import { InMemoryTrajectorySink } from "../trajectory/trajectory.js";
+import { VerificationCoordinator } from "../verification/coordinator.js";
 import type { CliAgentRunner } from "./types.js";
 
 type RunnableAgent = Pick<AgentLoop, "run">;
@@ -79,11 +80,16 @@ export function createOfflineAgentRunner(): CliAgentRunner {
     ],
     { repeatLastResponse: true },
   );
-  const tools = createInteractiveCodingToolRegistry();
+  const cwd = process.cwd();
+  const verificationCoordinator = new VerificationCoordinator({ cwd });
+  const tools = createInteractiveCodingToolRegistry({
+    verificationCoordinator,
+  });
   const agent = new AgentLoop(
     model,
     tools,
     new InMemoryTrajectorySink(),
+    { cwd, verificationCoordinator },
   );
   const runner = createAgentSessionRunner(new AgentSession(agent));
   return {

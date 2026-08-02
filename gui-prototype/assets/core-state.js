@@ -529,5 +529,6 @@ function isTerminalTaskState(state) {
     return (state === "completed" ||
         state === "failed" ||
         state === "cancelled" ||
-        state === "interrupted");
+        state === "interrupted" ||
+        state === "blocked");
 }

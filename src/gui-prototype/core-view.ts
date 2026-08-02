@@ -46,11 +46,13 @@ function node(
 const taskLabels: Record<GuiTaskState, string> = {
   running: "运行中",
   waiting_approval: "等待审批",
+  verifying: "验证中",
   cancelling: "正在停止",
   completed: "已完成",
   failed: "失败",
   cancelled: "已取消",
   interrupted: "已中断",
+  blocked: "验证阻塞",
 };
 
 const streamLabels: Record<GuiStreamState, string> = {
@@ -79,6 +81,7 @@ function isActiveSession(session: CoreSessionState | undefined): boolean {
   return Boolean(
     session?.status === "running" ||
     session?.taskState === "waiting_approval" ||
+    session?.taskState === "verifying" ||
     session?.taskState === "cancelling",
   );
 }
@@ -977,6 +980,22 @@ function chatCardsFor(events: GuiEventEnvelope[]): UiNode[] {
       case "recovery_available":
         cards.push(recoveryCard(event));
         break;
+      case "verification_planned":
+        cards.push(
+          systemCard(
+            event,
+            `Core 验证计划：${event.verification.selectionStatus}；需运行 ${event.verification.requiredGates.map((gate) => gate.gateId).join(", ") || "无自动 gate"}。`,
+          ),
+        );
+        break;
+      case "verification_result":
+        cards.push(
+          systemCard(
+            event,
+            `验证 ${event.verification.gateId}：${event.verification.status}（${event.verification.reason}）；fresh=${event.verification.fresh}。`,
+          ),
+        );
+        break;
       case "run_completed":
       case "run_stopped":
       case "run_failed":
@@ -1273,6 +1292,10 @@ function timelineLabel(event: GuiEventEnvelope): string {
       return `context_boundary · ${event.reason}`;
     case "recovery_available":
       return "recovery_available · confirmation required";
+    case "verification_planned":
+      return `verification_planned · ${event.verification.selectionStatus}`;
+    case "verification_result":
+      return `verification_result · ${event.verification.gateId} · ${event.verification.status}`;
     case "run_completed":
       return "run_finished · completed";
     case "run_stopped":

@@ -224,6 +224,10 @@ export function createApplyPatchTool(
             ),
             warnings,
           }),
+          workspaceChange: {
+            status: "changed" as const,
+            paths: prepared.map((file) => file.displayPath),
+          },
         };
       } catch (error) {
         await cleanupArtifacts(

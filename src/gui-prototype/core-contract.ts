@@ -7,6 +7,11 @@
  * unknown versions, commands, event types, and extra fields fail closed at the
  * decoder boundary.
  */
+import type {
+  VerificationPlanProjection,
+  VerificationResultProjection,
+} from "../verification/contracts.js";
+
 export const GUI_CORE_SCHEMA_VERSION = 1 as const;
 
 export const GUI_CORE_LIMITS = {
@@ -56,11 +61,13 @@ export type GuiProviderMode =
 export type GuiTaskState =
   | "running"
   | "waiting_approval"
+  | "verifying"
   | "cancelling"
   | "completed"
   | "failed"
   | "cancelled"
-  | "interrupted";
+  | "interrupted"
+  | "blocked";
 
 export interface GuiSession {
   sessionId: string;
@@ -88,7 +95,10 @@ export interface GuiEvidenceSummary {
 
 export interface GuiRunSummary {
   runId: string;
-  state: Exclude<GuiTaskState, "running" | "waiting_approval" | "cancelling">;
+  state: Exclude<
+    GuiTaskState,
+    "running" | "waiting_approval" | "verifying" | "cancelling"
+  >;
   stopReason: GuiRunStopReason;
   errorCode?: string;
   sourceRunId?: string;
@@ -351,6 +361,14 @@ export type GuiEventEnvelope =
       reason: string;
     })
   | (GuiEventBase & {
+      type: "verification_planned";
+      verification: VerificationPlanProjection;
+    })
+  | (GuiEventBase & {
+      type: "verification_result";
+      verification: VerificationResultProjection;
+    })
+  | (GuiEventBase & {
       type: "run_completed";
       stopReason: "completed";
       steps: number;
@@ -368,7 +386,10 @@ export type GuiEventEnvelope =
     })
   | (GuiEventBase & {
       type: "run_failed";
-      errorCode: "AGENT_RUN_FAILED" | "CONTEXT_BUDGET_EXCEEDED";
+      errorCode:
+        | "AGENT_RUN_FAILED"
+        | "CONTEXT_BUDGET_EXCEEDED"
+        | "VERIFICATION_BLOCKED";
       stopReason?: "failed";
       evidence?: GuiEvidenceSummary;
     })
@@ -955,11 +976,13 @@ function isSession(value: unknown): value is GuiSession {
       ![
         "running",
         "waiting_approval",
+        "verifying",
         "cancelling",
         "completed",
         "failed",
         "cancelled",
         "interrupted",
+        "blocked",
       ].includes(value.taskState as string)) ||
     (value.currentRunId !== undefined &&
       !isIdentifier(value.currentRunId)) ||
@@ -974,6 +997,7 @@ function isSession(value: unknown): value is GuiSession {
   const active =
     taskState === "running" ||
     taskState === "waiting_approval" ||
+    taskState === "verifying" ||
     taskState === "cancelling";
   return value.status === "running"
     ? active && value.currentRunId !== undefined
@@ -1015,7 +1039,7 @@ function isRunSummary(value: unknown): value is GuiRunSummary {
       ["errorCode", "sourceRunId"],
     ) &&
     isIdentifier(value.runId) &&
-    ["completed", "failed", "cancelled", "interrupted"].includes(
+    ["completed", "failed", "cancelled", "interrupted", "blocked"].includes(
       value.state as string,
     ) &&
     ["completed", "max_steps", "failed", "cancelled"].includes(
@@ -1036,8 +1060,9 @@ function isRunSummary(value: unknown): value is GuiRunSummary {
     ((state === "completed" && stopReason === "completed") ||
       (state === "interrupted" && stopReason === "max_steps") ||
       (state === "failed" && stopReason === "failed") ||
+      (state === "blocked" && stopReason === "failed") ||
       (state === "cancelled" && stopReason === "cancelled")) &&
-    (value.errorCode === undefined || state === "failed") &&
+    (value.errorCode === undefined || state === "failed" || state === "blocked") &&
     value.evidence.runRef === value.runId &&
     value.sourceRunId !== value.runId
   );
@@ -1316,6 +1341,8 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       "decision",
       "reason",
     ] },
+    verification_planned: { required: ["verification"] },
+    verification_result: { required: ["verification"] },
     run_completed: {
       required: ["stopReason", "steps"],
       optional: [
@@ -1351,11 +1378,13 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
   const taskStates = [
     "running",
     "waiting_approval",
+    "verifying",
     "cancelling",
     "completed",
     "failed",
     "cancelled",
     "interrupted",
+    "blocked",
   ];
   if (
     (raw.type === "task_state_changed" &&
@@ -1369,7 +1398,8 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     (raw.type === "run_stopped" && raw.stopReason !== "max_steps") ||
     (raw.type === "run_failed" &&
       (raw.errorCode !== "AGENT_RUN_FAILED" &&
-        raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED")) ||
+        raw.errorCode !== "CONTEXT_BUDGET_EXCEEDED" &&
+        raw.errorCode !== "VERIFICATION_BLOCKED")) ||
     (raw.type === "run_failed" &&
       raw.stopReason !== undefined &&
       raw.stopReason !== "failed") ||
@@ -1377,6 +1407,10 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       raw.stopReason !== undefined &&
       raw.stopReason !== "cancelled") ||
     (raw.evidence !== undefined && !isEvidenceSummary(raw.evidence)) ||
+    (raw.type === "verification_planned" &&
+      !isVerificationPlanProjection(raw.verification)) ||
+    (raw.type === "verification_result" &&
+      !isVerificationResultProjection(raw.verification)) ||
     (raw.type === "recovery_available" &&
       (raw.stopReason !== "cancelled" ||
         raw.requiresConfirmation !== true ||
@@ -1398,5 +1432,128 @@ function isUtf8BoundedString(
     typeof value === "string" &&
     value.length > 0 &&
     new TextEncoder().encode(value).byteLength <= maxBytes
+  );
+}
+
+function isVerificationPlanProjection(
+  value: unknown,
+): value is VerificationPlanProjection {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "schemaVersion",
+      "planId",
+      "planDigest",
+      "selectionStatus",
+      "workspaceRevision",
+      "changedFileCount",
+      "changeCategories",
+      "unknownMutation",
+      "requiredGates",
+      "reasonCodes",
+      "fresh",
+    ]) ||
+    value.schemaVersion !== 1 ||
+    !isIdentifier(value.planId) ||
+    typeof value.planDigest !== "string" ||
+    !/^[a-f0-9]{64}$/u.test(value.planDigest) ||
+    ![
+      "not_required",
+      "ready",
+      "no_reliable_gate",
+      "needs_user_decision",
+    ].includes(value.selectionStatus as string) ||
+    !isNonNegativeInteger(value.workspaceRevision) ||
+    !isNonNegativeInteger(value.changedFileCount) ||
+    typeof value.unknownMutation !== "boolean" ||
+    typeof value.fresh !== "boolean" ||
+    !Array.isArray(value.changeCategories) ||
+    value.changeCategories.length > 6 ||
+    !value.changeCategories.every((entry) =>
+      [
+        "source",
+        "test",
+        "configuration",
+        "documentation",
+        "generated",
+        "unknown",
+      ].includes(entry as string),
+    ) ||
+    !Array.isArray(value.reasonCodes) ||
+    value.reasonCodes.length > 16 ||
+    !value.reasonCodes.every(
+      (entry) =>
+        typeof entry === "string" &&
+        /^[A-Za-z0-9._-]{1,128}$/u.test(entry),
+    ) ||
+    !Array.isArray(value.requiredGates) ||
+    value.requiredGates.length > 2
+  ) {
+    return false;
+  }
+  return value.requiredGates.every(
+    (entry) =>
+      isRecord(entry) &&
+      hasExactKeys(entry, [
+        "gateId",
+        "kind",
+        "risk",
+        "cost",
+        "approvalRequired",
+      ]) &&
+      isIdentifier(entry.gateId) &&
+      (entry.kind === "focused" || entry.kind === "full") &&
+      ["low", "moderate", "high"].includes(entry.risk as string) &&
+      ["small", "bounded", "expensive"].includes(entry.cost as string) &&
+      typeof entry.approvalRequired === "boolean",
+  );
+}
+
+function isVerificationResultProjection(
+  value: unknown,
+): value is VerificationResultProjection {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, [
+      "schemaVersion",
+      "resultId",
+      "planId",
+      "planDigest",
+      "gateId",
+      "status",
+      "reason",
+      "workspaceRevision",
+      "durationMs",
+      "commandCount",
+      "fresh",
+      "diagnosticAvailable",
+    ]) &&
+    value.schemaVersion === 1 &&
+    isIdentifier(value.resultId) &&
+    isIdentifier(value.planId) &&
+    typeof value.planDigest === "string" &&
+    /^[a-f0-9]{64}$/u.test(value.planDigest) &&
+    isIdentifier(value.gateId) &&
+    ["passed", "failed", "timed_out", "cancelled", "skipped"].includes(
+      value.status as string,
+    ) &&
+    [
+      "all_commands_passed",
+      "non_zero_exit",
+      "command_timed_out",
+      "command_cancelled",
+      "command_start_failed",
+      "stale_plan",
+      "workspace_changed",
+      "approval_denied",
+      "isolation_unavailable",
+      "gate_not_selected",
+    ].includes(value.reason as string) &&
+    isNonNegativeInteger(value.workspaceRevision) &&
+    isNonNegativeInteger(value.durationMs) &&
+    isNonNegativeInteger(value.commandCount) &&
+    (value.commandCount as number) <= 3 &&
+    typeof value.fresh === "boolean" &&
+    typeof value.diagnosticAvailable === "boolean"
   );
 }
