@@ -18,6 +18,7 @@ If baseline verification is failing, repair that first before adding new scope.
 ## Working Rules
 
 - **One feature at a time**: In this repository, each feature is an Action; pick exactly one unfinished Action from `feature_list.json`
+- **Coordinated work**: Before delegating or running parallel PlanSteps, follow [`docs/agent-collaboration-standard.md`](docs/agent-collaboration-standard.md)
 - **Verification required**: Don't claim done without running verification commands
 - **Update artifacts**: Before ending session, update `progress.md` and `feature_list.json`
 - **Stay in scope**: Don't modify files unrelated to the current feature
@@ -73,3 +74,4 @@ If you encounter:
 - **Repeated test failures**: Update progress, flag for human review
 - **Scope ambiguity**: Re-read `feature_list.json` for definition of done
 - **Unknown live API provider**: Keep the provider-neutral adapter boundary; do not guess credentials or endpoints
+- **Multi-agent ownership conflict**: Stop writes and resolve ownership through the collaboration standard before continuing

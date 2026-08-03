@@ -1,5 +1,35 @@
 # Session Progress Log
 
+## Agent Collaboration Acceptance Standard — 2026-08-03
+
+- Created one docs-only harness Action on the current detached `ca47` worktree.
+  The implementation candidate adds `docs/agent-collaboration-standard.md` and
+  only minimal routing in `AGENTS.md` and `README.md`; it does not implement or
+  claim the future Action 31 Sub-Agent runtime.
+- The standard requires complete Action and PlanStep work orders, one write
+  owner by default, isolated/disjoint concurrent candidates, serial shared
+  resources and integration, exact worktree handoffs, and fresh verification
+  on the integrated diff.
+- Implementers may report only a verification candidate. A different agent or
+  human must check requirements, acceptance and final diff, rerun deterministic
+  gates, and bind evidence to the reviewed revision/diff before completion.
+- It preserves Core-owned plan/completion/freshness/recovery, Host-owned
+  filesystem/process/network/provider/approval boundaries, and renderer-only
+  safe projections. Live/provider/network/destructive/publication behavior is
+  default-deny and requires exact fresh human confirmation.
+- Failure handling is bounded and fail closed. Recovery is fresh-only, and a
+  real failure becomes the smallest secret-free deterministic FakeModel or
+  in-process fixture without mislabeling mocks as live validation.
+- Implementer evidence: Harness Creator validation 100/100; modified Markdown
+  links valid; `feature_list.json` parses; `git diff --check` passed. The
+  attempted `npm run check` did not execute because this shell had Node
+  18.20.1 and no local `tsc`; no install or `init.sh`/demo side effect was used.
+- Independent review checked the original delegated requirements, final diff,
+  and complete standard, found no issue, and reran `git diff --check` plus
+  Harness Creator validation at 100/100. The docs-only Action is now `done`;
+  no implementation, integration, provider, network, or delivery scope was
+  added.
+
 ## Action 29 Declarative Local Plugin Bundle Lifecycle — 2026-08-03
 
 - Started from detached integrated Action 28 commit `185b22d` in isolated

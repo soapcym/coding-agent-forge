@@ -1,5 +1,29 @@
 # Session Handoff
 
+## Agent Collaboration Acceptance Standard Handoff — 2026-08-03
+
+- The uncommitted docs-only candidate in detached worktree `ca47` passed
+  independent review. Primary content is
+  `docs/agent-collaboration-standard.md`; `AGENTS.md` and `README.md` contain
+  only routing/context, while `feature_list.json` and `progress.md` record the
+  terminal Action lifecycle.
+- The reviewer compared the final diff with the delegated requirements and
+  confirmed every required Action/PlanStep field, isolation/parallel rule,
+  independent-verification rule, Core/Host/UI boundary, approval threshold,
+  completion/reporting/failure/recovery rule, offline fixture conversion, and
+  new-session template is complete and actionable. No finding remained.
+- Safe implementer checks passed: Harness Creator structural audit 100/100,
+  modified Markdown links, JSON parse, and `git diff --check`. `npm run check`
+  did not execute because the current shell exposed Node 18.20.1 and no local
+  `tsc`; do not install dependencies merely to review this docs-only diff.
+- Independent review reran `git diff --check` and Harness Creator validation
+  at 100/100. The feature status is `done`; any later content change must reopen
+  the Action and receive fresh independent verification.
+- No `init.sh`, demo, dependency install, real provider, network, secret/config
+  read, destructive operation, commit, push, merge, packaging, signing, or
+  publication was performed or authorized. Action 31 Sub-Agent runtime remains
+  unimplemented future scope.
+
 ## Action 29 Declarative Local Plugin Bundle Lifecycle Handoff — 2026-08-03
 
 - Authority source is `src/plugins/contracts.ts`, `loader.ts`, `manager.ts`,

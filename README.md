@@ -83,6 +83,14 @@ callbacks, dynamic Hook modules, or renderer dispatch authority. See
 [`src/hooks/README.md`](src/hooks/README.md). Sub-Agents remain unsupported
 Action 31.
 
+Future multi-agent work uses one Action boundary, explicit PlanStep ownership,
+default single-writer isolation, independent verification, and fresh evidence
+on the final integrated diff. The durable work-order, parallelism, safety,
+failure/recovery, reporting, and new-session rules are in
+[`docs/agent-collaboration-standard.md`](docs/agent-collaboration-standard.md).
+This is a repository operating contract, not an implemented Sub-Agent runtime;
+Action 31 remains separate future scope.
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any
