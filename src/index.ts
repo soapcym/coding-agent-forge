@@ -1,5 +1,31 @@
 export { AgentLoop } from "./agent/agent-loop.js";
 export {
+  EXTENSION_LIMITS,
+  EXTENSION_MANIFEST_SCHEMA_VERSION,
+  EXTENSION_PROJECTION_SCHEMA_VERSION,
+  ExtensionManifestDecodeError,
+  compareSemanticVersions,
+  decodeExtensionManifest,
+} from "./extensions/contracts.js";
+export type * from "./extensions/contracts.js";
+export {
+  DefaultDenyExtensionCapabilityPolicy,
+  ExtensionCapabilityPolicyAdapter,
+  extensionReference,
+} from "./extensions/policy.js";
+export type * from "./extensions/policy.js";
+export {
+  ExtensionRegistry,
+  ExtensionRegistryError,
+} from "./extensions/registry.js";
+export type * from "./extensions/registry.js";
+export {
+  ExtensionBootstrap,
+  formatExtensionProjection,
+  projectGuiExtensionProjection,
+} from "./extensions/bootstrap.js";
+export { ExtensionObservationAdapter } from "./extensions/observability.js";
+export {
   PLAN_LIMITS,
   PLAN_PROJECTION_SCHEMA_VERSION,
   PLAN_PROPOSAL_TOOL_NAME,

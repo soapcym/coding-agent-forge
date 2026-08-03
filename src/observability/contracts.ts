@@ -50,6 +50,11 @@ export type ObservationKind =
   | "recovery_available"
   | "recovery_started"
   | "plan_updated"
+  | "extension_registered"
+  | "extension_state_changed"
+  | "extension_capability_denied"
+  | "extension_compatibility_failed"
+  | "extension_health_failed"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -153,6 +158,26 @@ export type ObservationEvent =
       budgetExhausted: boolean;
     })
   | (ObservationEventBase & {
+      kind: "extension_registered";
+      extensionRef: string;
+      extensionKind: import("../extensions/contracts.js").ExtensionKind;
+      trust: "builtin" | "trusted_local";
+    })
+  | (ObservationEventBase & {
+      kind: "extension_state_changed";
+      extensionRef: string;
+      state: import("../extensions/contracts.js").ExtensionLifecycleState;
+    })
+  | (ObservationEventBase & {
+      kind: "extension_capability_denied";
+      extensionRef: string;
+      capability: import("../extensions/contracts.js").ExtensionCapability;
+    })
+  | (ObservationEventBase & {
+      kind: "extension_compatibility_failed" | "extension_health_failed";
+      extensionRef: string;
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -174,6 +199,12 @@ export interface ObservationMetrics {
   cancellationRequested: number;
   contextInvalidations: number;
   recoveriesStarted: number;
+  extensionsRegistered: number;
+  extensionsEnabled: number;
+  extensionsDisabled: number;
+  extensionCapabilityDenials: number;
+  extensionCompatibilityFailures: number;
+  extensionHealthFailures: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

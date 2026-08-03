@@ -1,5 +1,45 @@
 # Session Progress Log
 
+## Action 26 Extension Manifest and Registry Foundation — 2026-08-03
+
+- Started from clean isolated worktree `2328` at integrated Action 25 commit
+  `1bc5b60`. Baseline Node 20.19.5 `./init.sh` passed typecheck, 68 files / 655
+  tests and FakeModel demo. Because this fresh worktree had no `node_modules`,
+  the required startup script performed its existing locked install once;
+  no dependency version or package manifest changed.
+- Added `src/extensions` as a declarative Core/Host-only seam. Manifest v1 has
+  closed fields for safe identity/version/kind, builtin or explicit
+  trusted-local source, enum contributions/capability requests, opaque config
+  schema reference, exact dependencies, and Core/platform/architecture
+  compatibility. Unknown fields/types/versions, accessors, sparse arrays,
+  unsafe references, duplicates and bounds fail closed.
+- `ExtensionRegistry` owns register/list/resolve/enable/disable, health,
+  compatibility and dependency state. Ordered bootstrap accepts already
+  provided builtin manifests, then explicit trusted-local manifests, then
+  seals. It does not discover files, download/install packages, dynamically
+  import/execute code, read environment/config/secrets, call a provider, or use
+  the network.
+- Capabilities remain declarations. Default policy denies all. An explicit
+  Host allow policy still requires an exact current extension/capability/
+  session/run/policy/expiry grant; stale/cross-run bindings and every
+  fresh-only recovery grant are denied. Existing ToolRegistry, Approval Core,
+  plan/verification state and recovery authority were not duplicated.
+- Renderer projection contains only a SHA-256 extension reference, semantic
+  version, fixed enums and counts. Manifest ID, source/config reference,
+  config value, path, free text, grants and mutation methods do not cross.
+  Lifecycle, capability denial, compatibility and health failures adapt into
+  existing de-identified `ObservationEvent` and aggregate metrics.
+- Verification: focused Action 26/24/25 passed 4 files / 26 tests; combined
+  approval/recovery/renderer/Electron passed 10 files / 107 tests. Final Node
+  20.19.5 `./init.sh` passed typecheck, 69 files / 666 tests and FakeModel demo.
+  Electron foundation scanned 64 trusted / 39 renderer-boundary files; Harness
+  audit was 100/100. Two fixed 10-scenario Bench reports compared with matching
+  protocol, `review_pass`, all deltas zero and `automaticAction: none`.
+- Remaining boundary: Skill runtime, MCP client/runtime, Plugin installation,
+  Hook execution and Sub-Agent spawning remain Actions 27-31. Live/network is
+  disabled. No real model, environment/secret read, external network, signing,
+  package, commit, merge, push, PR or publication occurred.
+
 ## Action 24 Core-owned Plan Orchestration — 2026-08-03
 
 - Started from clean isolated worktree `4f18` at Action 23 commit `28ec21f`.

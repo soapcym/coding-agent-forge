@@ -27,6 +27,18 @@ reports with `npm run bench:harness:compare -- baseline.json candidate.json`.
 See `src/observability/README.md` for the privacy contract, admission rules,
 Action 24 projection integration, and disabled live-evaluation boundary.
 
+Action 26 adds a declarative extension foundation owned entirely by Core/Host.
+`ExtensionManifest` v1 is a closed schema; `ExtensionRegistry` tracks explicit
+builtin/trusted-local registration, compatibility, dependency, health, and
+enable/disable state without discovering, loading, importing, or executing
+code. Capability requests are declarations only: the adapter defaults to deny,
+requires an exact current Host policy grant for an opt-in, and rejects all
+prior grants during fresh-only recovery. Renderer consumers receive only a
+path-free, free-text-free projection and de-identified observation events. See
+[`src/extensions/README.md`](src/extensions/README.md). Skill runtime, MCP
+execution, Plugin installation, Hook execution, and Sub-Agent spawning are not
+implemented; live and network behavior remain disabled.
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any
@@ -396,6 +408,7 @@ src/
 ├── config/         # Secret-safe live model configuration
 ├── electron/       # Minimal local desktop main/preload/IPC foundation
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
+├── extensions/     # Declarative manifest, registry, policy, bootstrap, projection
 ├── models/         # FakeModel plus MiniMax Anthropic and DeepSeek Responses adapters
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── runtime/        # Direct, cancellable, bounded process execution
@@ -841,6 +854,10 @@ Action.
 Action 23 rebuilds bounded project rules, Repo Map selection, and a structured
 task working set for normal/recovery runs, adds minimal contextual search and
 current-change metadata, and shares one path-free projection across TUI/GUI.
+Action 24 adds Core-owned plan orchestration; Action 25 adds de-identified
+observability and the fixed non-executable Harness Bench. Action 26 adds only a
+declarative extension manifest/registry/policy/bootstrap seam. Actions 27-31
+remain required for any Skill, MCP, Plugin, Hook, or Sub-Agent runtime.
 
 ## Local FakeModel GUI Host
 

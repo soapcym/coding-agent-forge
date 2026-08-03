@@ -1,5 +1,37 @@
 # Session Handoff
 
+## Action 26 Extension Manifest and Registry Foundation Handoff — 2026-08-03
+
+- Review the uncommitted delta in isolated worktree
+  `/Users/kongwen/.codex/worktrees/2328/studyAI`, based on `1bc5b60`. Do not
+  commit, merge or push without separate authorization.
+- Authority source is `src/extensions/contracts.ts`, `registry.ts`,
+  `policy.ts`, `bootstrap.ts`, and `observability.ts`. The registry stores only
+  declarative metadata and lifecycle state. It discovers/loads/executes no
+  extension and reads no filesystem source, environment, config value, secret,
+  provider state or network resource.
+- Preserve the closed Manifest v1 decoder, explicit builtin/trusted-local
+  phases, exact dependency/compatibility/health gates, and default-deny
+  capability adapter. A non-default Host policy is insufficient by itself: an
+  exact current scoped grant is also required, and fresh-only recovery rejects
+  all old extension grants.
+- Renderer consumers may receive only `ExtensionProjection` or the fixed
+  de-identified observation events. They receive no manifest ID/reference,
+  path, config schema/value, free text, raw I/O, grant, policy/approval state,
+  registry mutation method, Node/Electron/network/write authority, or decision
+  capability. `tests/action-26-extensions.test.ts` is the focused boundary.
+- Verified on Node 20.19.5: focused 4 files / 26 tests; combined approval,
+  recovery, renderer and Electron 10 / 107; final `./init.sh` typecheck plus 69
+  files / 666 tests and FakeModel demo. Electron foundation scanned 64 trusted
+  / 39 renderer-boundary files; Harness audit was 100/100. Repeated fixed
+  10-scenario Bench reports were protocol-matched `review_pass`, all deltas
+  zero, and automatic action none.
+- Action 26 is ready for local integration review, not automatic admission.
+  Skill runtime, MCP client/runtime, Plugin install/import, Hook execution,
+  Sub-Agent spawning and Actions 27-31 remain unimplemented. Live/network stays
+  disabled. No commit, merge, push, real model, secret/env read, package,
+  signing or remote operation was performed.
+
 ## Action 24 Core-owned Plan Orchestration Handoff — 2026-08-03
 
 - Review the uncommitted delta in isolated worktree

@@ -37,6 +37,12 @@ export function aggregateObservationMetrics(
   let cancellationRequested = 0;
   let contextInvalidations = 0;
   let recoveriesStarted = 0;
+  let extensionsRegistered = 0;
+  let extensionsEnabled = 0;
+  let extensionsDisabled = 0;
+  let extensionCapabilityDenials = 0;
+  let extensionCompatibilityFailures = 0;
+  let extensionHealthFailures = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -59,6 +65,17 @@ export function aggregateObservationMetrics(
       contextInvalidations += 1;
     } else if (event.kind === "recovery_started") {
       recoveriesStarted += 1;
+    } else if (event.kind === "extension_registered") {
+      extensionsRegistered += 1;
+    } else if (event.kind === "extension_state_changed") {
+      if (event.state === "enabled") extensionsEnabled += 1;
+      if (event.state === "disabled") extensionsDisabled += 1;
+    } else if (event.kind === "extension_capability_denied") {
+      extensionCapabilityDenials += 1;
+    } else if (event.kind === "extension_compatibility_failed") {
+      extensionCompatibilityFailures += 1;
+    } else if (event.kind === "extension_health_failed") {
+      extensionHealthFailures += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -92,6 +109,12 @@ export function aggregateObservationMetrics(
     cancellationRequested,
     contextInvalidations,
     recoveriesStarted,
+    extensionsRegistered,
+    extensionsEnabled,
+    extensionsDisabled,
+    extensionCapabilityDenials,
+    extensionCompatibilityFailures,
+    extensionHealthFailures,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,
