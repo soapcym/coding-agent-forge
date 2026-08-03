@@ -1,5 +1,45 @@
 # Session Handoff
 
+## Action 29 Declarative Local Plugin Bundle Lifecycle Handoff — 2026-08-03
+
+- Authority source is `src/plugins/contracts.ts`, `loader.ts`, `manager.ts`,
+  `bridge.ts`, `projection.ts` and `observability.ts`. Preserve the closed
+  Bundle v1, exact source/trust pairing, SHA-256 provenance/integrity,
+  compatibility/dependency/config-reference bounds and contribution-capability
+  subset. Plugin is declarative governance, never executable package authority.
+- Import requires one explicit verified memory descriptor or one explicit file
+  beneath an exact allowed root with expected digest/provenance. Keep canonical
+  path, component/final symlink, no-follow, file identity, containment, UTF-8
+  and content-budget checks. Do not add home/workspace scanning, environment /
+  secret/config lookup, remote registry, network, npm, download, extraction or
+  automatic discovery.
+- Install only registers the Plugin. Enable remains behind Action 26 current
+  compatibility/dependency/health and default-deny exact grant policy. The
+  bridge may declare only already-decoded Action 27 Skills and Action 28 MCP
+  servers. It must not execute scripts, import code, create transports/processes,
+  connect servers, register tools automatically, or duplicate Approval /
+  Verification / recovery authority.
+- Disable/uninstall must keep revoking Skill catalog/runtime selection, MCP
+  connection/server declaration and every Action 28 Tool adapter. Upgrade /
+  rollback use only the current caller context. Fresh-only performs a new
+  grant-free activation; never persist or replay old session/run bindings,
+  grants, approvals, tool calls, connections, provider state or execution.
+- Renderer consumers receive only strict `PluginProjection`: opaque refs,
+  semantic versions, fixed source/trust/state/health/dependency/UI enums and
+  counts. Never expose Plugin ids, descriptor/config paths or refs, provenance,
+  Skill instructions/resources, MCP ids/schemas/I/O, settings values, raw
+  errors, secret/grant/approval state, Node handles or mutation methods.
+- Verified on Node 20.19.5: focused A26-A29 4 files / 49 tests; broader
+  AgentLoop/Verification/Observability/TUI/GUI/Electron 11 / 96; full
+  `./init.sh` typecheck plus 72 files / 704 deterministic tests and FakeModel
+  demo; Electron foundation 71 trusted / 39 renderer files; Harness 100/100;
+  repeated fixed Bench protocol-matched `review_pass` with all tracked deltas
+  zero.
+- Actions 30 Hook execution and 31 Sub-Agent remain unimplemented. Remote
+  Plugin registry/marketplace/download/extraction, dynamic code/scripts, real
+  stdio process launch, HTTP/SSE/network, real provider/model, package changes,
+  push and publication remain unsupported or unperformed.
+
 ## Action 28 Controlled MCP Client and Tool Adapter Handoff — 2026-08-03
 
 - Authority source is `src/mcp/contracts.ts`, `registry.ts`, `client.ts`,

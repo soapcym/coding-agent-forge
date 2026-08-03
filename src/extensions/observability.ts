@@ -39,6 +39,7 @@ export class ExtensionObservationAdapter {
     } as const;
     switch (audit.kind) {
       case "registered": return { ...base, kind: "extension_registered", extensionRef: audit.extensionRef, extensionKind: audit.extensionKind, trust: audit.trust };
+      case "unregistered": return { ...base, kind: "extension_unregistered", extensionRef: audit.extensionRef, extensionKind: audit.extensionKind };
       case "state_changed": return { ...base, kind: "extension_state_changed", extensionRef: audit.extensionRef, state: audit.state };
       case "capability_denied": return { ...base, kind: "extension_capability_denied", extensionRef: audit.extensionRef, capability: audit.capability };
       case "compatibility_failed": return { ...base, kind: "extension_compatibility_failed", extensionRef: audit.extensionRef };

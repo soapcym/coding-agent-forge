@@ -10,6 +10,7 @@ import { ControlledMcpClient, McpClientError } from "./client.js";
 export interface McpToolAdapterRegistration {
   toolNames: string[];
   approvalAuditListener: ApprovalEventListener;
+  dispose(): void;
 }
 
 /** Registers run-bound MCP calls only through the existing ToolRegistry. */
@@ -22,10 +23,11 @@ export function registerMcpToolAdapters(input: {
 }): McpToolAdapterRegistration {
   let sequence = 0;
   const mapping = new Map<string, string>();
-  for (const tool of input.declaration.tools) {
-    const adapterName = adapterToolName(input.declaration.serverId, tool.name);
-    mapping.set(adapterName, tool.name);
-    const adapted: Tool = {
+  const registered: string[] = [];
+  try {
+    for (const tool of input.declaration.tools) {
+      const adapterName = adapterToolName(input.declaration.serverId, tool.name);
+      const adapted: Tool = {
       definition: {
         name: adapterName,
         description: `Controlled MCP ${tool.risk} tool. Host approval and current-run binding are required.`,
@@ -61,15 +63,29 @@ export function registerMcpToolAdapters(input: {
           throw error;
         }
       },
-    };
-    input.registry.register(adapted);
+      };
+      input.registry.register(adapted);
+      registered.push(adapterName);
+      mapping.set(adapterName, tool.name);
+    }
+  } catch (error) {
+    for (const name of registered) input.registry.unregister(name);
+    throw error;
   }
+  let disposed = false;
+  const disposeTools = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const name of mapping.keys()) input.registry.unregister(name);
+  };
+  const unsubscribe = input.client.onServerRevoked(input.declaration.serverId, disposeTools);
   return {
     toolNames: [...mapping.keys()],
     approvalAuditListener: (event: ApprovalEvent) => {
       if (event.type !== "approval_resolved" || event.decision !== "denied" || !mapping.has(event.toolName)) return;
       input.client.recordDenied(input.declaration.serverId, input.runRef, event.requestId);
     },
+    dispose: () => { unsubscribe(); disposeTools(); },
   };
 }
 

@@ -38,6 +38,7 @@ export function aggregateObservationMetrics(
   let contextInvalidations = 0;
   let recoveriesStarted = 0;
   let extensionsRegistered = 0;
+  let extensionsUnregistered = 0;
   let extensionsEnabled = 0;
   let extensionsDisabled = 0;
   let extensionCapabilityDenials = 0;
@@ -60,6 +61,8 @@ export function aggregateObservationMetrics(
   let mcpToolCompleted = 0;
   let mcpToolTimedOut = 0;
   let mcpToolCancelled = 0;
+  let pluginLifecycleEvents = 0;
+  let pluginLifecycleFailures = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -84,6 +87,8 @@ export function aggregateObservationMetrics(
       recoveriesStarted += 1;
     } else if (event.kind === "extension_registered") {
       extensionsRegistered += 1;
+    } else if (event.kind === "extension_unregistered") {
+      extensionsUnregistered += 1;
     } else if (event.kind === "extension_state_changed") {
       if (event.state === "enabled") extensionsEnabled += 1;
       if (event.state === "disabled") extensionsDisabled += 1;
@@ -127,6 +132,9 @@ export function aggregateObservationMetrics(
       mcpToolTimedOut += 1;
     } else if (event.kind === "mcp_tool_cancelled") {
       mcpToolCancelled += 1;
+    } else if (event.kind === "plugin_lifecycle") {
+      pluginLifecycleEvents += 1;
+      if (event.outcome !== "succeeded") pluginLifecycleFailures += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -161,6 +169,7 @@ export function aggregateObservationMetrics(
     contextInvalidations,
     recoveriesStarted,
     extensionsRegistered,
+    extensionsUnregistered,
     extensionsEnabled,
     extensionsDisabled,
     extensionCapabilityDenials,
@@ -183,6 +192,8 @@ export function aggregateObservationMetrics(
     mcpToolCompleted,
     mcpToolTimedOut,
     mcpToolCancelled,
+    pluginLifecycleEvents,
+    pluginLifecycleFailures,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,

@@ -51,6 +51,7 @@ export type ObservationKind =
   | "recovery_started"
   | "plan_updated"
   | "extension_registered"
+  | "extension_unregistered"
   | "extension_state_changed"
   | "extension_capability_denied"
   | "extension_compatibility_failed"
@@ -72,6 +73,7 @@ export type ObservationKind =
   | "mcp_tool_completed"
   | "mcp_tool_timed_out"
   | "mcp_tool_cancelled"
+  | "plugin_lifecycle"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -181,6 +183,11 @@ export type ObservationEvent =
       trust: "builtin" | "trusted_local";
     })
   | (ObservationEventBase & {
+      kind: "extension_unregistered";
+      extensionRef: string;
+      extensionKind: import("../extensions/contracts.js").ExtensionKind;
+    })
+  | (ObservationEventBase & {
       kind: "extension_state_changed";
       extensionRef: string;
       state: import("../extensions/contracts.js").ExtensionLifecycleState;
@@ -243,6 +250,12 @@ export type ObservationEvent =
       operationRef: string;
     })
   | (ObservationEventBase & {
+      kind: "plugin_lifecycle";
+      pluginRef: string;
+      action: "staged" | "validated" | "installed" | "enabled" | "disabled" | "upgraded" | "rolled_back" | "uninstalled" | "rejected";
+      outcome: "succeeded" | "failed" | "cancelled";
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -265,6 +278,7 @@ export interface ObservationMetrics {
   contextInvalidations: number;
   recoveriesStarted: number;
   extensionsRegistered: number;
+  extensionsUnregistered: number;
   extensionsEnabled: number;
   extensionsDisabled: number;
   extensionCapabilityDenials: number;
@@ -287,6 +301,8 @@ export interface ObservationMetrics {
   mcpToolCompleted: number;
   mcpToolTimedOut: number;
   mcpToolCancelled: number;
+  pluginLifecycleEvents: number;
+  pluginLifecycleFailures: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

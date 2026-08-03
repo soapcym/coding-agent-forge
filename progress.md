@@ -1,5 +1,59 @@
 # Session Progress Log
 
+## Action 29 Declarative Local Plugin Bundle Lifecycle — 2026-08-03
+
+- Started from detached integrated Action 28 commit `185b22d` in isolated
+  worktree `df5e`. The worktree lacked `node_modules`; mandated `init.sh`
+  entered its install branch and was immediately interrupted to honor the
+  explicit no-install scope. The exact main checkout at the same commit had a
+  Node 20.19.5 dependency tree, which was cloned locally without dependency,
+  package, or network changes. Explicit baseline passed typecheck, 71 files /
+  689 tests, and FakeModel demo.
+- Added `src/plugins` with a strict closed Bundle Manifest v1: safe Plugin id /
+  semantic version, exact builtin/local/user-approved source/trust, SHA-256
+  provenance and canonical integrity, bounded filesystem/shell declarations,
+  dependency ranges, Core/platform/architecture compatibility, declared
+  config-schema refs, Skill documents, controlled MCP declarations, and
+  enum-only static UI metadata. Unknown fields, prototypes/accessors, sparse
+  arrays, unsafe references, duplicate identities, oversize/malformed content,
+  protected capabilities and undeclared contribution escalation fail closed.
+- Import accepts only an explicitly digest-bound Host memory value or one
+  explicit canonical local JSON descriptor beneath a supplied root. Local
+  reads reject symlink components/final links, use `O_NOFOLLOW`, before/after
+  identity and containment checks, fatal UTF-8 and a 256 KiB budget. There is
+  no scan, environment/secret/config read, marketplace, network, npm, download,
+  archive extraction, fallback, or package mutation.
+- `PluginLifecycleManager` owns stage/validate/install/enable/disable/upgrade/
+  rollback/uninstall plus dependency, compatibility, health and conflict
+  status. Install registers only an Action 26 declaration and grants no
+  capability. Enable still requires the existing exact current default-deny
+  policy/grant boundary. Upgrade/rollback are caught-error in-memory
+  transactions and restore with only the current caller context; they claim no
+  power-loss persistence and never store/replay old grants or sessions.
+- The contribution bridge admits only decoded declarations to Action 27 Skill
+  and Action 28 MCP registries. Disable/uninstall invalidates Skill selections,
+  closes MCP connections, undeclares servers, and revokes registered MCP Tool
+  adapters through a new registry revocation listener. It never executes a
+  Plugin/Skill script, imports code, creates a process/transport, connects a
+  server, or bypasses ToolRegistry/Approval/Verification authority.
+- Added safe TUI/GUI Plugin projection and de-identified lifecycle metrics.
+  Renderer data contains opaque refs, versions, fixed enums/counts and safe UI
+  placement only; no Plugin/Skill/MCP identity or content, path, config,
+  provenance, raw I/O, secret, grant, approval, session binding, Node handle,
+  mutation method, or execution authority crosses the boundary.
+- Verification on Node 20.19.5: focused A26-A29 4 files / 49 tests; broader
+  AgentLoop/Verification/Observability/TUI/GUI/Electron 11 / 96; full
+  `./init.sh` typecheck plus 72 files / 704 deterministic tests and FakeModel
+  demo; Electron foundation 71 trusted / 39 renderer files; Harness 100/100;
+  repeated fixed Bench protocol-matched `review_pass` with completion,
+  verification, safety and tool-failure deltas all zero. JSON, capability and
+  diff hygiene are the final commit/integration boundary.
+- Remaining boundary: remote registry/marketplace, search/download, archive
+  extraction, dynamic third-party code/import, scripts, Hooks, Sub-Agents,
+  real stdio launch, HTTP/SSE/network, real model/provider, secrets, package
+  change, push and publication are unsupported or unperformed. Actions 30 and
+  31 remain unimplemented.
+
 ## Action 28 Controlled MCP Client and Tool Adapter — 2026-08-03
 
 - Started from detached integrated Action 27 commit `2b1a020` in isolated

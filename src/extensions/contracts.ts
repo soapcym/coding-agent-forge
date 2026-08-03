@@ -13,6 +13,7 @@ export type ExtensionKind = "skill" | "mcp" | "plugin" | "hook" | "subagent";
 export type ExtensionContributionKind =
   | "skill"
   | "mcp_server"
+  | "ui_metadata"
   | "plugin"
   | "hook"
   | "subagent";
@@ -177,7 +178,7 @@ export function isSemanticVersion(value: unknown): value is string {
 }
 
 const EXTENSION_KINDS = ["skill", "mcp", "plugin", "hook", "subagent"] as const;
-const CONTRIBUTION_KINDS = ["skill", "mcp_server", "plugin", "hook", "subagent"] as const;
+const CONTRIBUTION_KINDS = ["skill", "mcp_server", "ui_metadata", "plugin", "hook", "subagent"] as const;
 const CAPABILITIES = [
   "filesystem_read", "filesystem_write", "shell", "network", "secret_read",
   "renderer_node", "approval_decision", "state_transition",

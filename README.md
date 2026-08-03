@@ -59,6 +59,18 @@ command/path/env/config surface in Core; HTTP/SSE/network, server discovery,
 download, and installation are unsupported. Renderer consumers see only safe
 status/count/failure projections. See [`src/mcp/README.md`](src/mcp/README.md).
 
+Action 29 adds a declarative local Plugin bundle lifecycle over Actions 26-28.
+The Host supplies one digest-bound in-memory descriptor or one explicit
+root-confined local JSON descriptor; there is no scanning, marketplace,
+download, archive extraction, npm, or network. Closed manifests declare
+builtin/local/user-approved provenance, compatibility, dependencies, config
+schema references, Skills, controlled MCP servers, and enum-only UI metadata.
+Install grants no capability. Enable/disable/upgrade/rollback/uninstall remain
+Core/Host-owned and revoke Skill selections, MCP connections/declarations, and
+registered MCP Tool adapters. No Plugin code or script executes. See
+[`src/plugins/README.md`](src/plugins/README.md). Hook execution and Sub-Agents
+remain unsupported Actions 30 and 31.
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any
@@ -431,6 +443,7 @@ src/
 ├── extensions/     # Declarative manifest, registry, policy, bootstrap, projection
 ├── models/         # FakeModel plus MiniMax Anthropic and DeepSeek Responses adapters
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
+├── plugins/        # Declarative local bundle validation, lifecycle, bridge, projection
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
 ├── skills/         # Declarative Skill decode, discovery, routing, projection
@@ -879,7 +892,8 @@ Action 24 adds Core-owned plan orchestration; Action 25 adds de-identified
 observability and the fixed non-executable Harness Bench. Action 26 adds only a
 declarative extension manifest/registry/policy/bootstrap seam. Action 27 adds
 the instruction-only Skill runtime. Action 28 adds the controlled MCP client
-and Tool adapter. Actions 29-31 remain required for Plugin, Hook, or Sub-Agent
+and Tool adapter. Action 29 adds declarative local Plugin bundle lifecycle and
+contribution revocation. Actions 30-31 remain required for Hook or Sub-Agent
 runtime behavior.
 
 ## Local FakeModel GUI Host

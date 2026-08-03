@@ -41,6 +41,10 @@ export class ControlledMcpClient {
     private readonly transportFactory: McpTransportFactory,
   ) {}
 
+  onServerRevoked(serverId: string, listener: () => void): () => void {
+    return this.servers.onRevoked(serverId, listener);
+  }
+
   async connect(serverId: string, context: {
     sessionRef: string;
     runRef: string;
@@ -105,6 +109,7 @@ export class ControlledMcpClient {
     if (!input.auditAlreadyStarted) this.servers.beginCall(input.serverId, operationRef);
     try {
       const response = await this.request(connection.transport, connection.declaration, connection.sequence++, "tools/call", payload, input.signal);
+      if (this.connections.get(input.serverId) !== connection) throw new McpClientError("policy");
       const result = decodeToolCallResult(response, tool);
       if (result.isError) throw new McpClientError("server");
       const output = JSON.stringify(result.structuredContent);
@@ -133,8 +138,8 @@ export class ControlledMcpClient {
   async close(serverId: string): Promise<void> {
     const connection = this.connections.get(serverId);
     this.connections.delete(serverId);
-    if (connection) await connection.transport.close();
-    this.servers.transition(serverId, "closed");
+    try { if (connection) await connection.transport.close(); }
+    finally { if (this.servers.has(serverId)) this.servers.transition(serverId, "closed"); }
   }
 
   async closeAll(): Promise<void> {

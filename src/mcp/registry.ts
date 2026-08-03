@@ -34,6 +34,7 @@ interface McpServerEntry {
 
 export class McpServerRegistry {
   private readonly entries = new Map<string, McpServerEntry>();
+  private readonly revocationListeners = new Map<string, Set<() => void>>();
 
   constructor(
     private readonly extensions: ExtensionRegistry,
@@ -75,6 +76,36 @@ export class McpServerRegistry {
   required(serverId: string): McpServerDeclarationV1 {
     const entry = this.entries.get(serverId);
     if (!entry) throw new Error("MCP_SERVER_NOT_FOUND");
+    return structuredClone(entry.declaration);
+  }
+
+  has(serverId: string): boolean { return this.entries.has(serverId); }
+
+  onRevoked(serverId: string, listener: () => void): () => void {
+    if (!this.entries.has(serverId)) throw new Error("MCP_SERVER_NOT_FOUND");
+    const listeners = this.revocationListeners.get(serverId) ?? new Set<() => void>();
+    listeners.add(listener);
+    this.revocationListeners.set(serverId, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) this.revocationListeners.delete(serverId);
+    };
+  }
+
+  undeclare(serverId: string): McpServerDeclarationV1 {
+    const entry = this.entry(serverId);
+    for (const listener of [...(this.revocationListeners.get(serverId) ?? [])]) {
+      try { listener(); } catch { /* Revocation continues even if a consumer fails. */ }
+    }
+    this.revocationListeners.delete(serverId);
+    let cleanupError: unknown;
+    try {
+      this.extensions.disable(entry.declaration.extension.id, entry.declaration.extension.version);
+      this.extensions.unregister(entry.declaration.extension.id, entry.declaration.extension.version);
+    } catch (error) { cleanupError = error; }
+    this.entries.delete(serverId);
+    this.emit({ kind: "server_closed", serverRef: serverReference(serverId) });
+    if (cleanupError) throw cleanupError;
     return structuredClone(entry.declaration);
   }
 

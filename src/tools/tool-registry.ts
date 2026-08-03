@@ -50,6 +50,10 @@ export class ToolRegistry {
     this.tools.set(name, tool);
   }
 
+  unregister(name: string): boolean {
+    return this.tools.delete(name);
+  }
+
   definitions(): ToolDefinition[] {
     return [...this.tools.values()].map((tool) =>
       structuredClone(tool.definition),

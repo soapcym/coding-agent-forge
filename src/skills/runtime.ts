@@ -57,6 +57,7 @@ export interface PreparedSkillContext {
  */
 export class SkillCatalog {
   private readonly active = new Map<string, SkillManifestV1>();
+  private readonly contributed = new Map<string, SkillManifestV1[]>();
 
   constructor(
     private readonly registry: ExtensionRegistry,
@@ -102,6 +103,56 @@ export class SkillCatalog {
 
   list(): SkillManifestV1[] {
     return [...this.active.values()].map((skill) => structuredClone(skill)).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async contribute(
+    ownerRef: string,
+    documents: readonly string[],
+    expectedSource: SkillSource,
+  ): Promise<SkillManifestV1[]> {
+    if (!/^[a-f0-9]{64}$/u.test(ownerRef) || this.contributed.has(ownerRef)) {
+      throw new Error("Skill contribution owner was rejected.");
+    }
+    const decoded = this.decodeBatch(documents, expectedSource);
+    if (decoded.some((skill) => this.active.has(skill.id))) {
+      for (const skill of decoded) this.emit({ kind: "rejected", skillRef: skillReference(skill), reason: "duplicate" });
+      throw new Error("Plugin Skill conflicts with an active Skill.");
+    }
+    this.preflight([...this.list(), ...decoded]);
+    const registered: SkillManifestV1[] = [];
+    try {
+      for (const skill of decoded) {
+        this.registry.register(skillExtensionManifest(skill));
+        registered.push(skill);
+        await this.registry.enable(skill.id, skill.version, {
+          sessionRef: "plugin-contribution",
+          runRef: ownerRef,
+          freshOnly: false,
+        });
+        this.emit({ kind: "discovered", skillRef: skillReference(skill), source: skill.source });
+      }
+    } catch (error) {
+      for (const skill of [...registered].reverse()) {
+        try { this.registry.disable(skill.id, skill.version); } catch { /* continue rollback */ }
+        try { this.registry.unregister(skill.id, skill.version); } catch { /* continue rollback */ }
+      }
+      throw error;
+    }
+    for (const skill of decoded) this.active.set(skill.id, structuredClone(skill));
+    this.contributed.set(ownerRef, decoded.map((skill) => structuredClone(skill)));
+    return decoded.map((skill) => structuredClone(skill));
+  }
+
+  revoke(ownerRef: string): SkillManifestV1[] {
+    const skills = this.contributed.get(ownerRef) ?? [];
+    for (const skill of [...skills].reverse()) {
+      this.active.delete(skill.id);
+      try { this.registry.disable(skill.id, skill.version); } catch { /* already inactive */ }
+      try { this.registry.unregister(skill.id, skill.version); } catch { /* already revoked */ }
+      this.emit({ kind: "invalidated", skillRef: skillReference(skill) });
+    }
+    this.contributed.delete(ownerRef);
+    return skills.map((skill) => structuredClone(skill));
   }
 
   private decodeBatch(documents: readonly string[], expected: SkillSource): SkillManifestV1[] {

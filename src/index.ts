@@ -171,6 +171,34 @@ export type { McpToolAdapterRegistration } from "./mcp/tool-adapter.js";
 export { decodeMcpProjection, formatTuiMcpProjection, projectGuiMcpProjection } from "./mcp/projection.js";
 export { McpObservationAdapter } from "./mcp/observability.js";
 export {
+  PLUGIN_BUNDLE_SCHEMA_VERSION,
+  PLUGIN_LIMITS,
+  PLUGIN_PROJECTION_SCHEMA_VERSION,
+  PluginBundleDecodeError,
+  computePluginBundleIntegrity,
+  decodePluginBundle,
+  expectedSkillSource,
+  pluginExtensionManifest,
+  pluginReference,
+} from "./plugins/contracts.js";
+export type * from "./plugins/contracts.js";
+export {
+  PluginBundleCandidate,
+  localPluginBundleCandidate,
+  memoryPluginBundleCandidate,
+  memoryPluginTransportDigest,
+} from "./plugins/loader.js";
+export { PluginContributionBridge } from "./plugins/bridge.js";
+export { PluginLifecycleManager, PluginManagerError } from "./plugins/manager.js";
+export type { PluginAuditEvent, PluginAuditListener, PluginEnableContext } from "./plugins/manager.js";
+export {
+  decodePluginProjection,
+  formatTuiPluginProjection,
+  projectGuiPluginProjection,
+} from "./plugins/projection.js";
+export type * from "./plugins/projection.js";
+export { PluginObservationAdapter } from "./plugins/observability.js";
+export {
   formatObservationEvent,
   projectGuiObservationEvent,
 } from "./observability/renderers.js";

@@ -27,6 +27,7 @@ export type ExtensionRegistryErrorCode =
   | "EXTENSION_UNHEALTHY"
   | "DEPENDENCY_UNRESOLVED"
   | "CAPABILITY_DENIED"
+  | "EXTENSION_ENABLED"
   | "BOOTSTRAP_PHASE_INVALID";
 
 export class ExtensionRegistryError extends Error {
@@ -38,6 +39,7 @@ export class ExtensionRegistryError extends Error {
 
 export type ExtensionAuditEvent =
   | { kind: "registered"; extensionRef: string; extensionKind: ExtensionManifestV1["kind"]; trust: "builtin" | "trusted_local" }
+  | { kind: "unregistered"; extensionRef: string; extensionKind: ExtensionManifestV1["kind"] }
   | { kind: "state_changed"; extensionRef: string; state: ExtensionLifecycleState }
   | { kind: "capability_denied"; extensionRef: string; capability: ExtensionCapability }
   | { kind: "compatibility_failed"; extensionRef: string }
@@ -123,6 +125,25 @@ export class ExtensionRegistry {
   resolve(id: string, version: string): ExtensionRegistryEntry | undefined {
     const entry = this.entries.get(registryKey(id, version));
     return entry ? cloneEntry(entry) : undefined;
+  }
+
+  unregister(id: string, version: string): ExtensionRegistryEntry {
+    const entry = this.required(id, version);
+    if (entry.state === "enabled") throw new ExtensionRegistryError("EXTENSION_ENABLED");
+    const blocked = [...this.entries.values()].some((candidate) =>
+      candidate.state === "enabled" && candidate.manifest.dependencies.some((dependency) =>
+        !dependency.optional && dependency.id === id && dependency.version === version,
+      ),
+    );
+    if (blocked) throw new ExtensionRegistryError("DEPENDENCY_UNRESOLVED");
+    this.entries.delete(registryKey(id, version));
+    this.refreshDependencies();
+    this.emit({
+      kind: "unregistered",
+      extensionRef: extensionReference(entry.manifest),
+      extensionKind: entry.manifest.kind,
+    });
+    return cloneEntry(entry);
   }
 
   async enable(id: string, version: string, context: {
