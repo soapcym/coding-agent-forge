@@ -716,6 +716,7 @@ export function decodeGuiEvent(raw) {
                 "estimatedBytes",
             ] },
         project_context_ready: { required: ["context"] },
+        skill_context_ready: { required: ["skills"] },
         model_requested: {
             required: ["step", "messageCount", "toolCount"],
         },
@@ -825,6 +826,8 @@ export function decodeGuiEvent(raw) {
             !isPlanProjection(raw.plan)) ||
         (raw.type === "project_context_ready" &&
             !isProjectContextProjection(raw.context)) ||
+        (raw.type === "skill_context_ready" &&
+            !isSkillProjection(raw.skills)) ||
         (raw.type === "recovery_available" &&
             (raw.stopReason !== "cancelled" ||
                 raw.requiresConfirmation !== true ||
@@ -835,6 +838,37 @@ export function decodeGuiEvent(raw) {
         throw new Error("Invalid GUI event semantics.");
     }
     return raw;
+}
+function isSkillProjection(value) {
+    if (!isRecord(value) || !hasExactKeys(value, [
+        "schemaVersion", "runRef", "freshness", "selectedCount", "rejectedCount",
+        "trimmedCount", "instructionBytes", "maxInstructionBytes", "selections",
+    ]))
+        return false;
+    if (value.schemaVersion !== 1 || value.freshness !== "fresh" ||
+        !isIdentifier(value.runRef) || !isNonNegativeInteger(value.selectedCount) ||
+        !isNonNegativeInteger(value.rejectedCount) || !isNonNegativeInteger(value.trimmedCount) ||
+        !isNonNegativeInteger(value.instructionBytes) || !isNonNegativeInteger(value.maxInstructionBytes) ||
+        !Array.isArray(value.selections) || value.selections.length !== value.selectedCount || value.selections.length > 8)
+        return false;
+    return value.selections.every((selection) => {
+        if (!isRecord(selection) || !hasExactKeys(selection, [
+            "skillRef", "version", "source", "trust", "trigger", "referenceCount",
+            "templateCount", "scriptDeclarationCount",
+        ]))
+            return false;
+        const source = selection.source;
+        const trust = selection.trust;
+        return typeof selection.skillRef === "string" && /^[a-f0-9]{64}$/u.test(selection.skillRef) &&
+            typeof selection.version === "string" && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(selection.version) &&
+            ((source === "builtin" && trust === "builtin") ||
+                (source === "user_approved" && trust === "explicit_user") ||
+                (source === "project_scoped" && trust === "project")) &&
+            ["goal", "project", "goal_and_project"].includes(selection.trigger) &&
+            isNonNegativeInteger(selection.referenceCount) &&
+            isNonNegativeInteger(selection.templateCount) &&
+            isNonNegativeInteger(selection.scriptDeclarationCount);
+    });
 }
 function isPlanProjection(value) {
     if (!isRecord(value) ||

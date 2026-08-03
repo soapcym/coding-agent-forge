@@ -31,6 +31,11 @@ import type {
   ProjectContextProvider,
 } from "../context/project-context.js";
 import type { ProjectContextProjection } from "../context/project-context-projection.js";
+import type {
+  SkillContextProvider,
+  SkillRoutingContext,
+} from "../skills/runtime.js";
+import type { SkillProjection } from "../skills/projection.js";
 import type { VerificationAuthority } from "../verification/authority.js";
 import {
   projectVerificationPlan,
@@ -62,6 +67,10 @@ export interface AgentLoopOptions {
   projectContext?: ProjectContextProvider;
   /** Core-owned plan state machine; renderer and model receive projections only. */
   planCoordinator?: PlanAuthority;
+  /** Host/Core-owned declarative Skill selector; it cannot register or execute tools. */
+  skillRuntime?: SkillContextProvider;
+  /** Safe project classification supplied by the trusted Host, never renderer state. */
+  skillProjectContext?: SkillRoutingContext;
 }
 
 export interface AgentRunOptions {
@@ -98,6 +107,10 @@ export type AgentLoopObservation =
   | {
       type: "project_context_ready";
       context: ProjectContextProjection;
+    }
+  | {
+      type: "skill_context_ready";
+      skills: SkillProjection;
     }
   | {
       type: "model_requested";
@@ -175,6 +188,8 @@ export class AgentLoop {
   private readonly verificationCoordinator: VerificationAuthority | undefined;
   private readonly projectContext: ProjectContextProvider | undefined;
   private readonly planCoordinator: PlanAuthority | undefined;
+  private readonly skillRuntime: SkillContextProvider | undefined;
+  private readonly skillProjectContext: SkillRoutingContext | undefined;
 
   constructor(
     private readonly model: ModelAdapter,
@@ -195,6 +210,10 @@ export class AgentLoop {
     this.verificationCoordinator = options.verificationCoordinator;
     this.projectContext = options.projectContext;
     this.planCoordinator = options.planCoordinator;
+    this.skillRuntime = options.skillRuntime;
+    this.skillProjectContext = options.skillProjectContext
+      ? structuredClone(options.skillProjectContext)
+      : undefined;
 
     if (!Number.isInteger(this.maxSteps) || this.maxSteps < 1) {
       throw new Error("maxSteps must be a positive integer.");
@@ -217,9 +236,18 @@ export class AgentLoop {
           ...(options.signal ? { signal: options.signal } : {}),
         })
       : undefined;
+    const preparedSkillContext = this.skillRuntime?.prepare({
+      task,
+      runRef: runId,
+      recovery: options.verificationMode === "fresh_only_recovery",
+      ...(this.skillProjectContext
+        ? { projectContext: structuredClone(this.skillProjectContext) }
+        : {}),
+    });
     const messages: Message[] = [
       { role: "system", content: this.systemPrompt },
       ...structuredClone(preparedProjectContext?.messages ?? []),
+      ...structuredClone(preparedSkillContext?.messages ?? []),
       ...structuredClone(options.contextMessages ?? []),
       { role: "user", content: task },
     ];
@@ -347,6 +375,12 @@ export class AgentLoop {
       observe(options.observer, {
         type: "project_context_ready",
         context: preparedProjectContext.projection,
+      });
+    }
+    if (preparedSkillContext) {
+      observe(options.observer, {
+        type: "skill_context_ready",
+        skills: preparedSkillContext.projection,
       });
     }
 

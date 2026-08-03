@@ -8,6 +8,7 @@ import type {
 } from "../verification/contracts.js";
 import type { ProjectContextProjection } from "../context/project-context-projection.js";
 import type { PlanProjection } from "../planning/contracts.js";
+import type { SkillProjection } from "../skills/projection.js";
 
 interface AgentEventBase {
   sessionId: string;
@@ -49,6 +50,10 @@ export type AgentEvent =
   | (AgentEventBase & {
       type: "project_context_ready";
       context: ProjectContextProjection;
+    })
+  | (AgentEventBase & {
+      type: "skill_context_ready";
+      skills: SkillProjection;
     })
   | (AgentEventBase & {
       type: "model_requested";

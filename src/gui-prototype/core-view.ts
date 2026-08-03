@@ -985,6 +985,14 @@ function chatCardsFor(events: GuiEventEnvelope[]): UiNode[] {
           ),
         );
         break;
+      case "skill_context_ready":
+        cards.push(
+          systemCard(
+            event,
+            `Skill 上下文已重路由：选中 ${event.skills.selectedCount}，预算裁剪 ${event.skills.trimmedCount}；仅展示安全摘要。`,
+          ),
+        );
+        break;
       case "recovery_available":
         cards.push(recoveryCard(event));
         break;
@@ -1308,6 +1316,8 @@ function timelineLabel(event: GuiEventEnvelope): string {
       return `context_boundary · ${event.reason}`;
     case "project_context_ready":
       return `project_context · ${event.context.repoMap.status} · ${event.context.workingSet.confirmedFacts} facts`;
+    case "skill_context_ready":
+      return `skill_context · ${event.skills.selectedCount} selected · fresh`;
     case "recovery_available":
       return "recovery_available · confirmation required";
     case "verification_planned":

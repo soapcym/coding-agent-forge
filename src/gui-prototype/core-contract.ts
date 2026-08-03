@@ -13,6 +13,7 @@ import type {
 } from "../verification/contracts.js";
 import type { ProjectContextProjection } from "../context/project-context-projection.js";
 import type { PlanProjection } from "../planning/contracts.js";
+import type { SkillProjection } from "../skills/projection.js";
 
 export const GUI_CORE_SCHEMA_VERSION = 1 as const;
 
@@ -310,6 +311,10 @@ export type GuiEventEnvelope =
   | (GuiEventBase & {
       type: "project_context_ready";
       context: ProjectContextProjection;
+    })
+  | (GuiEventBase & {
+      type: "skill_context_ready";
+      skills: SkillProjection;
     })
   | (GuiEventBase & {
       type: "model_requested";
@@ -1315,6 +1320,7 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       "estimatedBytes",
     ] },
     project_context_ready: { required: ["context"] },
+    skill_context_ready: { required: ["skills"] },
     model_requested: {
       required: ["step", "messageCount", "toolCount"],
     },
@@ -1427,6 +1433,8 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       !isPlanProjection(raw.plan)) ||
     (raw.type === "project_context_ready" &&
       !isProjectContextProjection(raw.context)) ||
+    (raw.type === "skill_context_ready" &&
+      !isSkillProjection(raw.skills)) ||
     (raw.type === "recovery_available" &&
       (raw.stopReason !== "cancelled" ||
         raw.requiresConfirmation !== true ||
@@ -1438,6 +1446,37 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     throw new Error("Invalid GUI event semantics.");
   }
   return raw as unknown as GuiEventEnvelope;
+}
+
+function isSkillProjection(value: unknown): value is SkillProjection {
+  if (!isRecord(value) || !hasExactKeys(value, [
+    "schemaVersion", "runRef", "freshness", "selectedCount", "rejectedCount",
+    "trimmedCount", "instructionBytes", "maxInstructionBytes", "selections",
+  ])) return false;
+  if (
+    value.schemaVersion !== 1 || value.freshness !== "fresh" ||
+    !isIdentifier(value.runRef) || !isNonNegativeInteger(value.selectedCount) ||
+    !isNonNegativeInteger(value.rejectedCount) || !isNonNegativeInteger(value.trimmedCount) ||
+    !isNonNegativeInteger(value.instructionBytes) || !isNonNegativeInteger(value.maxInstructionBytes) ||
+    !Array.isArray(value.selections) || value.selections.length !== value.selectedCount || value.selections.length > 8
+  ) return false;
+  return value.selections.every((selection) => {
+    if (!isRecord(selection) || !hasExactKeys(selection, [
+      "skillRef", "version", "source", "trust", "trigger", "referenceCount",
+      "templateCount", "scriptDeclarationCount",
+    ])) return false;
+    const source = selection.source;
+    const trust = selection.trust;
+    return typeof selection.skillRef === "string" && /^[a-f0-9]{64}$/u.test(selection.skillRef) &&
+      typeof selection.version === "string" && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u.test(selection.version) &&
+      ((source === "builtin" && trust === "builtin") ||
+       (source === "user_approved" && trust === "explicit_user") ||
+       (source === "project_scoped" && trust === "project")) &&
+      ["goal", "project", "goal_and_project"].includes(selection.trigger as string) &&
+      isNonNegativeInteger(selection.referenceCount) &&
+      isNonNegativeInteger(selection.templateCount) &&
+      isNonNegativeInteger(selection.scriptDeclarationCount);
+  });
 }
 
 function isPlanProjection(value: unknown): value is PlanProjection {

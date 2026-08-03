@@ -1,5 +1,37 @@
 # Session Handoff
 
+## Action 27 Declarative Skill Runtime Handoff — 2026-08-03
+
+- Authority source is `src/skills/contracts.ts`, `projection.ts`, `runtime.ts`
+  and `observability.ts`, layered on the sole Action 26 registry boundary.
+  Discovery takes explicit document values only; never add filesystem/home
+  scanning, remote retrieval, dynamic import, environment/config/secret reads,
+  or evaluator-owned admission to this Action.
+- Preserve the closed `SKILL.md` subset, source/trust pairing, project > user >
+  builtin precedence, same-source duplicate rejection, cross-source compatible
+  major rule, and Action 26 zero-capability/config/dependency registration.
+  Resource paths are declarations; the runtime reads no referenced content and
+  never executes or registers a declared script.
+- Routing is current-run-only: goal/project trigger matching, per-Skill and
+  aggregate whole-instruction budgets, source/version/hash/freshness, automatic
+  invalidation, and fresh-only recovery rerouting. A selection has no approval,
+  tool, script, verification or recovery authority. Existing ToolRegistry,
+  Approval Core and VerificationAuthority remain authoritative.
+- Renderer consumers receive only `SkillProjection`: opaque SHA-256 refs,
+  semantic version, fixed source/trust/trigger enums, counts, and budgets. They
+  receive no instruction, path, resource content, task, secret, raw tool I/O,
+  provider state, grant, registry mutation, or Node/Electron capability. The
+  shared AgentLoop/AgentSession event is strictly decoded by TUI/GUI.
+- Verified on Node 20.19.5: focused 4 files / 31 tests; broader Thread/GUI/
+  Electron 8 files / 69 tests; final `./init.sh` typecheck plus 70 files / 676
+  tests and FakeModel demo; Electron foundation 70 trusted / 39 renderer files;
+  Harness 100/100; repeated fixed Bench protocol-matched `review_pass` with all
+  tracked deltas zero. Review `tests/action-27-skills.test.ts` for the boundary.
+- Action 28 MCP, Action 29 Plugin installation/import, Action 30 Hook execution,
+  and Action 31 Sub-Agent remain unimplemented. No live model/provider, network,
+  secret/env read, remote download, arbitrary execution, push or publication
+  is authorized by this handoff.
+
 ## Action 26 Extension Manifest and Registry Foundation Handoff — 2026-08-03
 
 - Review the uncommitted delta in isolated worktree

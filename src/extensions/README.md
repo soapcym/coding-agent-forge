@@ -26,9 +26,13 @@ mutation method. Extension lifecycle audit is adapted into the existing
 free-text-free `ObservationEvent` and aggregate metrics; observer failures are
 non-authoritative.
 
-Not implemented in Action 26: Skill runtime, MCP client/server execution,
+Action 27 now supplies the separate declarative Skill runtime in `src/skills`.
+It enters only through this registry, requests no extension capability, and
+does not load or execute contribution code.
+
+Not implemented after Action 27: MCP client/server execution,
 Plugin download/install/import, arbitrary Hook execution, Sub-Agent spawning,
 remote registry, live provider evaluation, network access, or evaluator-owned
-admission. Those require Actions 27-31 and must enter through this policy and
+admission. Those require Actions 28-31 and must enter through this policy and
 projection boundary without weakening ToolRegistry, Approval Core,
 VerificationAuthority, plan state, cancellation, or fresh-only recovery.

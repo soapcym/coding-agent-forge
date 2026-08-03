@@ -575,6 +575,7 @@ export class AgentSession {
   ): void {
     switch (observation.type) {
       case "project_context_ready":
+      case "skill_context_ready":
         this.emit(runId, observation);
         return;
       case "assistant_text": {

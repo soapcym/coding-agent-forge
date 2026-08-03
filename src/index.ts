@@ -121,6 +121,35 @@ export { ObservationProjector } from "./observability/projection.js";
 export type { PlanUpdatedObservationInput } from "./observability/projection.js";
 export { aggregateObservationMetrics } from "./observability/metrics.js";
 export {
+  SKILL_LIMITS,
+  SKILL_MANIFEST_SCHEMA_VERSION,
+  SkillManifestDecodeError,
+  decodeSkillDocument,
+  skillDocumentReference,
+  skillExtensionManifest,
+  skillReference,
+} from "./skills/contracts.js";
+export type {
+  SkillManifestV1,
+} from "./skills/contracts.js";
+export { SKILL_PROJECTION_SCHEMA_VERSION } from "./skills/projection.js";
+export type { SkillProjection, SkillSource, SkillTrust } from "./skills/projection.js";
+export {
+  SkillCatalog,
+  SkillRuntime,
+  formatTuiSkillProjection,
+  projectGuiSkillProjection,
+} from "./skills/runtime.js";
+export type {
+  ExplicitSkillSources,
+  PreparedSkillContext,
+  SkillAuditEvent,
+  SkillAuditListener,
+  SkillContextProvider,
+  SkillRoutingContext,
+} from "./skills/runtime.js";
+export { SkillObservationAdapter } from "./skills/observability.js";
+export {
   formatObservationEvent,
   projectGuiObservationEvent,
 } from "./observability/renderers.js";

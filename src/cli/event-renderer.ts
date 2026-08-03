@@ -78,6 +78,12 @@ export function formatAgentEvent(
         `verification=${event.context.workingSet.verification}; ` +
         `budget_bytes=${event.context.budget.promptBytes}/${event.context.budget.maxPromptBytes}`
       );
+    case "skill_context_ready":
+      return (
+        `${prefix} skill context routed; selected=${event.skills.selectedCount}; ` +
+        `rejected=${event.skills.rejectedCount}; trimmed=${event.skills.trimmedCount}; ` +
+        `budget_bytes=${event.skills.instructionBytes}/${event.skills.maxInstructionBytes}; freshness=fresh`
+      );
     case "model_requested":
       return (
         `${prefix} model requested; step=${event.step}; ` +

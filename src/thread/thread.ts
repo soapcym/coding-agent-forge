@@ -29,6 +29,7 @@ const EVENT_TYPES = new Set<ThreadEventIndexEntry["type"]>([
   "recovery_available",
   "context_boundary",
   "project_context_ready",
+  "skill_context_ready",
   "model_requested",
   "model_responded",
   "assistant_text",
@@ -73,6 +74,7 @@ export interface ThreadEventIndexEntry {
     | "recovery_available"
     | "context_boundary"
     | "project_context_ready"
+    | "skill_context_ready"
     | "model_requested"
     | "model_responded"
     | "assistant_text"

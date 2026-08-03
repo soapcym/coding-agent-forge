@@ -43,6 +43,12 @@ export function aggregateObservationMetrics(
   let extensionCapabilityDenials = 0;
   let extensionCompatibilityFailures = 0;
   let extensionHealthFailures = 0;
+  let skillsDeclared = 0;
+  let skillsDiscovered = 0;
+  let skillsRouted = 0;
+  let skillBudgetTrims = 0;
+  let skillRejections = 0;
+  let skillInvalidations = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -76,6 +82,18 @@ export function aggregateObservationMetrics(
       extensionCompatibilityFailures += 1;
     } else if (event.kind === "extension_health_failed") {
       extensionHealthFailures += 1;
+    } else if (event.kind === "skill_declared") {
+      skillsDeclared += 1;
+    } else if (event.kind === "skill_discovered") {
+      skillsDiscovered += 1;
+    } else if (event.kind === "skill_routed") {
+      skillsRouted += 1;
+    } else if (event.kind === "skill_budget_trimmed") {
+      skillBudgetTrims += 1;
+    } else if (event.kind === "skill_rejected") {
+      skillRejections += 1;
+    } else if (event.kind === "skill_invalidated") {
+      skillInvalidations += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -115,6 +133,12 @@ export function aggregateObservationMetrics(
     extensionCapabilityDenials,
     extensionCompatibilityFailures,
     extensionHealthFailures,
+    skillsDeclared,
+    skillsDiscovered,
+    skillsRouted,
+    skillBudgetTrims,
+    skillRejections,
+    skillInvalidations,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,

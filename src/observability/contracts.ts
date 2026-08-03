@@ -55,6 +55,12 @@ export type ObservationKind =
   | "extension_capability_denied"
   | "extension_compatibility_failed"
   | "extension_health_failed"
+  | "skill_declared"
+  | "skill_discovered"
+  | "skill_routed"
+  | "skill_budget_trimmed"
+  | "skill_rejected"
+  | "skill_invalidated"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -178,6 +184,25 @@ export type ObservationEvent =
       extensionRef: string;
     })
   | (ObservationEventBase & {
+      kind: "skill_declared" | "skill_discovered";
+      skillRef: string;
+      source: import("../skills/projection.js").SkillSource;
+    })
+  | (ObservationEventBase & {
+      kind: "skill_routed";
+      skillRef: string;
+      trigger: "goal" | "project" | "goal_and_project";
+    })
+  | (ObservationEventBase & {
+      kind: "skill_budget_trimmed" | "skill_invalidated";
+      skillRef: string;
+    })
+  | (ObservationEventBase & {
+      kind: "skill_rejected";
+      skillRef: string;
+      reason: "invalid" | "duplicate" | "version_conflict" | "incompatible" | "irrelevant";
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -205,6 +230,12 @@ export interface ObservationMetrics {
   extensionCapabilityDenials: number;
   extensionCompatibilityFailures: number;
   extensionHealthFailures: number;
+  skillsDeclared: number;
+  skillsDiscovered: number;
+  skillsRouted: number;
+  skillBudgetTrims: number;
+  skillRejections: number;
+  skillInvalidations: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

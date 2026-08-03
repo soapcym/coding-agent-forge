@@ -1,5 +1,52 @@
 # Session Progress Log
 
+## Action 27 Declarative Skill Runtime — 2026-08-03
+
+- Started from clean isolated worktree `1540` at integrated Action 26 commit
+  `6db424c`. The worktree initially lacked `node_modules`; the first mandated
+  `init.sh` entered its existing install branch and was immediately interrupted
+  to honor the no-install scope. Exact locked Node 20.19.5 dependencies already
+  present in the main checkout were then cloned locally without package/network
+  changes. The first restricted baseline showed only the known loopback EPERM
+  and outside-worktree dependency-containment failures; the local exact copy
+  removed the latter and final gates passed.
+- Added `src/skills` with a strict closed `SKILL.md` frontmatter/body subset for
+  safe id/version, source/trust, goal/project triggers, exclusions, bounded
+  instructions, relative references/templates/script declarations, context
+  budget and Core API compatibility. Unknown fields/types, malformed arrays,
+  secret-shaped instructions, path escape, unsafe trust pairing, duplicate
+  declarations and cross-source major conflicts fail closed.
+- Discovery accepts only three Host-provided arrays: builtin, explicitly
+  user-approved and project-scoped. It never scans home/workspace, reads a
+  resource, downloads/imports code, or reads config/environment/secrets.
+  Precedence is project > user > builtin. Every declaration enters through the
+  Action 26 bootstrap/registry as kind `skill` with no capabilities, config or
+  dependencies; incompatible winners fail closed.
+- `SkillRuntime` matches current goal plus safe Host project classifications,
+  selects only relevant whole short instructions under per-Skill/aggregate
+  budgets, and retains source/version/hash/freshness. Every run invalidates and
+  reroutes; fresh-only recovery cannot restore an older selection, approval,
+  grant, tool call or script authority. References/templates/scripts remain
+  un-read declarations. Existing ToolRegistry/Approval/Verification remain the
+  only execution boundary.
+- AgentLoop consumes one minimal instruction-only system message. AgentSession,
+  TUI and GUI share one strict projection containing opaque refs, enums,
+  versions, counts and budgets only. Browser decoding rejects extra fields and
+  renderer receives no instruction/path/resource content/task/secret/grant or
+  mutation method. Persistent Thread indexes only the safe event type.
+- Declaration/discovery/routing/budget trim/rejection/invalidation events adapt
+  to Action 25 observations and aggregate metrics without free text. Focused
+  A27/A26/AgentLoop/Observability passed 4 files / 31 tests; wider Thread/GUI/
+  Electron gate passed 8 files / 69 tests. Final Node 20.19.5 `./init.sh` passed
+  typecheck, 70 files / 676 deterministic tests and FakeModel demo. Electron
+  foundation scanned 70 trusted / 39 renderer-boundary files; Harness audit was
+  100/100. Two fixed ten-scenario Bench reports were protocol-matched
+  `review_pass`, all tracked deltas zero, automatic action none.
+- Remaining boundary: Action 28 MCP, Action 29 Plugin installation/import,
+  Action 30 Hook execution, and Action 31 Sub-Agent remain unimplemented. No
+  real model/provider, external network, environment/secret read, remote
+  download, arbitrary execution, package change, push or publication occurred.
+
 ## Action 26 Extension Manifest and Registry Foundation — 2026-08-03
 
 - Started from clean isolated worktree `2328` at integrated Action 25 commit

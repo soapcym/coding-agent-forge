@@ -35,9 +35,19 @@ code. Capability requests are declarations only: the adapter defaults to deny,
 requires an exact current Host policy grant for an opt-in, and rejects all
 prior grants during fresh-only recovery. Renderer consumers receive only a
 path-free, free-text-free projection and de-identified observation events. See
-[`src/extensions/README.md`](src/extensions/README.md). Skill runtime, MCP
-execution, Plugin installation, Hook execution, and Sub-Agent spawning are not
-implemented; live and network behavior remain disabled.
+[`src/extensions/README.md`](src/extensions/README.md). Action 26 itself
+implements no runtime; live and network behavior remain disabled.
+
+Action 27 adds a declarative Skill runtime over that sole registry boundary.
+The Host passes explicit builtin, user-approved, and project-scoped `SKILL.md`
+values; the runtime never scans a home/workspace or downloads/imports code.
+Closed manifests, source precedence and compatibility checks fail closed.
+Goal/project triggers select only bounded short instructions for the current
+run, with source/version/hash/freshness and whole-instruction budget trimming.
+References, templates, and scripts remain validated declarations: Skill cannot
+register or call a tool, bypass approval/verification, or restore authority on
+recovery. Renderer projections and observations contain only opaque refs,
+enums, counts, and budgets. See [`src/skills/README.md`](src/skills/README.md).
 
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
@@ -413,6 +423,7 @@ src/
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── runtime/        # Direct, cancellable, bounded process execution
 ├── session/        # Multi-turn state, context boundaries, and safe events
+├── skills/         # Declarative Skill decode, discovery, routing, projection
 ├── thread/         # Long-lived Threads, safe history, store, and compression
 ├── tools/          # Registry, workspace tools, controlled editing, and command policy
 ├── verification/   # Core-owned plans, freshness, safe projections, and exact gates
@@ -856,8 +867,9 @@ task working set for normal/recovery runs, adds minimal contextual search and
 current-change metadata, and shares one path-free projection across TUI/GUI.
 Action 24 adds Core-owned plan orchestration; Action 25 adds de-identified
 observability and the fixed non-executable Harness Bench. Action 26 adds only a
-declarative extension manifest/registry/policy/bootstrap seam. Actions 27-31
-remain required for any Skill, MCP, Plugin, Hook, or Sub-Agent runtime.
+declarative extension manifest/registry/policy/bootstrap seam. Action 27 adds
+the instruction-only Skill runtime. Actions 28-31 remain required for MCP,
+Plugin, Hook, or Sub-Agent runtime behavior.
 
 ## Local FakeModel GUI Host
 
