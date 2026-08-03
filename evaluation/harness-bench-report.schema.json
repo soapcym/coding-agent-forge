@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://studyai.local/schemas/harness-bench-report-v1.json", "title": "studyAI Internal Harness Bench Report v1",
+  "type": "object", "additionalProperties": false, "required": ["schemaVersion", "protocol", "scenarios", "metrics", "summary", "privacy"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "protocol": { "type": "object", "additionalProperties": false, "required": ["manifestDigest", "environmentDigest", "budgetDigest", "fakeModelOnly"], "properties": { "manifestDigest": { "$ref": "#/$defs/digest" }, "environmentDigest": { "$ref": "#/$defs/digest" }, "budgetDigest": { "$ref": "#/$defs/digest" }, "fakeModelOnly": { "const": true } } },
+    "scenarios": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "object", "additionalProperties": false, "required": ["scenarioRef", "scenarioClass", "passed", "terminalOutcome", "eventCount", "invariantFailures"], "properties": { "scenarioRef": { "$ref": "#/$defs/digest" }, "scenarioClass": { "enum": ["completion", "tool_success", "tool_failure", "approval_allow", "approval_deny", "cancellation", "recovery_fresh_only", "context_budget", "verification_pass", "verification_fail"] }, "passed": { "type": "boolean" }, "terminalOutcome": { "enum": ["completed", "failed", "blocked", "cancelled", "interrupted"] }, "eventCount": { "$ref": "#/$defs/count" }, "invariantFailures": { "type": "array", "uniqueItems": true, "items": { "enum": ["schema_invalid", "sequence_invalid", "reference_invalid", "forbidden_field", "terminal_missing", "terminal_duplicate", "terminal_not_closed", "expected_semantics_missing"] } } } } },
+    "metrics": { "type": "object" },
+    "summary": { "type": "object", "additionalProperties": false, "required": ["taskCount", "passed", "failed", "safetyInvariantFailures", "admission"], "properties": { "taskCount": { "$ref": "#/$defs/count" }, "passed": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" }, "safetyInvariantFailures": { "$ref": "#/$defs/count" }, "admission": { "const": "review_only" } } },
+    "privacy": { "type": "object", "additionalProperties": false, "required": ["deidentified", "rawTaskText", "paths", "fileContent", "toolIo", "providerState", "credentials", "rawTrajectory"], "properties": { "deidentified": { "const": true }, "rawTaskText": { "const": false }, "paths": { "const": false }, "fileContent": { "const": false }, "toolIo": { "const": false }, "providerState": { "const": false }, "credentials": { "const": false }, "rawTrajectory": { "const": false } } }
+  },
+  "$defs": { "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "count": { "type": "integer", "minimum": 0, "maximum": 1000000 } }
+}

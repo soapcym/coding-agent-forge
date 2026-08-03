@@ -1,0 +1,183 @@
+export const OBSERVATION_SCHEMA_VERSION = 1 as const;
+export const OBSERVATION_METRICS_SCHEMA_VERSION = 1 as const;
+
+export type ObservationFailureCategory =
+  | "none"
+  | "approval"
+  | "budget"
+  | "cancelled"
+  | "context"
+  | "policy"
+  | "tool"
+  | "verification"
+  | "runtime";
+
+export type ObservationToolCategory =
+  | "read"
+  | "write"
+  | "execute"
+  | "verification"
+  | "control"
+  | "unknown";
+
+export type ObservationTaskState =
+  | "running"
+  | "waiting_approval"
+  | "verifying"
+  | "cancelling"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted"
+  | "blocked";
+
+export type ObservationKind =
+  | "task_started"
+  | "task_state_changed"
+  | "model_step_started"
+  | "model_step_finished"
+  | "tool_started"
+  | "tool_finished"
+  | "approval_requested"
+  | "approval_resolved"
+  | "verification_planned"
+  | "verification_finished"
+  | "context_compacted"
+  | "context_invalidated"
+  | "context_rebuilt"
+  | "budget_exhausted"
+  | "cancellation_requested"
+  | "recovery_available"
+  | "recovery_started"
+  | "plan_updated"
+  | "task_terminal";
+
+export interface ObservationEventBase {
+  schemaVersion: typeof OBSERVATION_SCHEMA_VERSION;
+  /** SHA-256 references support correlation without exposing source IDs. */
+  observationRef: string;
+  sessionRef: string;
+  runRef: string;
+  sourceSequence: number;
+  observationSequence: number;
+  timestamp: string;
+  kind: ObservationKind;
+}
+
+export type ObservationEvent =
+  | (ObservationEventBase & {
+      kind: "task_started";
+      recovery: boolean;
+    })
+  | (ObservationEventBase & {
+      kind: "task_state_changed";
+      state: ObservationTaskState;
+    })
+  | (ObservationEventBase & {
+      kind: "model_step_started" | "model_step_finished";
+      step: number;
+    })
+  | (ObservationEventBase & {
+      kind: "tool_started";
+      step: number;
+      operationRef: string;
+      category: ObservationToolCategory;
+    })
+  | (ObservationEventBase & {
+      kind: "tool_finished";
+      step: number;
+      operationRef: string;
+      category: ObservationToolCategory;
+      outcome: "succeeded" | "failed";
+      failureCategory: ObservationFailureCategory;
+    })
+  | (ObservationEventBase & {
+      kind: "approval_requested";
+      step: number;
+      operationRef: string;
+    })
+  | (ObservationEventBase & {
+      kind: "approval_resolved";
+      step: number;
+      operationRef: string;
+      decision: "approved" | "denied";
+    })
+  | (ObservationEventBase & {
+      kind: "verification_planned";
+      gateCount: number;
+      freshness: "fresh" | "unavailable";
+    })
+  | (ObservationEventBase & {
+      kind: "verification_finished";
+      outcome: "passed" | "failed" | "blocked" | "cancelled";
+      fresh: boolean;
+    })
+  | (ObservationEventBase & {
+      kind: "context_compacted";
+      pressure: "messages" | "bytes" | "messages_and_bytes";
+      droppedTurns: number;
+    })
+  | (ObservationEventBase & {
+      kind: "context_invalidated";
+      cause: "workspace_mutation" | "unknown_workspace_mutation";
+    })
+  | (ObservationEventBase & {
+      kind: "context_rebuilt";
+      reason: "task_start" | "recovery";
+      status: "ready" | "degraded";
+    })
+  | (ObservationEventBase & {
+      kind: "budget_exhausted";
+      budget: "steps" | "context";
+    })
+  | (ObservationEventBase & {
+      kind: "cancellation_requested";
+    })
+  | (ObservationEventBase & {
+      kind: "recovery_available";
+      sourceRunRef: string;
+      freshOnly: true;
+    })
+  | (ObservationEventBase & {
+      kind: "recovery_started";
+      sourceRunRef: string;
+      freshOnly: true;
+    })
+  | (ObservationEventBase & {
+      kind: "plan_updated";
+      status: "active" | "completed" | "blocked" | "cancelled";
+      stepCount: number;
+      completedCount: number;
+      blockedCount: number;
+      staleCount: number;
+      budgetExhausted: boolean;
+    })
+  | (ObservationEventBase & {
+      kind: "task_terminal";
+      outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
+      failureCategory: ObservationFailureCategory;
+      steps: number;
+    });
+
+export interface ObservationMetrics {
+  schemaVersion: typeof OBSERVATION_METRICS_SCHEMA_VERSION;
+  eventCount: number;
+  runCount: number;
+  terminalCount: number;
+  completedCount: number;
+  verifiedCount: number;
+  toolAttempts: number;
+  toolFailures: number;
+  approvalRequested: number;
+  approvalApproved: number;
+  approvalDenied: number;
+  cancellationRequested: number;
+  contextInvalidations: number;
+  recoveriesStarted: number;
+  safetyInvariantFailures: number;
+  failureDistribution: Record<ObservationFailureCategory, number>;
+  stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;
+  durationBuckets: Record<"under_10ms" | "under_100ms" | "under_1s" | "one_second_plus", number>;
+}
+
+export type ObservationListener = (event: ObservationEvent) => void;

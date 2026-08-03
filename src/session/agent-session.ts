@@ -22,6 +22,8 @@ import {
   type AgentTaskState,
   type AgentTaskStateReason,
 } from "./events.js";
+import type { ObservationListener } from "../observability/contracts.js";
+import { ObservationProjector } from "../observability/projection.js";
 
 type SessionAgent = {
   run(task: string, options?: AgentRunOptions): Promise<AgentResult>;
@@ -171,6 +173,8 @@ export class ContextBudgetExceededError extends Error {
  */
 export class AgentSession {
   private readonly listeners = new Set<AgentEventListener>();
+  private readonly observationListeners = new Set<ObservationListener>();
+  private observationProjector = new ObservationProjector();
   private readonly sessionIdFactory: () => string;
   private readonly runIdFactory: () => string;
   private readonly nowFactory: () => Date;
@@ -292,6 +296,18 @@ export class AgentSession {
     };
   }
 
+  /**
+   * Subscribes to the minimal Core-owned observability stream. Unlike
+   * AgentEvent, this projection contains no free text and is suitable for a
+   * TUI/GUI metrics consumer without granting execution authority.
+   */
+  subscribeObservations(listener: ObservationListener): () => void {
+    this.observationListeners.add(listener);
+    return () => {
+      this.observationListeners.delete(listener);
+    };
+  }
+
   reset(): void {
     this.assertIdle("reset");
     this.history = [];
@@ -306,6 +322,7 @@ export class AgentSession {
     this.history = [];
     this.boundaries = [];
     this.eventSequence = 0;
+    this.observationProjector = new ObservationProjector();
     this.currentTaskState = undefined;
     this.recovery = undefined;
     this.sessionId = this.sessionIdFactory();
@@ -715,6 +732,15 @@ export class AgentSession {
         listener(structuredClone(complete));
       } catch {
         // A rendering or telemetry consumer cannot fail the agent run.
+      }
+    }
+    for (const observation of this.observationProjector.project(complete)) {
+      for (const listener of this.observationListeners) {
+        try {
+          listener(structuredClone(observation));
+        } catch {
+          // Metrics/rendering consumers never control Core execution.
+        }
       }
     }
   }

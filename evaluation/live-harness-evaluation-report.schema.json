@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "https://studyai.local/schemas/live-harness-evaluation-report-v1.json", "title": "studyAI Live Harness Evaluation Result v1",
+  "oneOf": [
+    { "type": "object", "additionalProperties": false, "required": ["schemaVersion", "ok", "code"], "properties": { "schemaVersion": { "const": 1 }, "ok": { "const": false }, "code": { "const": "LIVE_EVALUATION_DISABLED" } } },
+    { "type": "object", "additionalProperties": false, "required": ["schemaVersion", "evaluationRef", "status", "failureCategory", "observed", "rawTrajectoryCaptured", "sourceModified"], "properties": {
+      "schemaVersion": { "const": 1 }, "evaluationRef": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "status": { "enum": ["completed", "failed", "blocked", "cancelled"] }, "failureCategory": { "enum": ["none", "model", "tool", "verification", "timeout", "cancelled", "budget", "policy"] },
+      "observed": { "type": "object", "additionalProperties": false, "required": ["steps", "durationBucket", "inputTokens", "outputTokens", "toolCalls", "verificationAttempts"], "properties": { "steps": { "$ref": "#/$defs/count" }, "durationBucket": { "enum": ["under_1s", "under_10s", "under_60s", "one_minute_plus"] }, "inputTokens": { "oneOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] }, "outputTokens": { "oneOf": [{ "$ref": "#/$defs/count" }, { "type": "null" }] }, "toolCalls": { "$ref": "#/$defs/count" }, "verificationAttempts": { "$ref": "#/$defs/count" } } },
+      "rawTrajectoryCaptured": { "const": false }, "sourceModified": { "const": false }
+    } }
+  ],
+  "$defs": { "count": { "type": "integer", "minimum": 0, "maximum": 1000000000 } }
+}

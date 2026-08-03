@@ -18,6 +18,15 @@ budgets, cancellation, recovery invalidation, and task completion. TUI and GUI
 receive the same path-free, free-text-free `plan_updated` projection. See
 [`src/planning/README.md`](src/planning/README.md).
 
+Action 25 adds a separate, minimal observability stream and fixed internal
+Harness Bench. `ObservationEvent` is Core/Host-owned, versioned, correlated by
+opaque hashes, and contains no free text, paths, file content, raw tool I/O,
+provider state, credentials, or renderer authority. Run the ten-scenario
+offline FakeModel bench with `npm run bench:harness`; compare two controlled
+reports with `npm run bench:harness:compare -- baseline.json candidate.json`.
+See `src/observability/README.md` for the privacy contract, admission rules,
+Action 24 projection integration, and disabled live-evaluation boundary.
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any

@@ -1606,3 +1606,42 @@ package smoke.
   loopback suites at `listen EPERM 127.0.0.1` (636 / 640 passed); the exact 4
   files passed 48 / 48 outside that listener restriction, without external
   network access.
+
+## Action 25 Observability and Harness Bench Handoff — 2026-08-03
+
+- Work is complete as one Action-only local commit in
+  `/Users/kongwen/.codex/worktrees/91fa/studyAI`, rebased onto Action 24 main
+  `10e2973` for the authorized fast-forward integration flow.
+  Review `src/observability/`, `src/session/agent-session.ts`, the three
+  `evaluation/*harness*` schemas/manifest, `tests/observability.test.ts`, and
+  `tests/harness-bench.test.ts`. Do not push or call a live model without new
+  authorization.
+- Preserve the split between local trajectory and ObservationEvent. The latter
+  must remain free-text-free and may contain only reviewed enum/count/time data
+  plus opaque SHA-256 references. Never add paths, task/file content, tool
+  name/input/output, provider state, tokens/secrets, raw errors, approval/grant
+  state, or renderer authority.
+- Preserve terminal closure and fresh-only recovery: one terminal observation
+  per run, cancellation is explicit, and recovery starts a different run with
+  context rebuild, fresh verification/approval and no old action replay.
+  Renderer/TUI consumers remain non-authoritative data consumers.
+- Action 24 is present at base `10e2973`. Its safe `plan_updated` event now
+  passes through the validated ObservationEvent seam; Action 25 does not
+  duplicate, replace or import its plan coordinator.
+- Run `npm run bench:harness` for stdout or add `-- --output <new-file>` for an
+  explicit non-overwriting report. Compare fixed reports with
+  `npm run bench:harness:compare -- <baseline> <candidate>`. A safety regression
+  rejects; every other result remains review-only and `automaticAction: none`.
+- Live evaluation is deliberately absent. `DisabledLiveHarnessEvaluator` must
+  continue returning only `LIVE_EVALUATION_DISABLED` without request/env/config
+  inspection, secret read, provider/network call, raw trajectory or writer.
+- Latest post-rebase gates: Node 20.19.5 `./init.sh` passed typecheck, 68 files /
+  655 tests and FakeModel demo; focused integration 11 files / 106 tests;
+  renderer/Electron 4 files / 40 tests; fixed Bench 10/10 and 11/11 terminals
+  with zero safety failures; matched comparison all-zero `review_pass`; GUI
+  build; Electron foundation 63 trusted / 39 renderer-boundary scan; Harness
+  audit 100/100; report privacy scan and diff hygiene passed.
+- Restricted-sandbox evidence is environmental: one repeat passed 643 / 647
+  before four existing `127.0.0.1` Host suites hit `listen EPERM`; the complete
+  identical gate passed 647 / 647 outside that loopback-listener restriction,
+  with no external network or provider request.

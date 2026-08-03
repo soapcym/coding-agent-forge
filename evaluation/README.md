@@ -1,5 +1,13 @@
 # Action 7 Evaluation Harness
 
+Action 25's internal observability bench is intentionally separate from the
+Action 7 workspace grader and Action 8 edit-protocol experiment. Its fixed
+manifest is `harness-bench-manifest.json`; its machine report schema is
+`harness-bench-report.schema.json`. It measures the real Core lifecycle with
+FakeModel and an independent metadata-only verifier, and never claims model
+quality. The live report schema remains fail-closed behind
+`LIVE_EVALUATION_DISABLED`; no provider execution is wired.
+
 This directory contains an offline, deterministic baseline for evaluating the
 Coding Agent. It does not make live model calls.
 

@@ -78,6 +78,55 @@ export type {
 export {
   sanitizeAgentEventText,
 } from "./session/events.js";
+export {
+  OBSERVATION_METRICS_SCHEMA_VERSION,
+  OBSERVATION_SCHEMA_VERSION,
+} from "./observability/contracts.js";
+export type {
+  ObservationEvent,
+  ObservationFailureCategory,
+  ObservationKind,
+  ObservationListener,
+  ObservationMetrics,
+  ObservationTaskState,
+  ObservationToolCategory,
+} from "./observability/contracts.js";
+export { ObservationProjector } from "./observability/projection.js";
+export type { PlanUpdatedObservationInput } from "./observability/projection.js";
+export { aggregateObservationMetrics } from "./observability/metrics.js";
+export {
+  formatObservationEvent,
+  projectGuiObservationEvent,
+} from "./observability/renderers.js";
+export {
+  loadHarnessBenchManifest,
+  runHarnessBench,
+} from "./observability/bench.js";
+export type {
+  HarnessBenchManifest,
+  HarnessBenchReport,
+  HarnessBenchScenarioClass,
+  HarnessBenchScenarioReport,
+} from "./observability/bench-types.js";
+export {
+  compareHarnessBenchReports,
+  decodeHarnessBenchComparableReport,
+  HARNESS_BENCH_COMPARISON_SCHEMA_VERSION,
+} from "./observability/comparison.js";
+export type {
+  HarnessBenchComparableReport,
+  HarnessBenchComparison,
+} from "./observability/comparison.js";
+export {
+  DisabledLiveHarnessEvaluator,
+  LIVE_HARNESS_EVALUATION_SCHEMA_VERSION,
+} from "./observability/live-eval.js";
+export type {
+  LiveHarnessEvaluationDisabled,
+  LiveHarnessEvaluationReport,
+  LiveHarnessEvaluationRequest,
+  LiveHarnessEvaluator,
+} from "./observability/live-eval.js";
 export type {
   AgentEvent,
   AgentEventListener,

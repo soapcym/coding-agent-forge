@@ -24,6 +24,8 @@
     "replay": "tsx src/replay-cli.ts",
     "experiment:offline": "tsx src/evaluation/edit-protocol-cli.ts",
     "experiment:live:plan": "tsx src/evaluation/live-edit-protocol-plan.ts",
+    "bench:harness": "node --import tsx src/observability/bench-cli.ts",
+    "bench:harness:compare": "node --import tsx src/observability/compare-cli.ts",
     "build:tui-release": "tsc -p tsconfig.release.json && node dist/evaluation/tui-release-package.js",
     "tui:live": "tsx src/cli/deepseek-live-main.ts",
     "tui:deepseek": "tsx src/cli/deepseek-live-main.ts",

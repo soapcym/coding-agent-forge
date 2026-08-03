@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "fakeModelOnly": true,
+  "networkAllowed": false,
+  "tasks": [
+    { "id": "completion", "scenarioClass": "completion", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "tool-success", "scenarioClass": "tool_success", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "tool-failure", "scenarioClass": "tool_failure", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "approval-allow", "scenarioClass": "approval_allow", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "approval-deny", "scenarioClass": "approval_deny", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "cancellation", "scenarioClass": "cancellation", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "recovery-fresh-only", "scenarioClass": "recovery_fresh_only", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "context-budget", "scenarioClass": "context_budget", "budget": { "maxSteps": 4, "maxDurationMs": 2000 } },
+    { "id": "verification-pass", "scenarioClass": "verification_pass", "budget": { "maxSteps": 8, "maxDurationMs": 4000 } },
+    { "id": "verification-fail", "scenarioClass": "verification_fail", "budget": { "maxSteps": 8, "maxDurationMs": 4000 } }
+  ]
+}

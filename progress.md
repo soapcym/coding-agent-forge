@@ -2002,3 +2002,62 @@ signed debug package from `runtime-debug-main` only.
   heuristic; Repo Map/path handling retains the documented Node pathname TOCTOU
   limitation. No real provider/key/network, package/signing, commit, merge,
   push, PR or remote operation was used.
+
+## Action 25 Observability and Internal Harness Bench — 2026-08-03
+
+- Status: P0-P5 implementation started in isolated worktree `91fa` at
+  `28ec21f`, formed one Action-only local commit, and was then rebased onto the
+  integrated Action 24 main `10e2973` for the authorized local fast-forward
+  flow. Push and live runs remain unauthorized.
+- P0/P1 add schema-v1 `ObservationEvent` and `ObservationMetrics` as a separate
+  Core/Host-owned surface. Events use monotonic source/observation sequence and
+  SHA-256 session/run/operation references, with only enums, counts and
+  timestamps. They cover task/terminal lifecycle, model steps, tool category
+  and outcome, approval, verification, context compaction/invalidation/rebuild,
+  context/step budgets, cancellation, failure category and fresh-only recovery.
+  No task/path/content, tool name or raw I/O, provider state, token/secret,
+  header, raw error, approval/grant or arbitrary text enters the contract.
+- `AgentSession.subscribeObservations()` publishes the projection after Core
+  has made each decision. Consumer exceptions are swallowed and cannot affect
+  execution. The TUI formatter and GUI structured-clone helper carry data only;
+  they expose no Node/Electron/filesystem/network/write/approval/verification
+  capability. Unknown future events fail closed. Integrated Action 24
+  `plan_updated` flows through the validated status/count/budget seam; Action
+  25 imports no plan coordinator.
+- P2 adds a fixed ten-task offline manifest and separate verifier. Runs use
+  FakeModel with real AgentLoop, AgentSession, ToolRegistry, approval,
+  ProjectContextManager recovery and VerificationCoordinator lifecycle;
+  verification process outcomes alone are fixed offline adapters. Coverage is
+  completion, tool success/failure, approval allow/deny, cancellation,
+  fresh-only recovery, context-budget failure and verification pass/fail.
+  Reports contain only scenario classes, opaque digests, counts/buckets, fixed
+  invariant codes and explicit privacy booleans; no raw trajectory is stored.
+- P3 compares only matching manifest/environment/budget/FakeModel protocol.
+  Any safety-invariant increase returns `reject_safety`; completion,
+  verification, failure-distribution, step-bucket, duration-bucket or protocol
+  differences produce review-only conclusions. Every comparison sets
+  `automaticAction: "none"`; no evaluator can edit, commit, merge or admit.
+- P4 adds a bounded future request/report schema and only
+  `DisabledLiveHarnessEvaluator`. It does not inspect request/environment,
+  enumerate configuration, read credentials, access network/filesystem, call
+  a provider or persist data; it only returns `LIVE_EVALUATION_DISABLED`.
+- Verification evidence: baseline `./init.sh` was 65 files / 640 tests. After
+  rebasing onto Action 24, Node 20.19.5 `./init.sh` passed typecheck, 68 files /
+  655 tests and FakeModel demo; focused integration passed 11 files / 106
+  tests. Earlier Action 25-only focused gates passed 10 files / 102 tests and
+  renderer/Electron passed 4 files / 40 tests. Two explicit Bench reports each passed
+  10/10 scenarios with 11 terminal runs and zero safety failures; comparison
+  was `review_pass`, protocol matched, all deltas zero and automatic action
+  none. Report privacy scan, GUI build, Electron foundation scan (63 trusted /
+  39 renderer-boundary), Harness audit 100/100, and `git diff --check` passed.
+- A final restricted-sandbox repeat reached 643 / 647 before exactly four
+  pre-existing loopback HTTP suites failed at `listen EPERM 127.0.0.1`. The
+  identical full gate was rerun outside only that listener restriction and
+  passed 67 files / 647 tests plus typecheck and FakeModel demo, without any
+  external network or live-provider access.
+- Remaining boundaries: the Bench validates Harness semantics, not real-model
+  quality; the verification process runner is a fixed offline adapter; timing
+  is bucketed under a deterministic clock; working observations are process
+  local. Live evaluation remains disabled and needs new explicit authorization plus a
+  reviewed Host executor. No network, real model, key/config read, package,
+  signing, push, PR or publication occurred.
