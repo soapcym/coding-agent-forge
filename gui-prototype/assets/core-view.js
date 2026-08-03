@@ -824,6 +824,9 @@ function chatCardsFor(events) {
             case "verification_result":
                 cards.push(systemCard(event, `验证 ${event.verification.gateId}：${event.verification.status}（${event.verification.reason}）；fresh=${event.verification.fresh}。`));
                 break;
+            case "plan_updated":
+                cards.push(systemCard(event, `Core 计划：${event.plan.completedCount}/${event.plan.stepCount} 已完成；待审批 ${event.plan.awaitingApprovalCount}，验证中 ${event.plan.verifyingCount}，阻塞 ${event.plan.blockedCount}。`));
+                break;
             case "run_completed":
             case "run_stopped":
             case "run_failed":
@@ -1069,6 +1072,8 @@ function timelineLabel(event) {
             return `verification_planned · ${event.verification.selectionStatus}`;
         case "verification_result":
             return `verification_result · ${event.verification.gateId} · ${event.verification.status}`;
+        case "plan_updated":
+            return `plan · ${event.plan.completedCount}/${event.plan.stepCount} · ${event.plan.status}`;
         case "run_completed":
             return "run_finished · completed";
         case "run_stopped":

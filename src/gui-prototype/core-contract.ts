@@ -12,6 +12,7 @@ import type {
   VerificationResultProjection,
 } from "../verification/contracts.js";
 import type { ProjectContextProjection } from "../context/project-context-projection.js";
+import type { PlanProjection } from "../planning/contracts.js";
 
 export const GUI_CORE_SCHEMA_VERSION = 1 as const;
 
@@ -372,6 +373,10 @@ export type GuiEventEnvelope =
   | (GuiEventBase & {
       type: "verification_result";
       verification: VerificationResultProjection;
+    })
+  | (GuiEventBase & {
+      type: "plan_updated";
+      plan: PlanProjection;
     })
   | (GuiEventBase & {
       type: "run_completed";
@@ -1349,6 +1354,7 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     ] },
     verification_planned: { required: ["verification"] },
     verification_result: { required: ["verification"] },
+    plan_updated: { required: ["plan"] },
     run_completed: {
       required: ["stopReason", "steps"],
       optional: [
@@ -1417,6 +1423,8 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
       !isVerificationPlanProjection(raw.verification)) ||
     (raw.type === "verification_result" &&
       !isVerificationResultProjection(raw.verification)) ||
+    (raw.type === "plan_updated" &&
+      !isPlanProjection(raw.plan)) ||
     (raw.type === "project_context_ready" &&
       !isProjectContextProjection(raw.context)) ||
     (raw.type === "recovery_available" &&
@@ -1430,6 +1438,49 @@ export function decodeGuiEvent(raw: unknown): GuiEventEnvelope {
     throw new Error("Invalid GUI event semantics.");
   }
   return raw as unknown as GuiEventEnvelope;
+}
+
+function isPlanProjection(value: unknown): value is PlanProjection {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "schemaVersion", "planId", "revision", "status", "stepCount",
+      "completedCount", "pendingCount", "awaitingApprovalCount",
+      "verifyingCount", "blockedCount", "staleCount", "budget", "steps",
+    ]) ||
+    value.schemaVersion !== 1 ||
+    !isIdentifier(value.planId) ||
+    !isNonNegativeInteger(value.revision) ||
+    !["active", "completed", "blocked", "cancelled"].includes(String(value.status)) ||
+    !["stepCount", "completedCount", "pendingCount", "awaitingApprovalCount", "verifyingCount", "blockedCount", "staleCount"]
+      .every((key) => isNonNegativeInteger(value[key])) ||
+    !isRecord(value.budget) ||
+    !hasExactKeys(value.budget, ["proposalsRemaining", "replansRemaining", "noProgressRemaining", "exhausted"]) ||
+    !["proposalsRemaining", "replansRemaining", "noProgressRemaining"].every((key) => isNonNegativeInteger((value.budget as Record<string, unknown>)[key])) ||
+    typeof value.budget.exhausted !== "boolean" ||
+    !Array.isArray(value.steps) ||
+    value.steps.length !== value.stepCount ||
+    value.steps.length > 24
+  ) return false;
+  const statuses = ["pending", "in_progress", "awaiting_approval", "verifying", "completed", "blocked", "cancelled"];
+  const categories = ["read", "write", "verification", "control"];
+  const blockers = ["approval", "dependency", "tool_failure", "verification", "context_stale", "budget", "invalid_proposal", "cancelled"];
+  return value.steps.every((step) =>
+    isRecord(step) &&
+    hasExactKeys(step, ["stepId", "ordinal", "status", "risk", "toolCategories", "dependencyCount", "evidenceCount", "verification", "freshness"], ["blockerCategory"]) &&
+    isIdentifier(step.stepId) &&
+    isNonNegativeInteger(step.ordinal) &&
+    statuses.includes(String(step.status)) &&
+    ["low", "medium", "high"].includes(String(step.risk)) &&
+    Array.isArray(step.toolCategories) &&
+    step.toolCategories.length <= 4 &&
+    step.toolCategories.every((item) => categories.includes(String(item))) &&
+    isNonNegativeInteger(step.dependencyCount) &&
+    isNonNegativeInteger(step.evidenceCount) &&
+    ["not_required", "pending", "passed"].includes(String(step.verification)) &&
+    ["current", "stale"].includes(String(step.freshness)) &&
+    (step.blockerCategory === undefined || blockers.includes(String(step.blockerCategory)))
+  );
 }
 
 function isProjectContextProjection(value: unknown): value is ProjectContextProjection {

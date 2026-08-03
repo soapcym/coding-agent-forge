@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import { AgentLoop } from "../agent/agent-loop.js";
+import { createPlanCoordinator } from "../planning/coordinator.js";
 import {
   type LiveModelConfig,
 } from "../config/live-model-config.js";
@@ -127,6 +128,7 @@ export async function runLiveTuiHost(
       verificationCoordinator,
       projectContext,
     });
+    const planCoordinator = createPlanCoordinator(tools, verificationCoordinator);
     const agent = new AgentLoop(
       model,
       tools,
@@ -135,6 +137,7 @@ export async function runLiveTuiHost(
         cwd,
         verificationCoordinator,
         projectContext,
+        planCoordinator,
       },
     );
     const session = new AgentSession(agent);

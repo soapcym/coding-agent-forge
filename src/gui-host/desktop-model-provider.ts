@@ -1,4 +1,5 @@
 import { AgentLoop } from "../agent/agent-loop.js";
+import { createPlanCoordinator } from "../planning/coordinator.js";
 import {
   assertDeepSeekResponsesConfig,
   type DeepSeekResponsesConfig,
@@ -241,17 +242,19 @@ function createDesktopLiveAgent(
   apiKey: string,
 ): AgentLoop {
   const projectContext = new ProjectContextManager({ cwd });
+  const registry = new ToolRegistry([
+    ...readOnlyTools,
+    createInspectWorkspaceChangesTool(() => projectContext.snapshot()),
+  ]);
   return new AgentLoop(
     new ExactSecretRedactingModel(model, apiKey),
-    new ToolRegistry([
-      ...readOnlyTools,
-      createInspectWorkspaceChangesTool(() => projectContext.snapshot()),
-    ]),
+    registry,
     new DiscardDesktopLiveTrajectorySink(),
     {
       cwd,
       workspaceDiffTracker: new DeclaredReadOnlyWorkspaceDiffTracker(),
       projectContext,
+      planCoordinator: createPlanCoordinator(registry),
     },
   );
 }

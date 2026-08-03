@@ -349,6 +349,7 @@ describe("Action 17 explicit live MiniMax TUI host", () => {
       "search_replace",
       "write_file",
       "run_verification",
+      "propose_plan",
     ]);
     await expect(
       readFile(join(workspace, "created.txt"), "utf8"),

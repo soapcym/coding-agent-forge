@@ -11,6 +11,13 @@ nondeterminism:
 task -> model -> tool call -> observation -> model -> final answer
 ```
 
+Action 24 places a Core-owned plan state machine around that explicit loop.
+The model may propose a bounded dependency graph through `propose_plan`, while
+Core alone owns step status, approval/verification transitions, freshness,
+budgets, cancellation, recovery invalidation, and task completion. TUI and GUI
+receive the same path-free, free-text-free `plan_updated` projection. See
+[`src/planning/README.md`](src/planning/README.md).
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any

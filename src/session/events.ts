@@ -7,6 +7,7 @@ import type {
   VerificationResultProjection,
 } from "../verification/contracts.js";
 import type { ProjectContextProjection } from "../context/project-context-projection.js";
+import type { PlanProjection } from "../planning/contracts.js";
 
 interface AgentEventBase {
   sessionId: string;
@@ -107,6 +108,10 @@ export type AgentEvent =
   | (AgentEventBase & {
       type: "verification_result";
       verification: VerificationResultProjection;
+    })
+  | (AgentEventBase & {
+      type: "plan_updated";
+      plan: PlanProjection;
     })
   | (AgentEventBase & {
       type: "run_completed";

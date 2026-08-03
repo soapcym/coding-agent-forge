@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AgentLoop } from "../agent/agent-loop.js";
+import { createPlanCoordinator } from "../planning/coordinator.js";
 import {
   APPROVAL_CORE_LIMITS,
   APPROVAL_CORE_SCHEMA_VERSION,
@@ -2206,6 +2207,7 @@ export function createDefaultOfflineAgent(
       workspaceDiffTracker:
         new DeclaredReadOnlyWorkspaceDiffTracker(),
       projectContext,
+      planCoordinator: createPlanCoordinator(registry),
     },
   );
 }

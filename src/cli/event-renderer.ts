@@ -143,6 +143,15 @@ export function formatAgentEvent(
         `gate=${escapeUnsafeTerminalCodePoints(event.verification.gateId)}; status=${event.verification.status}; ` +
         `reason=${event.verification.reason}; fresh=${event.verification.fresh}`
       );
+    case "plan_updated":
+      return (
+        `${prefix} plan updated; plan=${escapeUnsafeTerminalCodePoints(event.plan.planId)}; ` +
+        `revision=${event.plan.revision}; status=${event.plan.status}; ` +
+        `steps=${event.plan.completedCount}/${event.plan.stepCount}; ` +
+        `awaiting_approval=${event.plan.awaitingApprovalCount}; verifying=${event.plan.verifyingCount}; ` +
+        `blocked=${event.plan.blockedCount}; stale=${event.plan.staleCount}; ` +
+        `replans_remaining=${event.plan.budget.replansRemaining}`
+      );
     case "run_completed":
       return (
         `${prefix} run completed; stop_reason=${event.stopReason}; ` +

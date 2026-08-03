@@ -6,6 +6,7 @@ import { InMemoryTrajectorySink } from "../trajectory/trajectory.js";
 import { VerificationCoordinator } from "../verification/coordinator.js";
 import { ProjectContextManager } from "../context/project-context.js";
 import type { CliAgentRunner } from "./types.js";
+import { createPlanCoordinator } from "../planning/coordinator.js";
 
 type RunnableAgent = Pick<AgentLoop, "run">;
 type RunnableSession = Pick<
@@ -88,6 +89,7 @@ export function createOfflineAgentRunner(): CliAgentRunner {
     verificationCoordinator,
     projectContext,
   });
+  const planCoordinator = createPlanCoordinator(tools, verificationCoordinator);
   const agent = new AgentLoop(
     model,
     tools,
@@ -96,6 +98,7 @@ export function createOfflineAgentRunner(): CliAgentRunner {
       cwd,
       verificationCoordinator,
       projectContext,
+      planCoordinator,
     },
   );
   const runner = createAgentSessionRunner(new AgentSession(agent));

@@ -1,5 +1,17 @@
 export { AgentLoop } from "./agent/agent-loop.js";
 export {
+  PLAN_LIMITS,
+  PLAN_PROJECTION_SCHEMA_VERSION,
+  PLAN_PROPOSAL_TOOL_NAME,
+  PLAN_SCHEMA_VERSION,
+} from "./planning/contracts.js";
+export type * from "./planning/contracts.js";
+export {
+  PlanCoordinator,
+  createPlanCoordinator,
+} from "./planning/coordinator.js";
+export type { PlanCoordinatorOptions } from "./planning/coordinator.js";
+export {
   sanitizeApprovalSummary,
   snapshotApprovalInput,
 } from "./approval/approval.js";

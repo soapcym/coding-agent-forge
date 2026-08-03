@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import { AgentLoop } from "../agent/agent-loop.js";
+import { createPlanCoordinator } from "../planning/coordinator.js";
 import {
   assertDeepSeekResponsesConfig,
   type DeepSeekResponsesConfig,
@@ -123,6 +124,7 @@ export async function runDeepSeekLiveTuiHost(
       verificationCoordinator,
       projectContext,
     });
+    const planCoordinator = createPlanCoordinator(tools, verificationCoordinator);
     const agent = new AgentLoop(
       createModel(config),
       tools,
@@ -131,6 +133,7 @@ export async function runDeepSeekLiveTuiHost(
         cwd,
         verificationCoordinator,
         projectContext,
+        planCoordinator,
       },
     );
     const runner = createAgentSessionRunner(new AgentSession(agent));

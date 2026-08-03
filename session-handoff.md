@@ -1,5 +1,35 @@
 # Session Handoff
 
+## Action 24 Core-owned Plan Orchestration Handoff — 2026-08-03
+
+- Review the uncommitted delta in isolated worktree
+  `/Users/kongwen/.codex/worktrees/4f18/studyAI`, based on `28ec21f`. Do not
+  commit, merge or push without separate authorization.
+- Authority source is `src/planning/contracts.ts` and
+  `src/planning/coordinator.ts`; AgentLoop only schedules it. Preserve the
+  rule that model proposals cannot supply status/evidence and renderer receives
+  only `PlanProjection`. ToolRegistry, Approval Core, VerificationAuthority and
+  project context remain separate authoritative inputs.
+- Product composition is in offline TUI, explicit live TUI Hosts, Desktop live
+  agent creation and default offline GUI creation. Evaluation adapters and the
+  standalone demo are intentionally unchanged unless a later Action explicitly
+  opts them into plan-aware evaluation semantics.
+- Fresh-only recovery may reuse prior process-local plan structure only after a
+  new instruction/run and with cleared evidence plus stale markers. It never
+  restores tool calls, approvals, grants, provider state or execution. Existing
+  cross-process checkpoints do not persist full plan state; they rebuild a new
+  bootstrap plan on the fresh Host.
+- Focused regression is `tests/action-24-plan.test.ts` (1 file / 8 tests).
+  Final Node 20.19.5 `./init.sh` passed 66 files / 648 tests plus typecheck and
+  FakeModel demo; Electron foundation scanned 61 trusted / 39 renderer-boundary
+  files; Harness validation was 100/100.
+- Before any integration, review the state transition table, mixed
+  `propose_plan`/workspace-tool batch ordering, write-driven stale evidence,
+  strict GUI decoder, generated assets and no-Node renderer boundary. Rerun
+  `./init.sh`, `npm run build:electron-foundation`, Harness validation, JSON and
+  diff hygiene. Real models, Live Eval, credentials, network, packaging,
+  signing and publication remain outside this Action.
+
 ## Electron Desktop GUI Layout Round 1 Handoff — 2026-08-01
 
 - Review the single local commit from detached worktree

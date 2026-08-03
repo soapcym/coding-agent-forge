@@ -105,6 +105,7 @@ export interface AgentResult {
   usage: TokenUsage;
   workspaceDiff: WorkspaceDiffSummary;
   verification?: import("../verification/contracts.js").VerificationCompletionEvidence;
+  plan?: import("../planning/contracts.js").PlanProjection;
   error?: string;
 }
 

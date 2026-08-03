@@ -22,6 +22,11 @@ import {
   type WorkspaceDiffSummary,
 } from "../core/types.js";
 import type { ModelAdapter } from "../models/model.js";
+import {
+  PLAN_PROPOSAL_TOOL_NAME,
+  type PlanAuthority,
+  type PlanProjection,
+} from "../planning/contracts.js";
 import type {
   ProjectContextProvider,
 } from "../context/project-context.js";
@@ -55,6 +60,8 @@ export interface AgentLoopOptions {
   verificationCoordinator?: VerificationAuthority;
   /** Host/Core-owned project understanding; never accepts renderer state. */
   projectContext?: ProjectContextProvider;
+  /** Core-owned plan state machine; renderer and model receive projections only. */
+  planCoordinator?: PlanAuthority;
 }
 
 export interface AgentRunOptions {
@@ -148,6 +155,10 @@ export type AgentLoopObservation =
   | {
       type: "verification_result";
       verification: ReturnType<typeof projectVerificationResult>;
+    }
+  | {
+      type: "plan_updated";
+      plan: PlanProjection;
     };
 
 export interface AgentLoopObserver {
@@ -163,6 +174,7 @@ export class AgentLoop {
   private readonly workspaceDiffTracker: WorkspaceDiffTracker;
   private readonly verificationCoordinator: VerificationAuthority | undefined;
   private readonly projectContext: ProjectContextProvider | undefined;
+  private readonly planCoordinator: PlanAuthority | undefined;
 
   constructor(
     private readonly model: ModelAdapter,
@@ -182,6 +194,7 @@ export class AgentLoop {
       new UnconfiguredWorkspaceDiffTracker();
     this.verificationCoordinator = options.verificationCoordinator;
     this.projectContext = options.projectContext;
+    this.planCoordinator = options.planCoordinator;
 
     if (!Number.isInteger(this.maxSteps) || this.maxSteps < 1) {
       throw new Error("maxSteps must be a positive integer.");
@@ -218,6 +231,16 @@ export class AgentLoop {
       freshOnlyRecovery:
         options.verificationMode === "fresh_only_recovery",
     });
+    if (this.planCoordinator) {
+      observe(options.observer, {
+        type: "plan_updated",
+        plan: this.planCoordinator.beginRun(task, runId, {
+          freshOnlyRecovery:
+            options.verificationMode === "fresh_only_recovery",
+          workspaceRevision: this.verificationCoordinator?.revision ?? 0,
+        }),
+      });
+    }
 
     try {
       workspaceBaseline = await this.workspaceDiffTracker.begin({
@@ -284,6 +307,15 @@ export class AgentLoop {
       await this.trajectory.append(finishedRecord);
 
       const verification = this.verificationCoordinator?.completionEvidence();
+      if (input.stopReason !== "completed") {
+        this.planCoordinator?.stop(
+          input.stopReason === "cancelled"
+            ? "cancelled"
+            : input.stopReason === "max_steps"
+              ? "max_steps"
+              : "failed",
+        );
+      }
       const result: AgentResult = {
         runId,
         status: input.stopReason,
@@ -297,6 +329,9 @@ export class AgentLoop {
         workspaceDiff,
         ...(verification
           ? { verification: structuredClone(verification) }
+          : {}),
+        ...(this.planCoordinator
+          ? { plan: this.planCoordinator.projection() }
           : {}),
         ...(input.error ? { error: input.error } : {}),
       };
@@ -336,10 +371,21 @@ export class AgentLoop {
           messageCount: messages.length,
           toolCount: this.tools.definitions().length,
         });
+        const modelMessages = this.planCoordinator
+          ? [
+              ...messages,
+              { role: "system" as const, content: this.planCoordinator.modelContext() },
+            ]
+          : messages;
         response = await this.model.complete(
           {
-            messages: structuredClone(messages),
-            tools: this.tools.definitions(),
+            messages: structuredClone(modelMessages),
+            tools: [
+              ...this.tools.definitions(),
+              ...(this.planCoordinator
+                ? [this.planCoordinator.proposalToolDefinition()]
+                : []),
+            ],
           },
           {
             signal: options.stopOnAbort ? options.signal : undefined,
@@ -378,6 +424,13 @@ export class AgentLoop {
           const decision =
             await this.verificationCoordinator.assessCompletionAttempt();
           if (decision.action === "continue_verification") {
+            this.planCoordinator?.recordVerification(decision.evidence);
+            if (this.planCoordinator) {
+              observe(options.observer, {
+                type: "plan_updated",
+                plan: this.planCoordinator.projection(),
+              });
+            }
             if (decision.announcePlan) {
               observe(options.observer, {
                 type: "verification_planned",
@@ -408,6 +461,7 @@ export class AgentLoop {
             continue;
           }
           if (decision.action === "block_completion") {
+            this.planCoordinator?.recordVerification(decision.evidence);
             const answer = `Verification blocked: ${decision.evidence.reasonCode}.`;
             await this.recordStep({
               runId,
@@ -425,6 +479,51 @@ export class AgentLoop {
               finalAnswer: answer,
               steps: step,
               error: "Verification blocked.",
+            });
+          }
+        }
+
+        if (response.toolCalls.length === 0 && this.planCoordinator) {
+          const decision = this.planCoordinator.assessCompletion(
+            this.verificationCoordinator?.completionEvidence(),
+          );
+          observe(options.observer, {
+            type: "plan_updated",
+            plan: decision.projection,
+          });
+          if (decision.action === "continue") {
+            messages.push({ role: "system", content: decision.instruction });
+            const exhausted = step === this.maxSteps;
+            await this.recordStep({
+              runId,
+              step,
+              startedAt,
+              requestMessages,
+              response,
+              observations,
+              outcome: exhausted ? "max_steps" : "continued",
+              ...(exhausted ? { stopReason: "max_steps" as const } : {}),
+            });
+            if (exhausted) return finish({ stopReason: "max_steps", steps: step });
+            continue;
+          }
+          if (decision.action === "block") {
+            await this.recordStep({
+              runId,
+              step,
+              startedAt,
+              requestMessages,
+              response,
+              observations,
+              outcome: "failed",
+              stopReason: "failed",
+              error: `Plan blocked: ${decision.reason}.`,
+            });
+            return finish({
+              stopReason: "failed",
+              finalAnswer: `Plan blocked: ${decision.reason}.`,
+              steps: step,
+              error: "Plan blocked.",
             });
           }
         }
@@ -449,7 +548,7 @@ export class AgentLoop {
             type: "tool_requested",
             step,
             toolCallId: eventToolCallId(step, index),
-            toolName: this.tools.has(call.name)
+            toolName: this.tools.has(call.name) || call.name === PLAN_PROPOSAL_TOOL_NAME
               ? call.name
               : "unknown_tool",
           });
@@ -474,7 +573,7 @@ export class AgentLoop {
           });
         }
 
-        observations = await this.tools.executeCalls(response.toolCalls, {
+        const toolContext = {
           cwd: this.cwd,
           signal: options.signal,
           approvalCallback: options.approvalCallback,
@@ -496,17 +595,40 @@ export class AgentLoop {
                 },
               }
             : {}),
-          approvalEventListener: (event) => {
+          approvalEventListener: (event: ApprovalEvent) => {
             observe(
               options.observer,
               projectApprovalObservation(step, event),
             );
           },
-        });
+        };
+        if (
+          this.planCoordinator &&
+          response.toolCalls.some((call) => call.name === PLAN_PROPOSAL_TOOL_NAME)
+        ) {
+          observations = [];
+          for (const [index, call] of response.toolCalls.entries()) {
+            if (call.name === PLAN_PROPOSAL_TOOL_NAME) {
+              const result = this.planCoordinator.applyProposal(call.input);
+              observations.push({
+                ...result,
+                toolCallId: call.id,
+                toolName: PLAN_PROPOSAL_TOOL_NAME,
+              });
+            } else {
+              observations.push(await this.tools.execute(call, toolContext, index));
+            }
+          }
+        } else {
+          observations = await this.tools.executeCalls(response.toolCalls, toolContext);
+        }
         try {
+          const executablePairs = response.toolCalls
+            .map((call, index) => ({ call, observation: observations[index] }))
+            .filter((pair) => pair.call.name !== PLAN_PROPOSAL_TOOL_NAME && pair.observation);
           this.projectContext?.recordToolBatch(
-            response.toolCalls,
-            observations,
+            executablePairs.map((pair) => pair.call),
+            executablePairs.map((pair) => pair.observation!),
             (toolName) => this.tools.workspaceEffect(toolName),
           );
         } catch {
@@ -517,7 +639,7 @@ export class AgentLoop {
             type: "tool_result",
             step,
             toolCallId: eventToolCallId(step, index),
-            toolName: this.tools.has(observation.toolName)
+            toolName: this.tools.has(observation.toolName) || observation.toolName === PLAN_PROPOSAL_TOOL_NAME
               ? observation.toolName
               : "unknown_tool",
             ok: observation.ok,
@@ -532,6 +654,18 @@ export class AgentLoop {
           observe(options.observer, {
             type: "verification_result",
             verification: projectVerificationResult(result),
+          });
+        }
+        this.planCoordinator?.recordToolBatch(response.toolCalls, observations);
+        if (this.planCoordinator) {
+          if (this.verificationCoordinator) {
+            this.planCoordinator.recordVerification(
+              this.verificationCoordinator.completionEvidence(),
+            );
+          }
+          observe(options.observer, {
+            type: "plan_updated",
+            plan: this.planCoordinator.projection(),
           });
         }
 
@@ -679,22 +813,25 @@ export class AgentLoop {
     observations: readonly ToolObservation[],
   ): Promise<void> {
     const coordinator = this.verificationCoordinator;
-    if (!coordinator) return;
+    if (!coordinator && !this.planCoordinator) return;
     for (const [index, call] of calls.entries()) {
+      if (call.name === PLAN_PROPOSAL_TOOL_NAME) continue;
       const observation = observations[index];
       if (!observation) continue;
       const effect = this.tools.workspaceEffect(call.name);
       if (effect === "may_modify") {
         if (observation.ok) {
+          this.planCoordinator?.recordWorkspaceMutation();
           if (observation.workspaceChange?.status === "changed") {
-            coordinator.recordMutation({
+            coordinator?.recordMutation({
               paths: observation.workspaceChange.paths,
             });
           } else {
-            coordinator.recordMutation({ unknown: true });
+            coordinator?.recordMutation({ unknown: true });
           }
         } else if (!NO_MUTATION_ERROR_CODES.has(observation.errorCode ?? "")) {
-          coordinator.recordMutation({ unknown: true });
+          this.planCoordinator?.recordWorkspaceMutation();
+          coordinator?.recordMutation({ unknown: true });
         }
       }
       if (
@@ -702,6 +839,7 @@ export class AgentLoop {
         !observation.ok &&
         APPROVAL_BLOCK_ERROR_CODES.has(observation.errorCode ?? "")
       ) {
+        if (!coordinator) continue;
         try {
           await coordinator.recordApprovalDenied(
             parseRunVerificationRequest(call.input),
