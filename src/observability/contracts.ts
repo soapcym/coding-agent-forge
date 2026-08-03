@@ -75,6 +75,7 @@ export type ObservationKind =
   | "mcp_tool_cancelled"
   | "plugin_lifecycle"
   | "hook_lifecycle"
+  | "subagent_lifecycle"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -265,6 +266,14 @@ export type ObservationEvent =
       event?: import("../hooks/contracts.js").HookEventKind;
     })
   | (ObservationEventBase & {
+      kind: "subagent_lifecycle";
+      childRef: string;
+      parentStepRef: string;
+      role: import("../subagents/contracts.js").SubagentRole;
+      state: import("../subagents/contracts.js").SubagentState;
+      failureCategory: import("../subagents/contracts.js").SubagentFailureCategory;
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -319,6 +328,9 @@ export interface ObservationMetrics {
   hookErrors: number;
   hookCancellations: number;
   hookCleanups: number;
+  subagentLifecycleEvents: number;
+  subagentsCompleted: number;
+  subagentFailures: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

@@ -70,6 +70,9 @@ export function aggregateObservationMetrics(
   let hookErrors = 0;
   let hookCancellations = 0;
   let hookCleanups = 0;
+  let subagentLifecycleEvents = 0;
+  let subagentsCompleted = 0;
+  let subagentFailures = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -150,6 +153,10 @@ export function aggregateObservationMetrics(
       else if (event.action === "error") hookErrors += 1;
       else if (event.action === "cancelled") hookCancellations += 1;
       else if (event.action === "cleanup") hookCleanups += 1;
+    } else if (event.kind === "subagent_lifecycle") {
+      subagentLifecycleEvents += 1;
+      if (event.state === "completed") subagentsCompleted += 1;
+      if (event.state === "failed" || event.state === "blocked") subagentFailures += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -216,6 +223,9 @@ export function aggregateObservationMetrics(
     hookErrors,
     hookCancellations,
     hookCleanups,
+    subagentLifecycleEvents,
+    subagentsCompleted,
+    subagentFailures,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,

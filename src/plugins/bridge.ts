@@ -2,6 +2,7 @@ import { ControlledMcpClient } from "../mcp/client.js";
 import { McpServerRegistry } from "../mcp/registry.js";
 import { SkillCatalog, SkillRuntime } from "../skills/runtime.js";
 import { HookRegistry } from "../hooks/registry.js";
+import { SubagentRoleCatalog } from "../subagents/roles.js";
 import { expectedSkillSource, pluginHookManifest, pluginReference, type DecodedPluginBundle } from "./contracts.js";
 
 /**
@@ -10,7 +11,7 @@ import { expectedSkillSource, pluginHookManifest, pluginReference, type DecodedP
  * capability. MCP connection remains a separate current-run Host action.
  */
 export class PluginContributionBridge {
-  private readonly active = new Map<string, { skillOwnerRef: string; serverIds: string[]; hookIds: string[] }>();
+  private readonly active = new Map<string, { skillOwnerRef: string; serverIds: string[]; hookIds: string[]; subagentRoles: boolean }>();
 
   constructor(private readonly options: {
     skills: SkillCatalog;
@@ -18,6 +19,7 @@ export class PluginContributionBridge {
     mcpClient?: ControlledMcpClient;
     skillRuntime?: SkillRuntime;
     hooks?: HookRegistry;
+    subagents?: SubagentRoleCatalog;
   }) {}
 
   async activate(bundle: DecodedPluginBundle, context: {
@@ -32,6 +34,7 @@ export class PluginContributionBridge {
     const serverIds: string[] = [];
     const hookIds: string[] = [];
     let skillsContributed = false;
+    let subagentRolesContributed = false;
     try {
       await this.options.skills.contribute(
         ownerRef,
@@ -57,9 +60,15 @@ export class PluginContributionBridge {
         hookIds.push(declaration.hookId);
         checkCancelled(context.signal);
       }
-      this.active.set(ownerRef, { skillOwnerRef: ownerRef, serverIds: [...serverIds], hookIds: [...hookIds] });
+      if ((bundle.contributions.subagentRoles?.length ?? 0) > 0 && !this.options.subagents) throw new Error("PLUGIN_SUBAGENT_ROLE_CATALOG_UNAVAILABLE");
+      if ((bundle.contributions.subagentRoles?.length ?? 0) > 0) {
+        this.options.subagents!.contribute(ownerRef, bundle.contributions.subagentRoles!);
+        subagentRolesContributed = true;
+      }
+      this.active.set(ownerRef, { skillOwnerRef: ownerRef, serverIds: [...serverIds], hookIds: [...hookIds], subagentRoles: subagentRolesContributed });
       this.options.skillRuntime?.invalidate();
     } catch (error) {
+      if (subagentRolesContributed) this.options.subagents?.revokeOwner(ownerRef);
       try { await this.options.hooks?.revokeOwner(ownerRef, "disabled"); } catch { /* continue rollback */ }
       for (const serverId of [...serverIds].reverse()) {
         try { this.options.mcpServers.undeclare(serverId); } catch { /* continue rollback */ }
@@ -74,11 +83,13 @@ export class PluginContributionBridge {
     const ownerRef = pluginReference(bundle);
     const contribution = this.active.get(ownerRef);
     if (!contribution) {
+      this.options.subagents?.revokeOwner(ownerRef);
       await this.options.hooks?.revokeOwner(ownerRef, "disabled");
       this.options.skills.revoke(ownerRef);
       this.options.skillRuntime?.invalidate();
       return;
     }
+    if (contribution.subagentRoles) this.options.subagents?.revokeOwner(ownerRef);
     await this.options.hooks?.revokeOwner(ownerRef, "disabled");
     for (const serverId of [...contribution.serverIds].reverse()) {
       try { await this.options.mcpClient?.close(serverId); } catch { /* connection authority is already removed */ }

@@ -31,8 +31,9 @@ resource contents, task text, secrets, grants, raw tool I/O, or mutation
 methods. Declaration, discovery, routing, trim, rejection, and invalidation
 events adapt to Action 25 `ObservationEvent` and metrics without free text.
 
-Not implemented: MCP execution (Action 28), Plugin download/install/dynamic
-import (Action 29), Hook execution (Action 30), or Sub-Agent spawning (Action
-31). Action 27 performs no directory scan, remote download, environment/secret
-read, live-provider call, network access, arbitrary script execution, or
-evaluator-owned admission.
+Action 27 itself performs no MCP execution, Plugin download/install/dynamic
+import, Hook execution, or Sub-Agent spawning. Action 31 may delegate only this
+module's already selected renderer-safe Skill summary; it cannot receive Skill
+instructions, resources, scripts, or authority. Action 27 performs no directory
+scan, remote download, environment/secret read, live-provider call, network
+access, arbitrary script execution, or evaluator-owned admission.

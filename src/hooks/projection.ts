@@ -39,6 +39,7 @@ export function decodeHookProjection(input: unknown): HookProjection {
     const subscriptions = denseArray(entry.subscriptions, HOOK_LIMITS.maxSubscriptions).map((event) => enumeration(event, [
       "session_started", "session_ended", "task_updated", "plan_updated", "tool_requested",
       "tool_finished", "verification_finished", "mcp_lifecycle", "task_terminal",
+      "subagent_lifecycle",
     ] as const));
     if (subscriptions.length === 0 || new Set(subscriptions).size !== subscriptions.length) invalid();
     const deliveryCount = count(entry.deliveryCount, HOOK_LIMITS.maxDeliveriesPerRun);

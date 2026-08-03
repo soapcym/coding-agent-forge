@@ -21,8 +21,48 @@
   the Action and receive fresh independent verification.
 - No `init.sh`, demo, dependency install, real provider, network, secret/config
   read, destructive operation, commit, push, merge, packaging, signing, or
-  publication was performed or authorized. Action 31 Sub-Agent runtime remains
-  unimplemented future scope.
+  publication was performed or authorized. That docs-only change did not
+  itself implement the separately delivered Action 31 runtime.
+
+## Action 31 Controlled Single-level Sub-Agent Handoff — 2026-08-03
+
+- Authority source is `src/subagents/contracts.ts`, `roles.ts`, `context.ts`,
+  `orchestrator.ts`, `executor.ts`, `projection.ts`, and `observability.ts`.
+  Preserve the closed Task Contract v1, four fixed Core role templates, exact
+  parent run/plan/step/workspace binding, single delegation level, maximum
+  concurrency one, aggregate budgets, loop prevention, and Core-only state
+  transitions. Unknown or authority-bearing input must remain fail closed.
+- Context may be built only through `buildSubagentDelegatedContext`. Preserve
+  its authenticated, byte-bounded projection of A23 counts/freshness, the A24
+  parent step, A27 Skill refs/counts and A30 event refs. Never add raw chat,
+  path/content, raw tool/model/provider I/O, provider state, secrets, config,
+  old grants/approvals, Host objects, or reusable execution authority.
+- Keep executors injected and authority-free. Fixture and one-turn no-tool
+  FakeModel are the deterministic surfaces; real provider execution stays
+  disabled. A child cannot spawn a child, receive main-workspace mutation or
+  merge/config/Plugin/MCP/Hook management primitives, or bypass parent
+  ToolRegistry/Approval/Verification policy. Each tool request needs a fresh
+  parent decision, and only a derived evidence ref returns to the child.
+- Research/review completion still requires a valid bounded result with
+  Core-issued fresh evidence. Implement/verify remain in `verifying` until the
+  exact parent Plan step is complete and fresh parent Verification evidence
+  passes. Fresh-only recovery must discard old children, calls, approvals,
+  evidence, reservations and authority; never restore or replay them.
+- Plugin integration is metadata-only: a digest-bound alias can select an
+  existing Core role while enabled and is revoked on disable. Hook integration
+  is safe observation only. Renderer/TUI receive opaque refs, role/state/
+  failure/counts/generation and no methods, identities, content, approvals,
+  paths, raw I/O, Node/process/network handles or execution authority.
+- Final isolated verification on Node 20.19.5: focused 1 / 14; combined
+  cross-boundary 14 / 154; `./init.sh` typecheck plus 74 files / 730 tests and
+  FakeModel demo; Electron foundation 76 trusted / 39 renderer-boundary files;
+  Harness 100/100; two fixed FakeModel-only Bench runs 10/10 each, zero safety
+  failures, protocol-matched `review_pass`, all tracked deltas zero.
+- Actions 26-31 are complete. Current product scope is controlled process-local
+  single-level orchestration, not a swarm. Real providers/models, remote or
+  recursive delegation, real parallel agents, automatic integration, remote
+  registry/download, push and publication remain disabled, unsupported or
+  unperformed.
 
 ## Action 29 Declarative Local Plugin Bundle Lifecycle Handoff — 2026-08-03
 

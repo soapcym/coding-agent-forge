@@ -68,8 +68,8 @@ schema references, Skills, controlled MCP servers, and enum-only UI metadata.
 Install grants no capability. Enable/disable/upgrade/rollback/uninstall remain
 Core/Host-owned and revoke Skill selections, MCP connections/declarations, and
 registered MCP Tool adapters. No Plugin code or script executes. See
-[`src/plugins/README.md`](src/plugins/README.md). Sub-Agents remain unsupported
-Action 31.
+[`src/plugins/README.md`](src/plugins/README.md). Action 31 may consume only
+Plugin-declared role alias metadata; Action 29 never executes a Sub-Agent.
 
 Action 30 adds restricted declarative Hook subscriptions over renderer-safe and
 observability-safe projections. Hooks are session-scoped, read-only observers:
@@ -80,16 +80,30 @@ enable never loads or executes bundle code, and disable/uninstall revoke them.
 Fresh-only recovery re-registers in the new run without replaying old events or
 authority. There are no pre-tool mutations, blockers, shell/stdio/HTTP
 callbacks, dynamic Hook modules, or renderer dispatch authority. See
-[`src/hooks/README.md`](src/hooks/README.md). Sub-Agents remain unsupported
-Action 31.
+[`src/hooks/README.md`](src/hooks/README.md). Action 31 adds only a safe
+Sub-Agent lifecycle event to this observer surface.
+
+Action 31 adds a Core-owned controlled single-level Sub-Agent coordinator. Four
+fixed role templates accept only a closed parent-run/plan-step task contract,
+isolated-child tool categories, byte/step/time/deadline/cancellation budgets,
+and a structured result schema. One child may run at a time. Every child tool
+request requires a new decision from the injected parent permission seam;
+implement/verify results remain `verifying` until the parent Plan and fresh
+Verification evidence re-adjudicate them. Delegated context contains only A23
+working-set counts, the A24 safe plan step projection, A27 selected-Skill
+metadata, and A30 safe event references. See
+[`src/subagents/README.md`](src/subagents/README.md). Only an in-process fixture
+executor exists: real providers, remote delegation, recursive children,
+autonomous swarms, background Agents, and automatic merge remain disabled.
 
 Future multi-agent work uses one Action boundary, explicit PlanStep ownership,
 default single-writer isolation, independent verification, and fresh evidence
 on the final integrated diff. The durable work-order, parallelism, safety,
 failure/recovery, reporting, and new-session rules are in
 [`docs/agent-collaboration-standard.md`](docs/agent-collaboration-standard.md).
-This is a repository operating contract, not an implemented Sub-Agent runtime;
-Action 31 remains separate future scope.
+This operating contract does not itself grant Sub-Agent authority; the
+separate Action 31 runtime above remains controlled, single-level, and
+fixture-only.
 
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
@@ -915,7 +929,9 @@ declarative extension manifest/registry/policy/bootstrap seam. Action 27 adds
 the instruction-only Skill runtime. Action 28 adds the controlled MCP client
 and Tool adapter. Action 29 adds declarative local Plugin bundle lifecycle and
 contribution revocation. Action 30 adds restricted read-only Hook observation.
-Action 31 remains required for Sub-Agent runtime behavior.
+Action 31 is the final A26-A31 extension stage and implements only controlled,
+single-level, fixture-executor orchestration; it does not enable a real or
+recursive Sub-Agent runtime.
 
 ## Local FakeModel GUI Host
 

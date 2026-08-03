@@ -41,4 +41,5 @@ Not supported in Action 30:
 - filesystem discovery, script loading, arbitrary modules, or dynamic Hook
   code;
 - renderer dispatch/registration authority;
-- Sub-Agents (Action 31 remains unimplemented).
+- Sub-Agent control or results. Action 31 contributes only one safe lifecycle
+  event containing opaque refs, role, state, and failure category.

@@ -4,8 +4,8 @@
 
 - Created one docs-only harness Action on the current detached `ca47` worktree.
   The implementation candidate adds `docs/agent-collaboration-standard.md` and
-  only minimal routing in `AGENTS.md` and `README.md`; it does not implement or
-  claim the future Action 31 Sub-Agent runtime.
+  only minimal routing in `AGENTS.md` and `README.md`; that docs-only change did
+  not itself implement the separately delivered Action 31 runtime.
 - The standard requires complete Action and PlanStep work orders, one write
   owner by default, isolated/disjoint concurrent candidates, serial shared
   resources and integration, exact worktree handoffs, and fresh verification
@@ -29,6 +29,57 @@
   Harness Creator validation at 100/100. The docs-only Action is now `done`;
   no implementation, integration, provider, network, or delivery scope was
   added.
+
+## Action 31 Controlled Single-level Sub-Agent Orchestration — 2026-08-03
+
+- Started from detached integrated Action 30 commit `415a128` in isolated
+  worktree `5356`. The mandatory baseline `./init.sh` found no `node_modules`
+  and ran its existing dependency bootstrap, adding the lockfile-pinned local
+  dependency tree; no package manifest or lockfile changed. Baseline then
+  passed typecheck, 73 files / 716 tests and the FakeModel demo.
+- Added strict Role and Task Contract v1 for the fixed Core roles `research`,
+  `implement`, `review`, and `verify`. Contracts bind objective, bounded scope,
+  least tool categories, context/step/time/deadline/cancel budgets, expected
+  verification/result schema, and the exact parent run/plan/step/workspace
+  revision. Unknown fields, accessors, sparse arrays, unsafe text, recursive
+  depth, control tools, and main-workspace authority fail closed.
+- Added a Core-owned single-level state machine from create/queue through
+  running, awaiting approval, verifying, and terminal states. Concurrency is
+  fixed at one; task/step/time totals, duplicates, cycles, deadlines, timeout,
+  cancellation, error isolation, and Plugin-role disable are bounded. Recovery
+  increments generation and discards all old child records, calls, approvals,
+  evidence, reservations, and authority instead of reviving or replaying them.
+- Context construction is builder-authenticated and budgeted. A child receives
+  only A23 working-set counts/freshness, its A24 safe parent-step projection,
+  A27 selected Skill refs/counts, and A30 safe observation refs. Raw chat,
+  paths/content, raw tool I/O, provider state, secrets, and old grants are
+  explicitly absent. Results are strict redacted structured summaries whose
+  parent-owned evidence must match a Core-issued context/plan/tool reference.
+- Executors are injected controlled ports. Tests use fixtures or a one-turn
+  no-tool `FakeModel`; the provider executor is disabled. Every child tool
+  request still requires a new parent permission decision and exposes no
+  reusable approval. Implement/verify roles cannot complete until the parent
+  Plan marks the bound step complete and fresh Verification evidence passes.
+  No executor receives a main-workspace mutation, merge, Plugin/MCP/Hook
+  management, provider, process, network, or recursive-spawn primitive.
+- Action 26 declares four zero-capability role records. Action 29 may provide
+  only digest-bound aliases to existing Core roles and disable revokes them.
+  Action 30 receives safe lifecycle observations only. Renderer projection is
+  Node-free and contains opaque task/parent refs, role/state/failure/counts and
+  generation, with no execution or management methods.
+- Verification on Node 20.19.5: Action 31 focused 1 file / 14 tests; combined
+  A24/A26-A31/AgentLoop/Approval/ProjectContext/Verification/Observability/
+  Electron 14 files / 154 tests; final `./init.sh` typecheck plus 74 files / 730
+  deterministic tests and FakeModel demo; Electron foundation 76 trusted / 39
+  renderer-boundary files; Harness validation 100/100. Two fixed FakeModel-only
+  Bench runs each passed 10/10 with zero safety failures; their comparison was
+  protocol-matched `review_pass`, automatic action `none`, and every tracked
+  delta zero.
+- Actions 26-31 are now complete as a controlled local extension stack. The
+  boundary is deliberately not an autonomous swarm: real model/provider,
+  network/remote delegation, recursive children, real parallel agents, child
+  mutation of the main checkout, automatic merge, remote registry/download,
+  push and publication remain disabled, unsupported or unperformed.
 
 ## Action 29 Declarative Local Plugin Bundle Lifecycle — 2026-08-03
 

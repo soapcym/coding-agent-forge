@@ -17,6 +17,7 @@ export interface PluginProjectionEntry {
   dependencies: PluginDependencyStatus;
   skillCount: number;
   mcpServerCount: number;
+  subagentRoleCount: number;
   uiMetadataCount: number;
   rollbackAvailable: boolean;
   uiMetadata: PluginUiProjectionEntry[];
@@ -36,7 +37,7 @@ export function decodePluginProjection(input: unknown): PluginProjection {
   const entries = denseArray(value.entries, 64).map((entryValue) => {
     const entry = exactRecord(entryValue, [
       "pluginRef", "version", "source", "trust", "state", "health", "dependencies",
-      "skillCount", "mcpServerCount", "uiMetadataCount", "rollbackAvailable", "uiMetadata",
+      "skillCount", "mcpServerCount", "subagentRoleCount", "uiMetadataCount", "rollbackAvailable", "uiMetadata",
     ]);
     const uiMetadata = denseArray(entry.uiMetadata, 32).map((metadataValue) => {
       const metadata = exactRecord(metadataValue, ["metadataRef", "surface", "placement", "visibility"]);
@@ -56,6 +57,7 @@ export function decodePluginProjection(input: unknown): PluginProjection {
       health: enumeration(entry.health, ["healthy", "degraded", "unavailable"] as const),
       dependencies: enumeration(entry.dependencies, ["resolved", "missing", "conflict"] as const),
       skillCount: count(entry.skillCount), mcpServerCount: count(entry.mcpServerCount),
+      subagentRoleCount: count(entry.subagentRoleCount),
       uiMetadataCount: count(entry.uiMetadataCount), rollbackAvailable: booleanValue(entry.rollbackAvailable),
       uiMetadata,
     };

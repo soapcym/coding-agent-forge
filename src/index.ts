@@ -226,6 +226,33 @@ export {
 export type * from "./hooks/projection.js";
 export { HookObservationAdapter } from "./hooks/observability.js";
 export {
+  SUBAGENT_LIMITS,
+  SUBAGENT_SCHEMA_VERSION,
+  SubagentContractError,
+  decodePluginSubagentRoleDeclaration,
+  decodeSubagentResult,
+  decodeSubagentTaskContract,
+  subagentExtensionManifest,
+  subagentTaskFingerprint,
+} from "./subagents/contracts.js";
+export type * from "./subagents/contracts.js";
+export { assertPreparedSubagentContext, buildSubagentDelegatedContext } from "./subagents/context.js";
+export type * from "./subagents/context.js";
+export { SubagentRoleCatalog } from "./subagents/roles.js";
+export type * from "./subagents/roles.js";
+export { FixtureSubagentExecutor, FakeModelSubagentExecutor, DisabledProviderSubagentExecutor } from "./subagents/executor.js";
+export type * from "./subagents/executor.js";
+export { SubagentOrchestrator, SubagentOrchestratorError } from "./subagents/orchestrator.js";
+export type * from "./subagents/orchestrator.js";
+export {
+  SUBAGENT_PROJECTION_SCHEMA_VERSION,
+  decodeSubagentProjection,
+  formatTuiSubagentProjection,
+  projectGuiSubagentProjection,
+} from "./subagents/projection.js";
+export type * from "./subagents/projection.js";
+export { SubagentObservationAdapter } from "./subagents/observability.js";
+export {
   formatObservationEvent,
   projectGuiObservationEvent,
 } from "./observability/renderers.js";

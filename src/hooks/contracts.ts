@@ -10,7 +10,7 @@ export const HOOK_EVENT_SCHEMA_VERSION = 1 as const;
 
 export const HOOK_LIMITS = {
   maxManifestBytes: 16 * 1024,
-  maxSubscriptions: 9,
+  maxSubscriptions: 10,
   maxHooks: 128,
   maxHooksPerDispatch: 32,
   maxQueuedDispatches: 32,
@@ -27,6 +27,7 @@ export type HookEventKind =
   | "tool_finished"
   | "verification_finished"
   | "mcp_lifecycle"
+  | "subagent_lifecycle"
   | "task_terminal";
 
 export type HookSource =
@@ -147,6 +148,7 @@ const EVENTS = [
   "session_started", "session_ended", "task_updated", "plan_updated",
   "tool_requested", "tool_finished", "verification_finished",
   "mcp_lifecycle", "task_terminal",
+  "subagent_lifecycle",
 ] as const;
 
 function decodeSource(input: unknown): HookSource {

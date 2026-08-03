@@ -16,6 +16,10 @@ import {
   type HookManifestV1,
   type PluginHookDeclarationV1,
 } from "../hooks/contracts.js";
+import {
+  decodePluginSubagentRoleDeclaration,
+  type PluginSubagentRoleDeclarationV1,
+} from "../subagents/contracts.js";
 
 export const PLUGIN_BUNDLE_SCHEMA_VERSION = 1 as const;
 export const PLUGIN_PROJECTION_SCHEMA_VERSION = 1 as const;
@@ -26,6 +30,7 @@ export const PLUGIN_LIMITS = {
   maxMcpServers: 16,
   maxUiMetadata: 32,
   maxHooks: 16,
+  maxSubagentRoles: 16,
   maxDependencies: 32,
   maxConfigSchemaRefs: 16,
   maxInstalledPlugins: 64,
@@ -73,6 +78,7 @@ export interface PluginBundleV1 {
     skills: string[];
     mcpServers: McpServerDeclarationV1[];
     hooks: PluginHookDeclarationV1[];
+    subagentRoles?: PluginSubagentRoleDeclarationV1[];
     uiMetadata: PluginUiMetadataV1[];
   };
   integrity: { algorithm: "sha256"; digest: string };
@@ -138,12 +144,15 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
     unique(configSchemaRefs);
     const contributionsValue = pluginContributionsRecord(value.contributions);
     const declaresHooks = Object.hasOwn(contributionsValue, "hooks");
+    const declaresSubagentRoles = Object.hasOwn(contributionsValue, "subagentRoles");
     const skills = denseArray(contributionsValue.skills, PLUGIN_LIMITS.maxSkills).map(stringValue);
     const decodedSkills = skills.map((document) => decodeSkillDocument(document));
     const mcpServers = denseArray(contributionsValue.mcpServers, PLUGIN_LIMITS.maxMcpServers)
       .map((declaration) => decodeMcpServerDeclaration(declaration));
     const hooks = denseArray(declaresHooks ? contributionsValue.hooks : [], PLUGIN_LIMITS.maxHooks)
       .map((declaration) => decodePluginHookDeclaration(declaration));
+    const subagentRoles = denseArray(declaresSubagentRoles ? contributionsValue.subagentRoles : [], PLUGIN_LIMITS.maxSubagentRoles)
+      .map((declaration) => decodePluginSubagentRoleDeclaration(declaration));
     const uiMetadata = denseArray(contributionsValue.uiMetadata, PLUGIN_LIMITS.maxUiMetadata).map((metadataValue) => {
       const metadata = exactRecord(metadataValue, ["id", "surface", "placement", "visibility"]);
       return {
@@ -156,8 +165,9 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
     unique(decodedSkills.map((skill) => skill.id));
     unique(mcpServers.map((server) => server.serverId));
     unique(hooks.map((hook) => hook.hookId));
+    unique(subagentRoles.map((role) => role.roleRef));
     unique(uiMetadata.map((metadata) => metadata.id));
-    if (decodedSkills.length + mcpServers.length + hooks.length + uiMetadata.length > 32) invalid();
+    if (decodedSkills.length + mcpServers.length + hooks.length + subagentRoles.length + uiMetadata.length > 32) invalid();
     validateContributionTrust(source.type, decodedSkills, mcpServers);
     validateContributionCapabilities(capabilityRequests, mcpServers);
     const integrityValue = exactRecord(value.integrity, ["algorithm", "digest"]);
@@ -172,11 +182,23 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
       dependencies,
       compatibility: { coreApi, platforms, architectures },
       configSchemaRefs,
-      contributions: { skills, mcpServers, hooks, uiMetadata },
+      contributions: {
+        skills,
+        mcpServers,
+        hooks,
+        ...(declaresSubagentRoles ? { subagentRoles } : {}),
+        uiMetadata,
+      },
     };
-    const integrityInput = declaresHooks ? normalized : {
+    const integrityInput = {
       ...normalized,
-      contributions: { skills, mcpServers, uiMetadata },
+      contributions: {
+        skills,
+        mcpServers,
+        ...(declaresHooks ? { hooks } : {}),
+        ...(declaresSubagentRoles ? { subagentRoles } : {}),
+        uiMetadata,
+      },
     };
     if (byteLength(integrityInput) > PLUGIN_LIMITS.maxBundleBytes) invalid();
     if (computePluginBundleIntegrity(integrityInput) !== integrity.digest) {
@@ -209,6 +231,7 @@ export function pluginExtensionManifest(bundle: PluginBundleV1): ExtensionManife
       ...bundle.contributions.skills.map((document) => ({ kind: "skill" as const, id: decodeSkillDocument(document).id })),
       ...bundle.contributions.mcpServers.map((server) => ({ kind: "mcp_server" as const, id: server.serverId })),
       ...bundle.contributions.hooks.map((hook) => ({ kind: "hook" as const, id: hook.hookId })),
+      ...(bundle.contributions.subagentRoles ?? []).map((role) => ({ kind: "subagent" as const, id: role.roleRef })),
       ...bundle.contributions.uiMetadata.map((metadata) => ({ kind: "ui_metadata" as const, id: metadata.id })),
     ],
     capabilityRequests: [...bundle.capabilityRequests],
@@ -312,10 +335,9 @@ function exactRecord(value: unknown, keys: readonly string[]): Record<string, un
 function pluginContributionsRecord(value: unknown): Record<string, unknown> {
   const object = plainRecord(value);
   const keys = Object.keys(object);
-  const legacy = ["skills", "mcpServers", "uiMetadata"];
-  const withHooks = ["skills", "mcpServers", "hooks", "uiMetadata"];
-  const expected = keys.length === legacy.length ? legacy : withHooks;
-  if (keys.length !== expected.length || expected.some((key) => !Object.hasOwn(object, key))) invalid();
+  const required = ["skills", "mcpServers", "uiMetadata"];
+  const allowed = new Set([...required, "hooks", "subagentRoles"]);
+  if (required.some((key) => !Object.hasOwn(object, key)) || keys.some((key) => !allowed.has(key)) || keys.length > 5) invalid();
   return object;
 }
 

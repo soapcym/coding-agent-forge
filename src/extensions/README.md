@@ -30,11 +30,12 @@ Action 27 now supplies the separate declarative Skill runtime in `src/skills`.
 It enters only through this registry, requests no extension capability, and
 does not load or execute contribution code.
 
-Actions 28-30 now add controlled MCP, declarative Plugin lifecycle, and
-restricted read-only Hook observation through this registry. Hook manifests
-request no capability and cannot carry code or mutation authority. Still not
-implemented: remote Plugin download/install, arbitrary Hook execution,
-Sub-Agent spawning, remote registry, live provider evaluation, network access,
-or evaluator-owned admission. Future work must not weaken ToolRegistry,
+Actions 28-31 now add controlled MCP, declarative Plugin lifecycle, restricted
+read-only Hook observation, and controlled single-level Sub-Agent metadata
+through this registry. Hook and Sub-Agent manifests request no capability and
+cannot carry code or mutation authority. Still not implemented: remote Plugin
+download/install, arbitrary Hook execution, real/remote/recursive Sub-Agent
+spawning, remote registry, live provider evaluation, network access, or
+evaluator-owned admission. Future work must not weaken ToolRegistry,
 Approval Core, VerificationAuthority, plan state, cancellation, or fresh-only
 recovery.

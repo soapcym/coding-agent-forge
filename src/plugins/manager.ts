@@ -230,6 +230,7 @@ export class PluginLifecycleManager {
         dependencies: entry.dependencies,
         skillCount: entry.bundle.contributions.skills.length,
         mcpServerCount: entry.bundle.contributions.mcpServers.length,
+        subagentRoleCount: entry.bundle.contributions.subagentRoles?.length ?? 0,
         uiMetadataCount: entry.bundle.contributions.uiMetadata.length,
         rollbackAvailable: entry.rollback !== undefined,
         uiMetadata,
@@ -326,6 +327,7 @@ export class PluginLifecycleManager {
       `${bundle.id}@${bundle.version}`,
       ...bundle.decodedSkills.map((skill) => `${skill.id}@${skill.version}`),
       ...bundle.contributions.mcpServers.map((server) => `${server.extension.id}@${server.extension.version}`),
+      ...(bundle.contributions.subagentRoles ?? []).map((role) => `subagent:${role.roleRef}`),
     ];
     if (new Set(identities).size !== identities.length) throw new PluginManagerError("PLUGIN_CONFLICT");
   }

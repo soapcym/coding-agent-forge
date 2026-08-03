@@ -39,6 +39,7 @@ tool name/schema, command, path, configuration, secret, process/Node handle,
 approval/grant, or mutation API.
 
 Not implemented: HTTP/SSE/network transport, server installation/download,
-environment/config discovery, Plugin lifecycle (Action 29), Hook execution
-(Action 30), or Sub-Agent spawning (Action 31). Live providers and real MCP
-servers remain disabled and unverified.
+environment/config discovery, or direct MCP-owned Plugin/Hook/Sub-Agent
+execution. Action 31 can request an MCP-adapted tool only through the same
+parent ToolRegistry and fresh approval seam; it receives no client or server
+handle. Live providers and real MCP servers remain disabled and unverified.

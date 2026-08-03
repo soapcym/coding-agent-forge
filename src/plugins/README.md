@@ -3,7 +3,7 @@
 Action 29 adds a Core/Host-owned lifecycle for declarative local Plugin bundle
 descriptors. A Plugin is a governance and contribution container; it is not a
 JavaScript module, executable package, permission grant, MCP launcher, Hook, or
-Sub-Agent.
+Sub-Agent executor.
 
 ## Bundle Manifest v1
 
@@ -93,7 +93,9 @@ enums. Metrics are non-authoritative.
 
 Actions 29-30 do not implement a remote registry or marketplace, search,
 download, arbitrary archive extraction, npm install, dynamic third-party code,
-`import()`, scripts, arbitrary Hook code, Sub-Agent creation, HTTP/SSE/network MCP,
+`import()`, scripts, arbitrary Hook code, Sub-Agent executor creation, HTTP/SSE/network MCP,
 local stdio process launch, real-model/provider behavior, signing,
 publication, or push. Restricted read-only Hook observation is Action 30;
-Sub-Agents remain Action 31.
+Action 31 accepts only optional digest-bound aliases for its existing Core role
+templates. Plugin enable cannot add tools, budgets, permissions, code, or an
+executor; disable/uninstall revokes those aliases.
