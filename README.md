@@ -49,6 +49,16 @@ register or call a tool, bypass approval/verification, or restore authority on
 recovery. Renderer projections and observations contain only opaque refs,
 enums, counts, and budgets. See [`src/skills/README.md`](src/skills/README.md).
 
+Action 28 adds a controlled MCP client and Tool adapter over the same Action 26
+registry. It selects protocol `2025-06-18`, strictly negotiates a closed tool
+discovery/call subset, and routes every admitted call through the existing
+ask-first ToolRegistry, approval, cancellation, output-budget,
+workspace-effect, and Verification boundaries. Tests use only an in-process
+fixture transport. Local stdio is a disabled Host-injected abstraction with no
+command/path/env/config surface in Core; HTTP/SSE/network, server discovery,
+download, and installation are unsupported. Renderer consumers see only safe
+status/count/failure projections. See [`src/mcp/README.md`](src/mcp/README.md).
+
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
 a MiniMax Anthropic-compatible adapter without coupling the agent loop to any
@@ -868,8 +878,9 @@ current-change metadata, and shares one path-free projection across TUI/GUI.
 Action 24 adds Core-owned plan orchestration; Action 25 adds de-identified
 observability and the fixed non-executable Harness Bench. Action 26 adds only a
 declarative extension manifest/registry/policy/bootstrap seam. Action 27 adds
-the instruction-only Skill runtime. Actions 28-31 remain required for MCP,
-Plugin, Hook, or Sub-Agent runtime behavior.
+the instruction-only Skill runtime. Action 28 adds the controlled MCP client
+and Tool adapter. Actions 29-31 remain required for Plugin, Hook, or Sub-Agent
+runtime behavior.
 
 ## Local FakeModel GUI Host
 

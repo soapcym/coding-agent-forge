@@ -49,6 +49,17 @@ export function aggregateObservationMetrics(
   let skillBudgetTrims = 0;
   let skillRejections = 0;
   let skillInvalidations = 0;
+  let mcpServersDeclared = 0;
+  let mcpServersReady = 0;
+  let mcpServerFailures = 0;
+  let mcpHandshakes = 0;
+  let mcpToolsDiscovered = 0;
+  let mcpToolRequested = 0;
+  let mcpToolApproved = 0;
+  let mcpToolDenied = 0;
+  let mcpToolCompleted = 0;
+  let mcpToolTimedOut = 0;
+  let mcpToolCancelled = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -94,6 +105,28 @@ export function aggregateObservationMetrics(
       skillRejections += 1;
     } else if (event.kind === "skill_invalidated") {
       skillInvalidations += 1;
+    } else if (event.kind === "mcp_server_declared") {
+      mcpServersDeclared += 1;
+    } else if (event.kind === "mcp_server_lifecycle" && event.state === "ready") {
+      mcpServersReady += 1;
+    } else if (event.kind === "mcp_server_failed") {
+      mcpServerFailures += 1;
+    } else if (event.kind === "mcp_handshake_completed") {
+      mcpHandshakes += 1;
+    } else if (event.kind === "mcp_tools_discovered") {
+      mcpToolsDiscovered += event.toolCount;
+    } else if (event.kind === "mcp_tool_requested") {
+      mcpToolRequested += 1;
+    } else if (event.kind === "mcp_tool_approved") {
+      mcpToolApproved += 1;
+    } else if (event.kind === "mcp_tool_denied") {
+      mcpToolDenied += 1;
+    } else if (event.kind === "mcp_tool_completed") {
+      mcpToolCompleted += 1;
+    } else if (event.kind === "mcp_tool_timed_out") {
+      mcpToolTimedOut += 1;
+    } else if (event.kind === "mcp_tool_cancelled") {
+      mcpToolCancelled += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -139,6 +172,17 @@ export function aggregateObservationMetrics(
     skillBudgetTrims,
     skillRejections,
     skillInvalidations,
+    mcpServersDeclared,
+    mcpServersReady,
+    mcpServerFailures,
+    mcpHandshakes,
+    mcpToolsDiscovered,
+    mcpToolRequested,
+    mcpToolApproved,
+    mcpToolDenied,
+    mcpToolCompleted,
+    mcpToolTimedOut,
+    mcpToolCancelled,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,

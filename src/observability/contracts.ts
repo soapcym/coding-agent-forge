@@ -61,6 +61,17 @@ export type ObservationKind =
   | "skill_budget_trimmed"
   | "skill_rejected"
   | "skill_invalidated"
+  | "mcp_server_declared"
+  | "mcp_server_lifecycle"
+  | "mcp_server_failed"
+  | "mcp_handshake_completed"
+  | "mcp_tools_discovered"
+  | "mcp_tool_requested"
+  | "mcp_tool_approved"
+  | "mcp_tool_denied"
+  | "mcp_tool_completed"
+  | "mcp_tool_timed_out"
+  | "mcp_tool_cancelled"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -203,6 +214,35 @@ export type ObservationEvent =
       reason: "invalid" | "duplicate" | "version_conflict" | "incompatible" | "irrelevant";
     })
   | (ObservationEventBase & {
+      kind: "mcp_server_declared";
+      serverRef: string;
+      transport: import("../mcp/contracts.js").McpTransportKind;
+    })
+  | (ObservationEventBase & {
+      kind: "mcp_server_lifecycle";
+      serverRef: string;
+      state: "connecting" | "ready" | "closed";
+    })
+  | (ObservationEventBase & {
+      kind: "mcp_server_failed";
+      serverRef: string;
+      failureCategory: import("../mcp/contracts.js").McpFailureCategory;
+    })
+  | (ObservationEventBase & {
+      kind: "mcp_handshake_completed";
+      serverRef: string;
+    })
+  | (ObservationEventBase & {
+      kind: "mcp_tools_discovered";
+      serverRef: string;
+      toolCount: number;
+    })
+  | (ObservationEventBase & {
+      kind: "mcp_tool_requested" | "mcp_tool_approved" | "mcp_tool_denied" | "mcp_tool_completed" | "mcp_tool_timed_out" | "mcp_tool_cancelled";
+      serverRef: string;
+      operationRef: string;
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -236,6 +276,17 @@ export interface ObservationMetrics {
   skillBudgetTrims: number;
   skillRejections: number;
   skillInvalidations: number;
+  mcpServersDeclared: number;
+  mcpServersReady: number;
+  mcpServerFailures: number;
+  mcpHandshakes: number;
+  mcpToolsDiscovered: number;
+  mcpToolRequested: number;
+  mcpToolApproved: number;
+  mcpToolDenied: number;
+  mcpToolCompleted: number;
+  mcpToolTimedOut: number;
+  mcpToolCancelled: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

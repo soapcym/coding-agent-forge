@@ -1,5 +1,50 @@
 # Session Progress Log
 
+## Action 28 Controlled MCP Client and Tool Adapter — 2026-08-03
+
+- Started from detached integrated Action 27 commit `2b1a020` in isolated
+  worktree `a369`. The worktree lacked `node_modules`; mandated `init.sh`
+  entered its install branch and was immediately interrupted to honor the
+  explicit no-install scope. The exact lock hash matched the main checkout, so
+  its existing Node 20.19.5 dependency tree was copied locally without package
+  or network changes. Restricted baseline passed typecheck and 672/676 tests;
+  the four failures were only the known `127.0.0.1 listen EPERM` sandbox gate.
+- Added `src/mcp` with a closed MCP `2025-06-18` subset for initialize,
+  initialized notification, tools/list and tools/call. Exact JSON-RPC
+  envelopes, versions, schemas/values, unknown fields, accessors/sparse arrays,
+  request/output byte budgets, timeout, cancellation, and error categories
+  fail closed. Deterministic tests use only an in-process fixture.
+- Local stdio is a disabled Host-only transport port. Core accepts no command,
+  path, environment, secret, URL, HTTP/SSE configuration, process-spawn API,
+  server discovery, download, install or automatic launch. Use additionally
+  requires an explicitly injected trusted port and an unexpired approval
+  attestation bound to the exact current session/run; Action 26 grants and
+  fresh-only policy remain separate mandatory gates.
+- Each server enters Action 26 as an `mcp_server` contribution with explicit
+  source/trust/transport/protocol/tool schema/risk/capabilities. Network,
+  secret, renderer Node, approval/state/verification/recovery capabilities are
+  rejected. Exact discovery is required before adapting tools to serial,
+  ask-first existing ToolRegistry entries. Existing approval, cancellation,
+  output budget, workspace mutation and Verification authority remains in
+  control; no MCP server receives Host tools or can restore old connections,
+  grants or calls during fresh-only recovery.
+- Added de-identified lifecycle/handshake/discovery/request/approved/denied/
+  completed/timeout/cancel observations and Action 25 metrics. The strict TUI/
+  GUI projection contains only opaque refs, transport/status/health/failure
+  enums and counts, with no server/tool identity, schema, raw I/O, command,
+  path, config, secret, Node/process handle, approval/grant or mutation method.
+- Verification: focused A28/A26/A27/Observability/Bench passed 5 files / 41
+  tests; broader AgentLoop/Session/Verification/Electron passed 9 / 90. Final
+  sandbox-exempt local-loopback `./init.sh` passed typecheck, 71 files / 689
+  tests and FakeModel demo. Electron foundation scanned 71 trusted / 39
+  renderer-boundary files; Harness audit was 100/100. Two fixed ten-scenario
+  Bench reports matched with `review_pass`, all tracked deltas zero and
+  automatic action none.
+- Remaining boundary: real stdio/server/provider/network/config/secret access
+  was not used or validated. HTTP/SSE/network remain unsupported and disabled.
+  Action 29 Plugin lifecycle, Action 30 Hook execution and Action 31 Sub-Agent
+  remain unimplemented. No push or publication occurred.
+
 ## Action 27 Declarative Skill Runtime — 2026-08-03
 
 - Started from clean isolated worktree `1540` at integrated Action 26 commit

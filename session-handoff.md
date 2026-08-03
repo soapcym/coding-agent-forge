@@ -1,5 +1,35 @@
 # Session Handoff
 
+## Action 28 Controlled MCP Client and Tool Adapter Handoff — 2026-08-03
+
+- Authority source is `src/mcp/contracts.ts`, `registry.ts`, `client.ts`,
+  `transport.ts`, `tool-adapter.ts`, `projection.ts`, and `observability.ts`.
+  Preserve the selected MCP `2025-06-18` closed subset and exact declaration /
+  discovery match. Unknown versions, fields, schemas/values, accessors, size,
+  timeout, cancellation and transport failures must remain fail closed.
+- Fixture transport is the deterministic test surface. Local stdio remains a
+  disabled Host-injected port with no Core command/path/env/config/URL surface,
+  no process import, and exact current session/run/unexpired approval binding.
+  It still requires Action 26 capability grants. Do not add HTTP/SSE/network,
+  env/secret discovery, server download/install or automatic launch here.
+- MCP servers enter only through Action 26 contributions. Discovered tools
+  enter only through existing serial ask-first ToolRegistry entries and retain
+  existing Approval Core, cancellation, workspace-effect and Verification
+  authority. Fresh-only closes prior connections and restores no grant,
+  approval, tool call or server state. Servers receive no Host tool primitive.
+- Renderer/TUI consumers receive only strict MCP status/count/failure
+  projection; observations contain opaque refs, enums and counts. Do not expose
+  raw MCP I/O, server/tool ids or schemas, commands, paths, configuration,
+  secrets, Node/process handles, approval/grants or mutation authority.
+- Verified on Node 20.19.5: focused 5 files / 41 tests; broader 9 / 90; final
+  `./init.sh` typecheck plus 71 files / 689 deterministic tests and FakeModel
+  demo; Electron foundation 71 trusted / 39 renderer files; Harness 100/100;
+  repeated fixed Bench protocol-matched `review_pass` with all deltas zero.
+- Action 29 Plugin lifecycle, Action 30 Hook execution and Action 31 Sub-Agent
+  remain unimplemented. No real stdio server, model/provider, HTTP/SSE/network,
+  environment/secret read, package change, download/install, push or
+  publication is authorized or claimed by this handoff.
+
 ## Action 27 Declarative Skill Runtime Handoff — 2026-08-03
 
 - Authority source is `src/skills/contracts.ts`, `projection.ts`, `runtime.ts`

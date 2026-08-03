@@ -150,6 +150,27 @@ export type {
 } from "./skills/runtime.js";
 export { SkillObservationAdapter } from "./skills/observability.js";
 export {
+  MCP_LIMITS,
+  MCP_PROJECTION_SCHEMA_VERSION,
+  MCP_PROTOCOL_VERSION,
+  MCP_SCHEMA_VERSION,
+  McpContractError,
+  assertMcpSchemaValue,
+  decodeMcpJsonSchema,
+  decodeMcpServerDeclaration,
+} from "./mcp/contracts.js";
+export type * from "./mcp/contracts.js";
+export { ControlledMcpClient, McpClientError } from "./mcp/client.js";
+export type { McpTransportFactory } from "./mcp/client.js";
+export { McpServerRegistry, mcpOperationReference, serverReference } from "./mcp/registry.js";
+export type { McpAuditEvent, McpAuditListener } from "./mcp/registry.js";
+export { ControlledLocalStdioTransport, FixtureMcpTransport, McpTransportError } from "./mcp/transport.js";
+export type * from "./mcp/transport.js";
+export { registerMcpToolAdapters } from "./mcp/tool-adapter.js";
+export type { McpToolAdapterRegistration } from "./mcp/tool-adapter.js";
+export { decodeMcpProjection, formatTuiMcpProjection, projectGuiMcpProjection } from "./mcp/projection.js";
+export { McpObservationAdapter } from "./mcp/observability.js";
+export {
   formatObservationEvent,
   projectGuiObservationEvent,
 } from "./observability/renderers.js";
