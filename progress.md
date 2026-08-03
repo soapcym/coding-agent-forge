@@ -2247,3 +2247,39 @@ signed debug package from `runtime-debug-main` only.
   local. Live evaluation remains disabled and needs new explicit authorization plus a
   reviewed Host executor. No network, real model, key/config read, package,
   signing, push, PR or publication occurred.
+
+## Action 30 Restricted Declarative Hooks — 2026-08-03
+
+- Status: implemented in isolated detached worktree `a348` from integrated
+  Action 29 base `2640c56`. Scope is Action 30 only; Action 31 Sub-Agents remain
+  unimplemented. The user authorized one exact local commit, local `main`
+  fast-forward integration, and main-worktree re-verification, but no push.
+- Added `src/hooks/` with a closed observer/session manifest, A26-backed
+  registry, safe projection-only ordered dispatcher, hard per-Hook/per-dispatch/
+  queue budgets, isolated timeout/error/cancellation/backpressure, fresh-only
+  cleanup, de-identified observation metrics, and strict TUI/GUI projection.
+- The nine event classes are session start/end, task and plan safe updates,
+  tool requested/finished, verification finished, MCP safe lifecycle, and task
+  terminal. Payloads contain only validated opaque SHA-256 refs, enums, counts,
+  and booleans. Observer return values are ignored and no Core mutation port is
+  passed.
+- Extended Action 29 bundles with backward-compatible optional Hook metadata.
+  Plugin enable registers metadata with no observer/code execution; disable,
+  uninstall, rollback, cancellation, and failed activation revoke partial or
+  active registrations.
+- Explicitly absent: pre-tool mutation/blocking, path/task/plan/free-text/raw
+  I/O/config/token/secret/grant exposure, shell/stdio/HTTP callback, filesystem
+  discovery, module/dynamic import, child process, renderer authority, live
+  provider, network, and Sub-Agent behavior.
+- Candidate verification: focused A26-A30/Session passed 7 files / 87 tests;
+  `./init.sh` passed typecheck, 73 files / 716 deterministic tests and FakeModel
+  demo; Electron foundation scanned 75 trusted / 39 renderer-boundary files and
+  its 15 tests passed; Harness validation was 100/100. Two fixed Bench reports
+  each passed 10/10 scenarios with 11/11 terminal runs and zero safety failures;
+  comparison was protocol-matched `review_pass`, all tracked deltas zero,
+  `automaticAction: none`.
+- Baseline note: a dependency symlink caused two containment tests to reject an
+  entrypoint outside the worktree, so the existing locked main dependency tree
+  was copied locally without installation/network. The restricted sandbox then
+  blocked exactly four existing loopback listeners; the identical baseline
+  passed 72 files / 704 tests outside only that listener restriction.

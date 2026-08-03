@@ -63,6 +63,13 @@ export function aggregateObservationMetrics(
   let mcpToolCancelled = 0;
   let pluginLifecycleEvents = 0;
   let pluginLifecycleFailures = 0;
+  let hookRegistrations = 0;
+  let hookDispatches = 0;
+  let hookSkips = 0;
+  let hookTimeouts = 0;
+  let hookErrors = 0;
+  let hookCancellations = 0;
+  let hookCleanups = 0;
 
   for (const event of events) {
     runRefs.add(event.runRef);
@@ -135,6 +142,14 @@ export function aggregateObservationMetrics(
     } else if (event.kind === "plugin_lifecycle") {
       pluginLifecycleEvents += 1;
       if (event.outcome !== "succeeded") pluginLifecycleFailures += 1;
+    } else if (event.kind === "hook_lifecycle") {
+      if (event.action === "registered") hookRegistrations += 1;
+      else if (event.action === "dispatched") hookDispatches += 1;
+      else if (event.action === "skipped") hookSkips += 1;
+      else if (event.action === "timed_out") hookTimeouts += 1;
+      else if (event.action === "error") hookErrors += 1;
+      else if (event.action === "cancelled") hookCancellations += 1;
+      else if (event.action === "cleanup") hookCleanups += 1;
     } else if (event.kind === "task_terminal") {
       terminalCount += 1;
       if (event.outcome === "completed") completedCount += 1;
@@ -194,6 +209,13 @@ export function aggregateObservationMetrics(
     mcpToolCancelled,
     pluginLifecycleEvents,
     pluginLifecycleFailures,
+    hookRegistrations,
+    hookDispatches,
+    hookSkips,
+    hookTimeouts,
+    hookErrors,
+    hookCancellations,
+    hookCleanups,
     safetyInvariantFailures,
     failureDistribution,
     stepBuckets,

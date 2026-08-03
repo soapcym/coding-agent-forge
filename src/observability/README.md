@@ -21,6 +21,12 @@ TUI and GUI consumers use `formatObservationEvent()` and
 Node, Electron, filesystem, network, write, approval, verification, or policy
 capability, and consumer failures cannot fail or influence the Agent run.
 
+Action 30 consumes only this safe projection for normal task/plan/tool/
+verification/MCP/terminal Hook events. Hook registration, delivery, skip,
+timeout, error, cancellation, and cleanup add only opaque Hook references and
+fixed enums to this stream; Hook observations remain non-authoritative and
+contain no observer return value or executable handle.
+
 ## Offline Harness Bench
 
 The fixed manifest is `evaluation/harness-bench-manifest.json`. It runs ten

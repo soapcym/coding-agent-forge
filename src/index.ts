@@ -199,6 +199,33 @@ export {
 export type * from "./plugins/projection.js";
 export { PluginObservationAdapter } from "./plugins/observability.js";
 export {
+  HOOK_EVENT_SCHEMA_VERSION,
+  HOOK_LIMITS,
+  HOOK_MANIFEST_SCHEMA_VERSION,
+  HOOK_PROJECTION_SCHEMA_VERSION,
+  HookManifestDecodeError,
+  decodeHookManifest,
+  decodePluginHookDeclaration,
+  hookExtensionManifest,
+} from "./hooks/contracts.js";
+export type * from "./hooks/contracts.js";
+export {
+  HookRegistry,
+  HookRegistryError,
+  hookOwnerReference,
+  hookReference,
+} from "./hooks/registry.js";
+export type * from "./hooks/registry.js";
+export { HookDispatcher } from "./hooks/dispatcher.js";
+export type * from "./hooks/dispatcher.js";
+export {
+  decodeHookProjection,
+  formatTuiHookProjection,
+  projectGuiHookProjection,
+} from "./hooks/projection.js";
+export type * from "./hooks/projection.js";
+export { HookObservationAdapter } from "./hooks/observability.js";
+export {
   formatObservationEvent,
   projectGuiObservationEvent,
 } from "./observability/renderers.js";

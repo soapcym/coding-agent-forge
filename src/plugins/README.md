@@ -15,8 +15,8 @@ Sub-Agent.
 - declared filesystem/shell capability requests only;
 - exact dependency version ranges and Core/platform/architecture compatibility;
 - bounded relative config-schema references that are not read by this runtime;
-- complete Skill documents, controlled MCP declarations, and enum-only static
-  UI metadata.
+- complete Skill documents, controlled MCP declarations, restricted Hook
+  metadata, and enum-only static UI metadata.
 
 Unknown fields, prototypes, accessors, sparse arrays, source/trust mismatches,
 unsafe references, duplicate identities, malformed or oversized content,
@@ -59,11 +59,13 @@ current compatibility, dependency, health, and capability policy, then admits
 the already-decoded declarations through the existing Action 27 Skill catalog
 and Action 28 MCP server registry. It never executes a Skill script, imports a
 module, creates a transport, connects a server, or registers an MCP Tool by
-itself.
+itself. Action 30 Hook contributions enter only the restricted Hook registry as
+metadata with no observer binding, so Plugin enable cannot execute bundle code.
 
 Disable and uninstall revoke Skill declarations and runtime selections, close
 current contributed MCP connections, undeclare servers, and automatically
-dispose any ToolRegistry adapters registered through Action 28. Upgrade and
+dispose any ToolRegistry adapters registered through Action 28. They also
+remove every Plugin-owned Hook registration immediately. Upgrade and
 rollback use an in-memory caught-error transaction: a failed replacement
 removes partial contributions and restores the prior bundle with only the
 current caller's context. Old sessions, grants, approvals, connections, Tool
@@ -89,8 +91,9 @@ enums. Metrics are non-authoritative.
 
 ## Deliberately unsupported
 
-Action 29 does not implement a remote registry or marketplace, search,
+Actions 29-30 do not implement a remote registry or marketplace, search,
 download, arbitrary archive extraction, npm install, dynamic third-party code,
-`import()`, scripts, Hook execution, Sub-Agent creation, HTTP/SSE/network MCP,
+`import()`, scripts, arbitrary Hook code, Sub-Agent creation, HTTP/SSE/network MCP,
 local stdio process launch, real-model/provider behavior, signing,
-publication, or push. Hooks and Sub-Agents remain Actions 30 and 31.
+publication, or push. Restricted read-only Hook observation is Action 30;
+Sub-Agents remain Action 31.

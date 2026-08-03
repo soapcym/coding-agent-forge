@@ -1779,3 +1779,34 @@ package smoke.
   before four existing `127.0.0.1` Host suites hit `listen EPERM`; the complete
   identical gate passed 647 / 647 outside that loopback-listener restriction,
   with no external network or provider request.
+
+## Action 30 Restricted Hooks Handoff — 2026-08-03
+
+- Review boundary: `src/hooks/`, the Hook additions to Plugin contracts/bridge/
+  projection, ObservationEvent/metrics additions, `tests/action-30-hooks.test.ts`,
+  and the A29 backward-compatibility assertions. Do not widen this into Action
+  31 Sub-Agents.
+- Preserve the authority invariant: Hook is a read-only observer of copied,
+  frozen, allowlisted safe projections. A return value, exception, timeout,
+  cancellation, or queue pressure cannot modify or block task/plan/Tool/
+  Approval/Verification/recovery/Skill/MCP/Plugin state.
+- Preserve trust and lifecycle: an untrusted workspace or source fails closed;
+  every registration is session/run-bound; end/cancel/trust loss/fresh-only or
+  Plugin disable/uninstall removes it. Recovery must explicitly re-register in
+  the new run and must not replay old Hook/event/grant/approval state.
+- Plugin Hook declarations are metadata only. Never add module paths, scripts,
+  callbacks, commands, URLs, dynamic import, bundle execution, or an observer
+  binding derived from Plugin content.
+- Renderer and observation contracts may contain only opaque refs, enums,
+  counts, booleans, fixed outcomes, and fixed reasons. Never add paths, task or
+  plan text, raw tool I/O, config, tokens, secrets, provider state, approval or
+  grant material, dispatch methods, Node/Electron handles, or mutation ports.
+- Candidate gates: Node 20.19.5 focused 7 files / 87 tests; `./init.sh` 73 files /
+  716 tests plus FakeModel demo; Electron 75 trusted / 39 renderer-boundary and
+  15 tests; Harness 100/100; Bench x2 10/10 with 11 terminals and zero safety
+  failures; comparison protocol-matched `review_pass` with zero deltas.
+- Authorized delivery is local only: make one exact Action 30 commit, require a
+  clean main worktree except the two user-owned ignored/untracked exclusions,
+  fast-forward with `--ff-only`, then repeat full/FakeModel/combined/Electron/
+  Harness/Bench x2/diff-hygiene gates in main. Stop on a non-fast-forward or a
+  real gate failure. Never push.

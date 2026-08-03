@@ -68,8 +68,20 @@ schema references, Skills, controlled MCP servers, and enum-only UI metadata.
 Install grants no capability. Enable/disable/upgrade/rollback/uninstall remain
 Core/Host-owned and revoke Skill selections, MCP connections/declarations, and
 registered MCP Tool adapters. No Plugin code or script executes. See
-[`src/plugins/README.md`](src/plugins/README.md). Hook execution and Sub-Agents
-remain unsupported Actions 30 and 31.
+[`src/plugins/README.md`](src/plugins/README.md). Sub-Agents remain unsupported
+Action 31.
+
+Action 30 adds restricted declarative Hook subscriptions over renderer-safe and
+observability-safe projections. Hooks are session-scoped, read-only observers:
+their results are ignored, failures/timeouts/cancellation/backpressure are
+isolated, dispatch is strictly ordered and budgeted, and untrusted workspace or
+source registration fails closed. Plugin Hook contributions are metadata only;
+enable never loads or executes bundle code, and disable/uninstall revoke them.
+Fresh-only recovery re-registers in the new run without replaying old events or
+authority. There are no pre-tool mutations, blockers, shell/stdio/HTTP
+callbacks, dynamic Hook modules, or renderer dispatch authority. See
+[`src/hooks/README.md`](src/hooks/README.md). Sub-Agents remain unsupported
+Action 31.
 
 The production model boundary is the `ModelAdapter` interface. The repository now
 includes a deterministic `FakeModel`, a DeepSeek V4 Flash Responses adapter, and
@@ -441,6 +453,7 @@ src/
 ├── electron/       # Minimal local desktop main/preload/IPC foundation
 ├── evaluation/     # Isolated fixtures, deterministic graders, budgets, reports
 ├── extensions/     # Declarative manifest, registry, policy, bootstrap, projection
+├── hooks/          # Restricted read-only subscriptions, dispatch, lifecycle, projection
 ├── models/         # FakeModel plus MiniMax Anthropic and DeepSeek Responses adapters
 ├── persistence/    # Sealed checkpoint contract and Host-owned local file store
 ├── plugins/        # Declarative local bundle validation, lifecycle, bridge, projection
@@ -893,8 +906,8 @@ observability and the fixed non-executable Harness Bench. Action 26 adds only a
 declarative extension manifest/registry/policy/bootstrap seam. Action 27 adds
 the instruction-only Skill runtime. Action 28 adds the controlled MCP client
 and Tool adapter. Action 29 adds declarative local Plugin bundle lifecycle and
-contribution revocation. Actions 30-31 remain required for Hook or Sub-Agent
-runtime behavior.
+contribution revocation. Action 30 adds restricted read-only Hook observation.
+Action 31 remains required for Sub-Agent runtime behavior.
 
 ## Local FakeModel GUI Host
 

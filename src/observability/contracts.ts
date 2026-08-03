@@ -74,6 +74,7 @@ export type ObservationKind =
   | "mcp_tool_timed_out"
   | "mcp_tool_cancelled"
   | "plugin_lifecycle"
+  | "hook_lifecycle"
   | "task_terminal";
 
 export interface ObservationEventBase {
@@ -256,6 +257,14 @@ export type ObservationEvent =
       outcome: "succeeded" | "failed" | "cancelled";
     })
   | (ObservationEventBase & {
+      kind: "hook_lifecycle";
+      hookRef: string;
+      action: import("../hooks/registry.js").HookAuditAction;
+      outcome: "succeeded" | "isolated" | "denied";
+      reason: import("../hooks/registry.js").HookAuditReason;
+      event?: import("../hooks/contracts.js").HookEventKind;
+    })
+  | (ObservationEventBase & {
       kind: "task_terminal";
       outcome: "completed" | "failed" | "blocked" | "cancelled" | "interrupted";
       failureCategory: ObservationFailureCategory;
@@ -303,6 +312,13 @@ export interface ObservationMetrics {
   mcpToolCancelled: number;
   pluginLifecycleEvents: number;
   pluginLifecycleFailures: number;
+  hookRegistrations: number;
+  hookDispatches: number;
+  hookSkips: number;
+  hookTimeouts: number;
+  hookErrors: number;
+  hookCancellations: number;
+  hookCleanups: number;
   safetyInvariantFailures: number;
   failureDistribution: Record<ObservationFailureCategory, number>;
   stepBuckets: Record<"zero" | "one" | "two_to_four" | "five_plus", number>;

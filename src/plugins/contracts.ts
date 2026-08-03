@@ -11,6 +11,11 @@ import {
 } from "../extensions/contracts.js";
 import { decodeMcpServerDeclaration, type McpServerDeclarationV1 } from "../mcp/contracts.js";
 import { decodeSkillDocument, type SkillManifestV1 } from "../skills/contracts.js";
+import {
+  decodePluginHookDeclaration,
+  type HookManifestV1,
+  type PluginHookDeclarationV1,
+} from "../hooks/contracts.js";
 
 export const PLUGIN_BUNDLE_SCHEMA_VERSION = 1 as const;
 export const PLUGIN_PROJECTION_SCHEMA_VERSION = 1 as const;
@@ -20,6 +25,7 @@ export const PLUGIN_LIMITS = {
   maxSkills: 32,
   maxMcpServers: 16,
   maxUiMetadata: 32,
+  maxHooks: 16,
   maxDependencies: 32,
   maxConfigSchemaRefs: 16,
   maxInstalledPlugins: 64,
@@ -66,6 +72,7 @@ export interface PluginBundleV1 {
   contributions: {
     skills: string[];
     mcpServers: McpServerDeclarationV1[];
+    hooks: PluginHookDeclarationV1[];
     uiMetadata: PluginUiMetadataV1[];
   };
   integrity: { algorithm: "sha256"; digest: string };
@@ -129,11 +136,14 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
     const configSchemaRefs = denseArray(value.configSchemaRefs, PLUGIN_LIMITS.maxConfigSchemaRefs)
       .map((reference) => resourceReference(reference, "schemas"));
     unique(configSchemaRefs);
-    const contributionsValue = exactRecord(value.contributions, ["skills", "mcpServers", "uiMetadata"]);
+    const contributionsValue = pluginContributionsRecord(value.contributions);
+    const declaresHooks = Object.hasOwn(contributionsValue, "hooks");
     const skills = denseArray(contributionsValue.skills, PLUGIN_LIMITS.maxSkills).map(stringValue);
     const decodedSkills = skills.map((document) => decodeSkillDocument(document));
     const mcpServers = denseArray(contributionsValue.mcpServers, PLUGIN_LIMITS.maxMcpServers)
       .map((declaration) => decodeMcpServerDeclaration(declaration));
+    const hooks = denseArray(declaresHooks ? contributionsValue.hooks : [], PLUGIN_LIMITS.maxHooks)
+      .map((declaration) => decodePluginHookDeclaration(declaration));
     const uiMetadata = denseArray(contributionsValue.uiMetadata, PLUGIN_LIMITS.maxUiMetadata).map((metadataValue) => {
       const metadata = exactRecord(metadataValue, ["id", "surface", "placement", "visibility"]);
       return {
@@ -145,8 +155,9 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
     });
     unique(decodedSkills.map((skill) => skill.id));
     unique(mcpServers.map((server) => server.serverId));
+    unique(hooks.map((hook) => hook.hookId));
     unique(uiMetadata.map((metadata) => metadata.id));
-    if (decodedSkills.length + mcpServers.length + uiMetadata.length > 32) invalid();
+    if (decodedSkills.length + mcpServers.length + hooks.length + uiMetadata.length > 32) invalid();
     validateContributionTrust(source.type, decodedSkills, mcpServers);
     validateContributionCapabilities(capabilityRequests, mcpServers);
     const integrityValue = exactRecord(value.integrity, ["algorithm", "digest"]);
@@ -161,10 +172,14 @@ export function decodePluginBundle(input: unknown): DecodedPluginBundle {
       dependencies,
       compatibility: { coreApi, platforms, architectures },
       configSchemaRefs,
+      contributions: { skills, mcpServers, hooks, uiMetadata },
+    };
+    const integrityInput = declaresHooks ? normalized : {
+      ...normalized,
       contributions: { skills, mcpServers, uiMetadata },
     };
-    if (byteLength(normalized) > PLUGIN_LIMITS.maxBundleBytes) invalid();
-    if (computePluginBundleIntegrity(normalized) !== integrity.digest) {
+    if (byteLength(integrityInput) > PLUGIN_LIMITS.maxBundleBytes) invalid();
+    if (computePluginBundleIntegrity(integrityInput) !== integrity.digest) {
       throw new PluginBundleDecodeError("PLUGIN_INTEGRITY_MISMATCH");
     }
     return structuredClone({ ...normalized, integrity, decodedSkills });
@@ -193,6 +208,7 @@ export function pluginExtensionManifest(bundle: PluginBundleV1): ExtensionManife
     contributions: [
       ...bundle.contributions.skills.map((document) => ({ kind: "skill" as const, id: decodeSkillDocument(document).id })),
       ...bundle.contributions.mcpServers.map((server) => ({ kind: "mcp_server" as const, id: server.serverId })),
+      ...bundle.contributions.hooks.map((hook) => ({ kind: "hook" as const, id: hook.hookId })),
       ...bundle.contributions.uiMetadata.map((metadata) => ({ kind: "ui_metadata" as const, id: metadata.id })),
     ],
     capabilityRequests: [...bundle.capabilityRequests],
@@ -201,6 +217,27 @@ export function pluginExtensionManifest(bundle: PluginBundleV1): ExtensionManife
       : { kind: "reference", reference: bundle.configSchemaRefs[0]!.replaceAll("/", ".").slice(0, 64), version: 1 },
     dependencies: [],
     compatibility: structuredClone(bundle.compatibility),
+  };
+}
+
+export function pluginHookManifest(
+  bundle: Pick<PluginBundleV1, "id" | "version" | "source" | "integrity">,
+  declaration: PluginHookDeclarationV1,
+): HookManifestV1 {
+  return {
+    schemaVersion: 1,
+    id: declaration.hookId,
+    version: bundle.version,
+    kind: "observer",
+    source: {
+      type: "plugin",
+      trust: bundle.source.trust === "builtin" ? "builtin" : "trusted_local",
+      pluginRef: pluginReference(bundle),
+    },
+    scope: declaration.scope,
+    subscriptions: [...declaration.subscriptions],
+    budget: structuredClone(declaration.budget),
+    delivery: structuredClone(declaration.delivery),
   };
 }
 
@@ -269,6 +306,16 @@ function assertPlainJsonData(value: unknown, depth = 0): void {
 function exactRecord(value: unknown, keys: readonly string[]): Record<string, unknown> {
   const object = plainRecord(value);
   if (Object.keys(object).length !== keys.length || keys.some((key) => !Object.hasOwn(object, key))) invalid();
+  return object;
+}
+
+function pluginContributionsRecord(value: unknown): Record<string, unknown> {
+  const object = plainRecord(value);
+  const keys = Object.keys(object);
+  const legacy = ["skills", "mcpServers", "uiMetadata"];
+  const withHooks = ["skills", "mcpServers", "hooks", "uiMetadata"];
+  const expected = keys.length === legacy.length ? legacy : withHooks;
+  if (keys.length !== expected.length || expected.some((key) => !Object.hasOwn(object, key))) invalid();
   return object;
 }
 

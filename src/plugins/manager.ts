@@ -140,7 +140,7 @@ export class PluginLifecycleManager {
     try {
       await this.options.extensions.enable(entry.bundle.id, entry.bundle.version, context);
       checkCancelled(context.signal);
-      await this.options.bridge.activate(entry.bundle, context.signal);
+      await this.options.bridge.activate(entry.bundle, context);
       checkCancelled(context.signal);
       entry.state = "enabled";
       this.emit({ pluginRef: pluginReference(entry.bundle), action: "enabled", outcome: "succeeded" });

@@ -31,9 +31,13 @@ describe("Action 29 declarative local Plugin lifecycle", () => {
     const value = bundle();
     expect(decodePluginBundle(value)).toMatchObject({
       id: "review.plugin", version: "1.0.0", source: { type: "builtin", trust: "builtin" },
-      contributions: { skills: [expect.stringContaining("review.typescript")], mcpServers: [], uiMetadata: [{ surface: "inspector" }] },
+      contributions: { skills: [expect.stringContaining("review.typescript")], mcpServers: [], hooks: [], uiMetadata: [{ surface: "inspector" }] },
     });
     expect(decodePluginBundle(value).integrity.digest).toBe(value.integrity.digest);
+    const legacy = withoutIntegrity(bundle());
+    const { hooks: _hooks, ...legacyContributions } = legacy.contributions as ReturnType<typeof emptyContributions>;
+    const legacyBundle = seal({ ...legacy, contributions: legacyContributions });
+    expect(decodePluginBundle(legacyBundle).contributions.hooks).toEqual([]);
     expect(decodePluginBundle(bundle({
       source: { type: "user_approved", trust: "explicit_user", provenanceRef: hash("user:review.plugin") },
       contributions: emptyContributions(),
@@ -59,11 +63,11 @@ describe("Action 29 declarative local Plugin lifecycle", () => {
     expect(() => decodePluginBundle(seal({
       ...withoutIntegrity(bundle({ source: localSource(), contributions: emptyContributions() })),
       source: localSource(), capabilityRequests: [],
-      contributions: { skills: [], mcpServers: [localMcp], uiMetadata: [] },
+      contributions: { skills: [], mcpServers: [localMcp], hooks: [], uiMetadata: [] },
     }))).toThrow(PluginBundleDecodeError);
     expect(() => decodePluginBundle(seal({
       ...withoutIntegrity(bundle()),
-      contributions: { skills: [], mcpServers: [localMcp], uiMetadata: [] },
+      contributions: { skills: [], mcpServers: [localMcp], hooks: [], uiMetadata: [] },
     }))).toThrow(PluginBundleDecodeError);
   });
 
@@ -138,7 +142,7 @@ describe("Action 29 declarative local Plugin lifecycle", () => {
 
   it("revokes A27 selections, A28 connections, declarations, and ToolRegistry adapters", async () => {
     const fixture = setup();
-    const descriptor = bundle({ contributions: { skills: [skillDocument()], mcpServers: [mcpDeclaration()], uiMetadata: [] } });
+    const descriptor = bundle({ contributions: { skills: [skillDocument()], mcpServers: [mcpDeclaration()], hooks: [], uiMetadata: [] } });
     install(fixture.manager, descriptor);
     await fixture.manager.enable("review.plugin", scope());
     expect(fixture.runtime.prepare({ task: "review typescript", runRef: "run-a", recovery: false }).selections).toHaveLength(1);
@@ -161,7 +165,7 @@ describe("Action 29 declarative local Plugin lifecycle", () => {
     const fixture = setup();
     install(fixture.manager, bundle());
     await fixture.manager.enable("review.plugin", scope());
-    const next = bundle({ version: "2.0.0", contributions: { skills: [skillDocument("builtin", undefined, "2.0.0")], mcpServers: [], uiMetadata: [] } });
+    const next = bundle({ version: "2.0.0", contributions: { skills: [skillDocument("builtin", undefined, "2.0.0")], mcpServers: [], hooks: [], uiMetadata: [] } });
     const nextStage = fixture.manager.stage(memoryCandidate(next)); fixture.manager.validate(nextStage);
     await fixture.manager.upgrade("review.plugin", nextStage, scope());
     expect(fixture.manager.projection().entries[0]).toMatchObject({ version: "2.0.0", state: "enabled", rollbackAvailable: true });
@@ -175,7 +179,7 @@ describe("Action 29 declarative local Plugin lifecycle", () => {
     const fixture = setup(); install(fixture.manager, bundle()); await fixture.manager.enable("review.plugin", scope());
     const denied = bundle({
       version: "2.0.0", capabilityRequests: ["shell"],
-      contributions: { skills: [skillDocument("builtin", undefined, "2.0.0")], mcpServers: [], uiMetadata: [] },
+      contributions: { skills: [skillDocument("builtin", undefined, "2.0.0")], mcpServers: [], hooks: [], uiMetadata: [] },
     });
     const stage = fixture.manager.stage(memoryCandidate(denied)); fixture.manager.validate(stage);
     await expect(fixture.manager.upgrade("review.plugin", stage, scope())).rejects.toMatchObject({ code: "CAPABILITY_DENIED" });
@@ -279,7 +283,7 @@ function bundle(overrides: Record<string, unknown> = {}) {
     dependencies: [],
     compatibility: { coreApi: { min: "1.0.0", max: "1.0.0" }, platforms: ["darwin", "linux", "win32"], architectures: ["arm64", "x64"] },
     configSchemaRefs: ["schemas/review.json"],
-    contributions: { skills: [skillDocument()], mcpServers: [], uiMetadata: [{ id: "review.status", surface: "inspector", placement: "secondary", visibility: "when_enabled" }] },
+    contributions: { skills: [skillDocument()], mcpServers: [], hooks: [], uiMetadata: [{ id: "review.status", surface: "inspector", placement: "secondary", visibility: "when_enabled" }] },
     ...overrides,
   };
   return seal(base);
@@ -294,7 +298,7 @@ function seal<T extends Record<string, unknown>>(base: T): T & { integrity: { al
 }
 
 function localSource() { return { type: "local", trust: "trusted_local", provenanceRef: hash("local:review.plugin") }; }
-function emptyContributions() { return { skills: [], mcpServers: [], uiMetadata: [] }; }
+function emptyContributions() { return { skills: [], mcpServers: [], hooks: [], uiMetadata: [] }; }
 function scope() { return { sessionRef: "session-1", runRef: "run-1", freshOnly: false as const }; }
 function hash(value: string): string { return createHash("sha256").update(value).digest("hex"); }
 
